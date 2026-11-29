@@ -8,13 +8,14 @@ Configure the report as a `master` with claim prefix `SEC` under the
 
 **Procedure: prepare the client report**
 
-1. **Copy only the contents inside the Markdown fence** into `00-report.md`.
-2. **Fill the placeholders** from the private audit run record and the operator’s signed
+1. **Complete the verifier’s [pre-draft checks](verifier-checklist.md#before-drafting).**
+2. **Copy only the contents inside the Markdown fence** into `00-report.md`.
+3. **Fill the placeholders** from the private audit run record and the operator’s signed
    claim ledger. Give the client enough evidence to understand and retest each finding.
-3. **Apply the conditional deletions** marked in the template.
-4. **Follow the verifier’s [whole-report review](verifier-checklist.md#whole-report)**,
+4. **Apply the conditional deletions** marked in the template.
+5. **Follow the verifier’s [whole-report review](verifier-checklist.md#whole-report)**,
    including its lint step.
-5. **Apply the release gate** in the report-set contract.
+6. **Apply the release gate** in the report-set contract.
 
 ---
 
@@ -50,14 +51,16 @@ Cite separate scope evidence when needed.>
 ## What we audited and how
 
 - **Code:** `<owner/repository>` at commit `<full commit>`, <n> files, languages <list>.
-- **Automated auditors:** <n> model auditor jobs over <n> coverage units. A coverage
-  unit is the set of paths assigned for one audit focus. Units can overlap. Audit focuses
-  were <list>. No auditor job could reach the internet. Each reached only its model service.
+- **Automated auditors:** <n> model auditor jobs over <n> coverage units. The audit map
+  assigns one unit per subsystem and focus. For security, it assigns one unit per
+  subsystem and trust boundary. Unit paths can overlap. Audit focuses were <list>.
+  No auditor job could reach the internet. Each reached only its model service.
 - **Scanners:** <If scanners were outside scope, state the exclusion. Otherwise, use the
   run record for each scanner’s version, execution conditions and applicable database date.>
-- **Reproductions:** <From the run record, count findings with a probe that ran the
-  audited code and findings reproduced. Describe recorded probe isolation if any probes
-  ran. Include setup access when it affects assurance.>
+- **Reproductions:** <Use the signed claim ledger to count accepted findings with a probe
+  that ran the audited code and accepted findings marked reproduced. Count each finding
+  once per total. Use the run record for what ran and the probe isolation. Include setup
+  access when it affects assurance.>
 - **Verification:** <operator name> checked every finding against the code at the audited
   commit on <YYYY-MM-DD>. <n> candidate findings were merged as duplicates and <n> were
   rejected.
