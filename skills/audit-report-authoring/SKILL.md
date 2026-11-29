@@ -20,7 +20,7 @@ different artifacts with explicit authority.
 
 For a client code audit of one repository at one commit, start from
 [references/client-code-audit-template.md](references/client-code-audit-template.md).
-Its verifier checks every finding with
+The operator verifies each candidate with
 [references/verifier-checklist.md](references/verifier-checklist.md) before signing.
 
 Choose only the specialist lenses relevant to the engagement. Read

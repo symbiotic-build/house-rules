@@ -1,18 +1,19 @@
 # Client code-audit report template
 
-Use this template for a client report on one code audit: one repository at one commit,
-reviewed by automated auditors, standard scanners and reproductions, with every finding
-checked by a named verifier under [the verifier checklist](verifier-checklist.md).
-It is one report of kind `master` with claim prefix `SEC` in the
-[report-set contract](report-contract.md). A larger engagement adds specialist reports
-under the same contract.
+Use this template for a client code audit of one repository at one commit. The operator
+is the accountable human who verifies every finding with the
+[verifier checklist](verifier-checklist.md) and signs the report.
+Configure the report as a `master` with claim prefix `SEC` under the
+[report-set contract](report-contract.md).
 
-Copy everything below the line into `00-report.md`. Replace each `<...>` with engagement
-data. Delete a section only where its instruction says it may be deleted.
+**Procedure: prepare the client report**
 
-Write for a client engineer who has only this report. Each finding must say what is
-wrong, where, why it matters, what to change and how to prove the change works, without
-the reader opening another document.
+1. **Copy only the contents inside the Markdown fence** into `00-report.md`.
+2. **Fill the placeholders** from the private audit run record and the operator’s signed
+   claim ledger. Give the client enough evidence to understand and retest each finding.
+3. **Apply the conditional deletions** marked in the template.
+4. **Run the structural linter** from the report-set directory.
+5. **Apply the release gate** in the report-set contract.
 
 ---
 
@@ -24,13 +25,15 @@ Classification: CONFIDENTIAL
 Date: <YYYY-MM-DD>
 Version: 0.1
 Report contract: 1.0
-Report owner: [[OWNER:<verifier name>; role=Verifier and report signatory]]
+Report owner: [[OWNER:<operator name>; role=Operator and report signatory]]
 Technical cut-off: <YYYY-MM-DD>
 
 ## Result
 
-<One paragraph: how many findings at each severity, which one to fix first and why, and
-whether any finding was reproduced by running code.>
+<Summarize counts by severity and say whether any finding was reproduced. For zero
+accepted findings, use “The audit accepted no findings in the reviewed scope.
+[1](#evidence-sec-e01)” Cite the audit scope or disposition record and set its Supports
+field to “Result”.>
 
 | Severity | Findings |
 | --- | --- |
@@ -40,7 +43,7 @@ whether any finding was reproduced by running code.>
 | Low | <n> |
 | Note | <n> |
 
-**Fix first:** <SEC-NN, one sentence on the risk it removes>.
+**Fix first:** <SEC-NN and the risk it removes. Delete this line if zero findings were accepted.>
 
 ## What we audited and how
 
@@ -51,55 +54,61 @@ whether any finding was reproduced by running code.>
   Their databases date from <YYYY-MM-DD>.
 - **Reproductions:** <n> findings had a probe that ran the audited code in an isolated
   sandbox without network access. <n> reproduced the defect.
-- **Verification:** <verifier name> checked every finding against the code at the audited
+- **Verification:** <operator name> checked every finding against the code at the audited
   commit on <YYYY-MM-DD>. <n> candidate findings were merged as duplicates and <n> were
   rejected.
 
-**Assurance notice:** this is a code audit of one commit. We did not test a running
-deployment, its configuration, its infrastructure or its third-party services. A finding
-labelled "code-supported assessment" shows the defect in the code; its impact was not
-confirmed by running code. <Delete or adjust any sentence that does not match the
-engagement.>
+**Assurance notice.** <State what ran, what was excluded, and what separate validation the
+client still needs before relying on the conclusion. Name any deployment, configuration,
+infrastructure or third-party checks that still apply.>
 
 ## Findings
 
-<One section per finding, in descending severity. Delete the sections of an empty
-severity.>
+<Use one section per finding in descending severity. Delete this section if zero
+findings were accepted.>
 
-### SEC-01: <short title that names the defect, not the fix>
+### SEC-01: <short title naming the defect>
 
-**Severity:** <High> (CVSS 4.0 <score>, `<vector>`)
+**Severity:** <For security, give the level, CVSS 4.0 score and base vector. For
+correctness or design, give the audit rubric level and reason.>
 
-**Status:** <Reproduced on the audited commit | Code-supported assessment>
+**Status:** <For “Reproduced on the audited commit”, cite the operator-reviewed probe
+record with the observed result and limits. For “Code-supported assessment”, name the
+test that would confirm the impact.>
 
 **Where:** `<path>:<lines>`, in `<symbol>`.
 
 **What is wrong:** `FACT`: <what the code does, in two or three sentences, with the
 lines that show it>. [1](#evidence-sec-e01)
 
-**Why it matters:** `ASSESSMENT`: <who can exploit it, through which input, and what they
-reach>. <Name every assumption about code outside the audited repository.>
+**Why it matters:** `ASSESSMENT`: <State the concrete consequence and any remaining
+impact assumptions. For security, name the less-trusted party, controlled input,
+failed control and resource reached.>
 
 **How to fix:** <the smallest change that removes the defect>.
 
-**How to confirm the fix:** <the test that fails before the fix and passes after it; for
-a reproduced finding, the preserved probe and its expected result>.
+**How to confirm the fix:** <Name the test that fails before the fix and passes after
+it. For a reproduced finding, name the preserved probe and expected result.>
 
 ## Dependency, secret and workflow scan
 
-<Summarize scanner results that are not already a finding above. Group dependency
-advisories by package. Delete a row only when the scanner was not in scope.>
+<Count all results from each in-scope scanner. Identify the results covered by each
+finding and give dismissal reasons for the rest. Group dependency advisories by package.
+Delete this section if no scanners were in scope.>
 
-| Scanner | Results | Covered by |
-| --- | --- | --- |
-| <scanner> | <n> | <SEC-NN, or "no finding: reason"> |
+| Scanner | Total results |
+| --- | --- |
+| <scanner> | <n> |
+
+- <Scanner and result or group> — <SEC-NN or dismissal reason>.
 
 ## Questions for you
 
-<Each open question that could change a finding or its severity. Delete this section
-when there is none.>
+<Include each material unknown that can change the audit conclusion, a decision or a
+finding. Record its priority in the canonical question. Delete this section if there are
+no questions.>
 
-- [[QUESTION:<id>]] <the question and the finding it can change>.
+- [[QUESTION:<id>]] <Question, evidence to supply, and decision or finding it can change>.
 
 ## Retest
 
@@ -111,7 +120,7 @@ in the proposal.>
 
 | Item | Value |
 | --- | --- |
-| Verifier | <name> |
+| Operator (verifier) | <operator name> |
 | Date | <YYYY-MM-DD> |
 | Report version | <version> |
 | Audited commit | `<full commit>` |
@@ -126,7 +135,7 @@ in the proposal.>
 
 **Supports:** SEC-01
 
-**Type and cut-off:** FACT; <how it was observed>, <YYYY-MM-DD>.
+**Type and cut-off:** FACT, <how it was observed>, <YYYY-MM-DD>.
 
 **Method or origin:** <repository and commit, file and lines, scanner and rule, or the
 reproduction probe and its exit status>.
@@ -136,14 +145,3 @@ personal data>.
 
 **Limits:** <what this record does not show>.
 ```
-
-## Filling it from an audit run
-
-- Take counts, coverage, scanner versions and reproduction outcomes from the run's
-  private host record, never from memory.
-- Take each finding from the verifier's signed claim ledger, not straight from the
-  automated output.
-- Put a reproduction probe's output in the evidence record only after the verifier's
-  sensitive-material check.
-- Run the structural linter and the release gate of the [report contract](report-contract.md)
-  before the report leaves the team.

@@ -101,8 +101,8 @@ const binding = readJson(join(root, config.questionBindingFile), "Question bindi
 if (binding.schemaVersion !== 1 || typeof binding.scopeId !== "string" || !binding.scopeId.trim()) {
   throw new Error("question binding requires schemaVersion 1 and a non-empty scopeId");
 }
-if (!Array.isArray(binding.questionIds) || !binding.questionIds.length) {
-  throw new Error("question binding requires a non-empty questionIds array");
+if (!Array.isArray(binding.questionIds)) {
+  throw new Error("question binding requires a questionIds array");
 }
 const questionIds = new Set(binding.questionIds);
 if (questionIds.size !== binding.questionIds.length) throw new Error("question binding contains duplicate IDs");
