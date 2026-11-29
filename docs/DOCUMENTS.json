@@ -410,12 +410,22 @@
       "reason": "Skill procedure or supporting reference, not a specification or design document."
     },
     {
+      "path": "skills/audit-report-authoring/references/client-code-audit-template.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
       "path": "skills/audit-report-authoring/references/domain-lenses.md",
       "kind": "other",
       "reason": "Skill procedure or supporting reference, not a specification or design document."
     },
     {
       "path": "skills/audit-report-authoring/references/report-contract.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
+      "path": "skills/audit-report-authoring/references/verifier-checklist.md",
       "kind": "other",
       "reason": "Skill procedure or supporting reference, not a specification or design document."
     },
