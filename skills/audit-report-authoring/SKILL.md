@@ -23,9 +23,11 @@ For a standalone client code audit of one repository at one commit, start from
 For audits with specialists, use the master and specialist configuration in the
 report-set contract.
 The operator verifies code-audit candidates with the
-[verifier checklist](references/verifier-checklist.md) before signing. For other
-specialist candidates, the operator follows the
-[evidence procedure](#build-from-evidence-not-a-narrative).
+[verifier checklist](references/verifier-checklist.md). For other specialist candidates,
+the operator follows the [evidence procedure](#build-from-evidence-not-a-narrative)
+and verifies each candidate against its evidence. Before release, the operator
+[records and signs each decision](references/verifier-checklist.md#record-the-decision)
+in the private claim ledger.
 
 Choose only the specialist lenses relevant to the engagement. Read
 [references/domain-lenses.md](references/domain-lenses.md) for those lenses; it is a
