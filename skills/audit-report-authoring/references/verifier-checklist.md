@@ -16,8 +16,10 @@ report. Use the private claim ledger to record the checks.
    1. **Look for the same underlying defect** across files and sources.
    2. **Keep distinct defects separate** when a shared patch fixes defects with different
       consequences or retests.
-   3. **Merge duplicates** into one finding and retain every source. For a merged
-      candidate, go to step 9 with the surviving finding ID.
+   3. **Merge duplicates.** Before merging an advisory-backed candidate, apply step 3.
+      If the dependency evidence fails to support the advisory attribution, follow
+      step 4.3 to reject that candidate. Merge duplicates into one finding and retain
+      every source. Go to step 9 with the surviving finding ID.
 3. **Check dependency evidence** when the candidate concerns a dependency.
    1. **Confirm the resolved package and version** in the lockfile or equivalent
       dependency record.
@@ -28,9 +30,9 @@ report. Use the private claim ledger to record the checks.
       the mechanism itself, verify the claimed design from the source.
    2. **Verify external conditions** needed for reachability.
    3. **Record missing evidence before rejection.** Put material unknowns in a client
-      question. If the evidence fails to support the defect or a required trigger,
-      record the scanner dismissal reason when applicable before going to step 9
-      with the rejection reason.
+      question. If the evidence fails to support the defect, a required trigger or
+      an advisory attribution the candidate relies on, record the scanner dismissal
+      reason when applicable before going to step 9 with the rejection reason.
    4. **Record the security consequence.** For security findings, record the less-trusted
       party, controlled input, failed control, resource reached and concrete result.
 5. **Review reproduction evidence.**
@@ -68,7 +70,9 @@ report. Use the private claim ledger to record the checks.
 **Procedure: verify the report before release**
 
 1. **Reconcile candidate counts.** Account for every accepted, merged and rejected
-   candidate.
+   candidate. If zero findings were accepted, record the scoped zero-findings outcome
+   in the private audit run record. Sign the outcome with the operator’s name and date
+   before the author cites it.
 2. **Reconcile scanner counts.** Match each result to its finding or dismissal reason.
 3. **Check the assurance notice.** Verify what ran, what was excluded and what validation
    the client still needs before relying on the conclusion.
@@ -76,6 +80,6 @@ report. Use the private claim ledger to record the checks.
 5. **Read the report as the client.** Verify that it opens with the scoped conclusion
    and its consequence for the client’s decision. When findings remain, verify that
    it explains what to fix first and how to confirm each fix. When none remain, verify
-   that it cites embedded evidence of the operator’s signed disposition.
+   that it cites embedded evidence of the operator’s signed zero-findings outcome.
 6. **Sign the report as operator.** Record the operator’s name, date, report version and
    audited commit.
