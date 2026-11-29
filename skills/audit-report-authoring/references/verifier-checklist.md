@@ -7,34 +7,30 @@ report. Use the private claim ledger to record the checks.
 
 **Procedure: verify one candidate finding**
 
-1. **Verify the source.**
-   1. **Open the cited files** at the audited commit.
-   2. **Check what each cited range establishes.** For an advisory-backed dependency
-      candidate, defer rejection until step 4. For other candidates, go to step 9 with
-      the rejection reason if the cited source fails to support the defect.
-2. **Resolve duplicates.**
-   1. **Look for the same underlying defect** across files and sources.
-   2. **Keep distinct defects separate** when a shared patch fixes defects with different
-      consequences or retests.
-   3. **Merge duplicates.** Before merging an advisory-backed candidate, apply step 3.
-      If the dependency evidence fails to support the advisory attribution, follow
-      step 4.3 to reject that candidate. Merge duplicates into one finding and retain
-      every source. Go to step 9 with the surviving finding ID.
-3. **Check dependency evidence** when the candidate concerns a dependency.
-   1. **Confirm the resolved package and version** in the lockfile or equivalent
-      dependency record.
-   2. **Check the advisory and its affected range** if the candidate relies on an advisory.
-4. **Verify the real-use path.**
-   1. **Trace the concrete trigger** from the real entry point to the defect. For a
-      dependency, trace the call to the affected code. When a design finding concerns
-      the mechanism itself, verify the claimed design from the source.
-   2. **Verify external conditions** needed for reachability.
-   3. **Record missing evidence before rejection.** Put material unknowns in a client
-      question. If the evidence fails to support the defect, a required trigger or
-      an advisory attribution the candidate relies on, record the scanner dismissal
-      reason when applicable before going to step 9 with the rejection reason.
-   4. **Record the security consequence.** For security findings, record the less-trusted
-      party, controlled input, failed control, resource reached and concrete result.
+Apply the steps in order. When a step ends a candidate or all checks are complete,
+record and sign the decision before starting the next candidate.
+
+1. **Verify the source.** Open the cited files at the audited commit. Check what each
+   cited range establishes.
+2. **Check dependency evidence.** For a dependency candidate, confirm the resolved package
+   and version in the lockfile or equivalent record. If the candidate relies on an
+   advisory, check the advisory and its affected range.
+3. **Verify the real-use path.** Trace the concrete trigger from the real entry point to
+   the defect. Verify any external conditions needed for reachability. For a dependency,
+   trace the call to the affected code. For a finding about the design itself, verify
+   the claimed design from the source.
+
+   If the evidence fails to support the defect, a required trigger or the candidate’s
+   advisory attribution, record the reason and end the candidate as rejected. Before
+   rejection, put material unknowns in client questions and record any scanner dismissal reason.
+
+   For security findings, record the less-trusted party, controlled input, failed control,
+   resource reached and concrete result.
+4. **Resolve duplicates.** Look for the same underlying defect across files and sources.
+   Keep distinct defects separate when a shared patch fixes defects with different
+   consequences or retests. If a candidate duplicates another finding, retain every
+   source and end the candidate as merged with the surviving finding ID. A unique
+   candidate continues through the remaining checks.
 5. **Review reproduction evidence.**
    1. **Inspect the probe and output** when a probe was attempted.
    2. **Confirm what ran and what it showed.** Mark the finding reproduced only if a
@@ -42,7 +38,7 @@ report. Use the private claim ledger to record the checks.
    3. **Record unsuccessful attempts.** Say whether setup failed or the probe ran
       without confirming the defect.
    4. **Reassess claims that the run contradicts.** If the claim fails reassessment,
-      go to step 9 with the rejection reason.
+      end the candidate as rejected with the reason.
    5. **Record a code-supported assessment** if the code supports the finding and no
       probe confirms it. If execution can confirm the impact, name the test. Otherwise,
       name the source review and its pass condition.
@@ -60,10 +56,12 @@ report. Use the private claim ledger to record the checks.
 8. **Review material for disclosure.** Remove secrets, tokens, personal data and internal
    host names. For a hard-coded credential, cite the file, line and symbol and omit the
    entire source line. Quote only the other lines the reader needs.
-9. **Record the operator’s disposition.**
-   1. **Record the decision.** Enter acceptance, the surviving finding ID for a merger,
-      or the rejection reason.
-   2. **Sign the ledger entry** with the operator’s name and date.
+
+### Record the decision
+
+Enter the outcome in the private claim ledger. Record acceptance if all checks pass,
+merger with the surviving finding ID, or rejection with the reason. The operator signs
+each decision with their name and date.
 
 ## Whole report
 
@@ -78,7 +76,8 @@ report. Use the private claim ledger to record the checks.
    the client still needs before relying on the conclusion.
 4. **Run the report linter** from the report-set directory.
 5. **Read the report as the client.** Verify that it opens with the scoped conclusion
-   and its consequence for the client’s decision. When findings remain, verify that
+   and its consequence for the client’s decision. Check that the disclosure review covers
+   sources retained from mergers. When findings remain, verify that
    it explains what to fix first and how to confirm each fix. When none remain, verify
    that it cites embedded evidence of the operator’s signed zero-findings outcome.
 6. **Sign the report as operator.** Record the operator’s name, date, report version and
