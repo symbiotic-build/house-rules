@@ -9,8 +9,9 @@ report. Use the private claim ledger to record the checks.
 
 1. **Verify the source.**
    1. **Open the cited files** at the audited commit.
-   2. **Check the cited ranges** for the claimed defect. If the source fails to support
-      the defect, go to step 9 with the rejection reason.
+   2. **Check what each cited range establishes.** For an advisory-backed dependency
+      candidate, defer rejection until step 4. For other candidates, go to step 9 with
+      the rejection reason if the cited source fails to support the defect.
 2. **Resolve duplicates.**
    1. **Look for the same underlying defect** across files and sources.
    2. **Keep distinct defects separate** when a shared patch fixes defects with different
@@ -20,14 +21,16 @@ report. Use the private claim ledger to record the checks.
 3. **Check dependency evidence** when the candidate concerns a dependency.
    1. **Confirm the resolved package and version** in the lockfile or equivalent
       dependency record.
-   2. **Check the advisory and affected range** against the advisory record.
+   2. **Check the advisory and its affected range** if the candidate relies on an advisory.
 4. **Verify the real-use path.**
    1. **Trace the concrete trigger** from the real entry point to the defect. For a
       dependency, trace the call to the affected code. When a design finding concerns
       the mechanism itself, verify the claimed design from the source.
    2. **Verify external conditions** needed for reachability.
-   3. **Reject unsupported triggers.** Go to step 9 with the rejection reason. Note the
-      missing evidence in the scanner summary or a client question when relevant.
+   3. **Record missing evidence before rejection.** Put material unknowns in a client
+      question. If the evidence fails to support the defect or a required trigger,
+      record the scanner dismissal reason when applicable before going to step 9
+      with the rejection reason.
    4. **Record the security consequence.** For security findings, record the less-trusted
       party, controlled input, failed control, resource reached and concrete result.
 5. **Review reproduction evidence.**
@@ -39,7 +42,8 @@ report. Use the private claim ledger to record the checks.
    4. **Reassess claims that the run contradicts.** If the claim fails reassessment,
       go to step 9 with the rejection reason.
    5. **Record a code-supported assessment** if the code supports the finding and no
-      probe confirms it. Name the test that would confirm the impact.
+      probe confirms it. If execution can confirm the impact, name the test. Otherwise,
+      name the source review and its pass condition.
 6. **Verify the severity.**
    1. **Verify the rating basis.** For security findings, check the evidence behind the
       Common Vulnerability Scoring System (CVSS) 4.0 base vector. For correctness or
@@ -48,9 +52,12 @@ report. Use the private claim ledger to record the checks.
       vector. Record remaining impact assumptions and the reason for any rating change.
 7. **Describe the fix and retest.**
    1. **State the smallest fix** that removes the defect.
-   2. **Name the retest** that fails before the fix and passes after it.
+   2. **Name the retest.** If execution can confirm the fix, name the test that fails
+      before the fix and passes after it. Otherwise, name the source review and its
+      pass condition.
 8. **Review material for disclosure.** Remove secrets, tokens, personal data and internal
-   host names. Quote only the lines the reader needs.
+   host names. For a hard-coded credential, cite the file, line and symbol and omit the
+   entire source line. Quote only the other lines the reader needs.
 9. **Record the operator’s disposition.**
    1. **Record the decision.** Enter acceptance, the surviving finding ID for a merger,
       or the rejection reason.
@@ -66,8 +73,9 @@ report. Use the private claim ledger to record the checks.
 3. **Check the assurance notice.** Verify what ran, what was excluded and what validation
    the client still needs before relying on the conclusion.
 4. **Run the report linter** from the report-set directory.
-5. **Read the report as the client.** When findings remain, verify that the report
-   explains what to fix first and how to confirm each fix. When none remain, verify that
-   the report cites evidence for that outcome.
+5. **Read the report as the client.** Verify that it opens with the scoped conclusion
+   and its consequence for the client’s decision. When findings remain, verify that
+   it explains what to fix first and how to confirm each fix. When none remain, verify
+   that it cites embedded evidence of the operator’s signed disposition.
 6. **Sign the report as operator.** Record the operator’s name, date, report version and
    audited commit.
