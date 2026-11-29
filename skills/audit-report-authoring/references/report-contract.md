@@ -50,6 +50,8 @@ Place the configured question binding beside the config:
 Use the durable ID from the canonical question system. UUIDs are preferred when that
 system provides them. `scopeId` prevents reusing a binding against the wrong engagement;
 the linter verifies membership, not the external database.
+For a standalone master with no canonical questions, keep the scope ID and set
+`questionIds` to `[]`.
 
 ## Required report metadata
 
