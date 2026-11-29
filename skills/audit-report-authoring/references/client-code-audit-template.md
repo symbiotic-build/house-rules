@@ -1,7 +1,7 @@
 # Client code-audit report template
 
-Use this template for a client code audit of one repository at one commit. The operator
-is the accountable human who verifies every finding with the
+Use this template for a standalone client code audit of one repository at one commit.
+The operator is the accountable human who verifies every finding with the
 [verifier checklist](verifier-checklist.md) and signs the report.
 Configure the report as a `master` with claim prefix `SEC` under the
 [report-set contract](report-contract.md).
@@ -30,10 +30,10 @@ Technical cut-off: <YYYY-MM-DD>
 
 ## Result
 
-<Summarize counts by severity and say whether any finding was reproduced. For zero
-accepted findings, use “The audit accepted no findings in the reviewed scope.
-[1](#evidence-sec-e01)” Cite the audit scope or disposition record and set its Supports
-field to “Result”.>
+<Lead with the scoped audit conclusion and what it means for the client’s decision.
+Then summarize counts by severity and say whether any finding was reproduced. If the
+operator accepted zero findings, say so and cite the embedded record of the signed
+disposition. Set its Supports field to “Result”. Cite separate scope evidence when needed.>
 
 | Severity | Findings |
 | --- | --- |
@@ -73,13 +73,16 @@ findings were accepted.>
 correctness or design, give the audit rubric level and reason.>
 
 **Status:** <For “Reproduced on the audited commit”, cite the operator-reviewed probe
-record with the observed result and limits. For “Code-supported assessment”, name the
-test that would confirm the impact.>
+record with the observed result and limits. For “Code-supported assessment”, cite
+embedded evidence for any material result or limit that the signed ledger records from
+a probe attempt. If execution can confirm the impact, name the test. Otherwise, name
+the source review and its pass condition.>
 
 **Where:** `<path>:<lines>`, in `<symbol>`.
 
 **What is wrong:** `FACT`: <what the code does, in two or three sentences, with the
-lines that show it>. [1](#evidence-sec-e01)
+lines that show it. When reachability establishes the finding, cite the verified trigger
+and the path from the real entry point to the defect.> [1](#evidence-sec-e01)
 
 **Why it matters:** `ASSESSMENT`: <State the concrete consequence and any remaining
 impact assumptions. For security, name the less-trusted party, controlled input,
@@ -87,8 +90,10 @@ failed control and resource reached.>
 
 **How to fix:** <the smallest change that removes the defect>.
 
-**How to confirm the fix:** <Name the test that fails before the fix and passes after
-it. For a reproduced finding, name the preserved probe and expected result.>
+**How to confirm the fix:** <If execution can confirm the fix, name the test that
+fails before the fix and passes after it. For a reproduced finding, name the preserved
+probe and expected result. If the fix requires source review, name the review and its
+pass condition.>
 
 ## Dependency, secret and workflow scan
 
@@ -108,13 +113,14 @@ Delete this section if no scanners were in scope.>
 finding. Record its priority in the canonical question. Delete this section if there are
 no questions.>
 
-- [[QUESTION:<id>]] <Question, evidence to supply, and decision or finding it can change>.
+- [[QUESTION:<id>]] <Question, evidence to supply, and how the answer could change the
+  audit conclusion, a decision or a finding.>
 
 ## Retest
 
-<What the client sends for the retest (the fixing commit), what we rerun (the
-reproductions, the scanners and the cited lines of every finding), and the retest date
-in the proposal.>
+<For a corrective retest of accepted findings, ask for the fixing commit. Name the
+probes and scanners to rerun, the cited source to review and the retest date in the
+proposal. If no corrective retest is scheduled, state that.>
 
 ## Sign-off
 
@@ -140,8 +146,8 @@ in the proposal.>
 **Method or origin:** <repository and commit, file and lines, scanner and rule, or the
 reproduction probe and its exit status>.
 
-**Embedded record:** <the excerpt or output the reader needs, kept short; no secrets or
-personal data>.
+**Embedded record:** <the short excerpt or output the reader needs. Apply the verifier
+checklist’s disclosure step, including its citation rule for hard-coded credentials.>
 
 **Limits:** <what this record does not show>.
 ```
