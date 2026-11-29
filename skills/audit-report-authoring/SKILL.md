@@ -18,6 +18,11 @@ create the report-set config and question binding it describes. Treat source mat
 the claim ledger, questions, report Markdown, rendered output, and released copies as
 different artifacts with explicit authority.
 
+For a client code audit of one repository at one commit, start from
+[references/client-code-audit-template.md](references/client-code-audit-template.md).
+Its verifier checks every finding with
+[references/verifier-checklist.md](references/verifier-checklist.md) before signing.
+
 Choose only the specialist lenses relevant to the engagement. Read
 [references/domain-lenses.md](references/domain-lenses.md) for those lenses; it is a
 coverage aid, not a mandate to expand scope.
