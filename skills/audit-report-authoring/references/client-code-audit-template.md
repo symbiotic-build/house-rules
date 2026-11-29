@@ -12,7 +12,8 @@ Configure the report as a `master` with claim prefix `SEC` under the
 2. **Fill the placeholders** from the private audit run record and the operator’s signed
    claim ledger. Give the client enough evidence to understand and retest each finding.
 3. **Apply the conditional deletions** marked in the template.
-4. **Run the structural linter** from the report-set directory.
+4. **Follow the verifier’s [whole-report review](verifier-checklist.md#whole-report)**,
+   including its lint step.
 5. **Apply the release gate** in the report-set contract.
 
 ---
@@ -49,12 +50,14 @@ Cite separate scope evidence when needed.>
 ## What we audited and how
 
 - **Code:** `<owner/repository>` at commit `<full commit>`, <n> files, languages <list>.
-- **Automated auditors:** <n> model auditor jobs over <n> coverage units, in focuses
-  <list>. No auditor job could reach the internet; each reached only its model service.
-- **Scanners:** <list each scanner with version>, run offline against the same commit.
-  Their databases date from <YYYY-MM-DD>.
-- **Reproductions:** <n> findings had a probe that ran the audited code in an isolated
-  sandbox without network access. <n> reproduced the defect.
+- **Automated auditors:** <n> model auditor jobs over <n> coverage units. A coverage
+  unit is the set of paths assigned for one audit focus. Units can overlap. Audit focuses
+  were <list>. No auditor job could reach the internet. Each reached only its model service.
+- **Scanners:** <If scanners were outside scope, state the exclusion. Otherwise, use the
+  run record for each scanner’s version, execution conditions and applicable database date.>
+- **Reproductions:** <From the run record, count findings with a probe that ran the
+  audited code and findings reproduced. Describe recorded probe isolation if any probes
+  ran. Include setup access when it affects assurance.>
 - **Verification:** <operator name> checked every finding against the code at the audited
   commit on <YYYY-MM-DD>. <n> candidate findings were merged as duplicates and <n> were
   rejected.

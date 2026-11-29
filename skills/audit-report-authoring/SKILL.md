@@ -22,10 +22,8 @@ For a standalone client code audit of one repository at one commit, start from
 [references/client-code-audit-template.md](references/client-code-audit-template.md).
 For audits with specialists, use the master and specialist configuration in the
 report-set contract.
-The operator verifies code-audit candidates with the
-[verifier checklist](references/verifier-checklist.md). For other specialist candidates,
-the operator follows the [evidence procedure](#build-from-evidence-not-a-narrative)
-and verifies each candidate against its evidence. Before release, the operator
+For client code audits, the operator verifies candidates with the
+[verifier checklist](references/verifier-checklist.md). Before release, the operator
 [records and signs each decision](references/verifier-checklist.md#record-the-decision)
 in the private claim ledger.
 
@@ -42,11 +40,12 @@ coverage aid, not a mandate to expand scope.
    provenance, dates, custody, hashes where useful, and access limits outside the report.
 3. Build a claim ledger before prose. For every material claim record its stable ID,
    truth label, evidence IDs, limitations, report owner, and unresolved question IDs.
-4. Route each claim to one authoritative specialist report. Other reports link to or
-   summarize that claim without duplicating its full evidence.
-5. Draft specialist findings before the master. The master may compress a specialist
-   conclusion but may not increase confidence, remove a limit, or convert an assessment
-   into fact.
+4. For a standalone report, put findings and evidence in the master. When the report set
+   includes specialists, route each claim to one authoritative specialist report. Other
+   reports link to or summarize that claim without duplicating its full evidence.
+5. When the report set includes specialists, draft their findings before the master. The
+   master may compress a specialist conclusion but may not increase confidence, remove
+   a limit, or convert an assessment into fact.
 
 ## Truth and finding discipline
 
@@ -115,7 +114,8 @@ and required action without decoding the methodology.
 
 ## Verify and release separately
 
-Run the bundled structural linter from the report-set directory:
+Run the bundled structural linter from the report-set directory. For client code audits,
+run it during the verifier’s [whole-report review](references/verifier-checklist.md#whole-report).
 
 ```text
 node <skill-directory>/scripts/lint-report-set.mjs audit-report-set.json
