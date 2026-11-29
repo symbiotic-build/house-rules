@@ -11,34 +11,34 @@ Apply the steps in order. When a step ends a candidate or all checks are complet
 record and sign the decision before starting the next candidate.
 
 1. **Verify the source.** Open the cited files at the audited commit. Check what each
-   cited range establishes.
+   cited range establishes. Check that each cited scanner result supports the candidate.
+   Remove unsupported scanner attributions and record why.
 2. **Check dependency evidence.** For a dependency candidate, confirm the resolved package
-   and version in the lockfile or equivalent record. If the candidate relies on an
-   advisory, check the advisory and its affected range.
+   and version in the lockfile or equivalent record. Check any cited advisory and its
+   affected range. Remove unsupported advisory attributions and record why.
 3. **Verify the real-use path.** Trace the concrete trigger from the real entry point to
    the defect. Verify any external conditions needed for reachability. For a dependency,
    trace the call to the affected code. For a finding about the design itself, verify
    the claimed design from the source.
 
-   If the evidence fails to support the defect, a required trigger or the candidate’s
-   advisory attribution, record the reason and end the candidate as rejected. Before
-   rejection, put material unknowns in client questions and record any scanner dismissal reason.
+   If the remaining evidence fails to support the defect or a required trigger, record
+   the reason and end the candidate as rejected.
 
    For security findings, record the less-trusted party, controlled input, failed control,
    resource reached and concrete result.
 4. **Resolve duplicates.** Look for the same underlying defect across files and sources.
    Keep distinct defects separate when a shared patch fixes defects with different
-   consequences or retests. If a candidate duplicates another finding, retain every
-   source and end the candidate as merged with the surviving finding ID. A unique
-   candidate continues through the remaining checks.
+   consequences or retests. If a candidate duplicates an accepted finding, retain every
+   source and apply the remaining checks to the survivor with the combined evidence.
+   A unique candidate continues through the remaining checks on its own evidence.
 5. **Review reproduction evidence.**
-   1. **Inspect the probe and output** when a probe was attempted.
+   1. **Inspect each attempted probe** and any recorded output.
    2. **Confirm what ran and what it showed.** Mark the finding reproduced only if a
       preserved probe ran the audited code at the audited commit and showed the defect.
    3. **Record unsuccessful attempts.** Say whether setup failed or the probe ran
       without confirming the defect.
-   4. **Reassess claims that the run contradicts.** If the claim fails reassessment,
-      end the candidate as rejected with the reason.
+   4. **Reassess claims that a run contradicts.** If the finding fails reassessment,
+      record the reason and end its checks with a rejection.
    5. **Record a code-supported assessment** if the code supports the finding and no
       probe confirms it. If execution can confirm the impact, name the test. Otherwise,
       name the source review and its pass condition.
@@ -46,8 +46,8 @@ record and sign the decision before starting the next candidate.
    1. **Verify the rating basis.** For security findings, check the evidence behind the
       Common Vulnerability Scoring System (CVSS) 4.0 base vector. For correctness or
       design, check the audit rubric level and reason against the real-use consequence.
-   2. **Record the rating.** For security, use the score and level computed from that
-      vector. Record remaining impact assumptions and the reason for any rating change.
+   2. **Record the rating.** For security, obtain the audit host’s score and level for
+      the final vector. Record remaining impact assumptions and reasons for rating changes.
 7. **Describe the fix and retest.**
    1. **State the smallest fix** that removes the defect.
    2. **Name the retest.** If execution can confirm the fix, name the test that fails
@@ -59,9 +59,12 @@ record and sign the decision before starting the next candidate.
 
 ### Record the decision
 
-Enter the outcome in the private claim ledger. Record acceptance if all checks pass,
-merger with the surviving finding ID, or rejection with the reason. The operator signs
-each decision with their name and date.
+Record the outcome in the private claim ledger. Record a merger with the surviving
+finding ID, a rejection with the reason, or acceptance when a unique candidate passes.
+If merged evidence changes the survivor’s status, support or limits, update its decision.
+Before signing a rejection, create canonical client questions for material unknowns.
+Record their IDs and any scanner dismissal reason in the ledger. The operator signs each
+new or updated decision with their name and date.
 
 ## Whole report
 
@@ -74,7 +77,7 @@ each decision with their name and date.
 2. **Reconcile scanner counts.** Match each result to its finding or dismissal reason.
 3. **Check the assurance notice.** Verify what ran, what was excluded and what validation
    the client still needs before relying on the conclusion.
-4. **Run the report linter** from the report-set directory.
+4. **Run the [report linter](../SKILL.md#verify-and-release-separately)** from the report-set directory.
 5. **Read the report as the client.** Verify that it opens with the scoped conclusion
    and its consequence for the client’s decision. Check that the disclosure review covers
    sources retained from mergers. When findings remain, verify that
