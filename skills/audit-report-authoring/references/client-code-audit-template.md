@@ -32,8 +32,9 @@ Technical cut-off: <YYYY-MM-DD>
 
 <Lead with the scoped audit conclusion and what it means for the client’s decision.
 Then summarize counts by severity and say whether any finding was reproduced. If the
-operator accepted zero findings, say so and cite the embedded record of the signed
-disposition. Set its Supports field to “Result”. Cite separate scope evidence when needed.>
+operator accepted zero findings, say so and cite embedded evidence of the signed
+zero-findings outcome from the audit run record. Set its Supports field to “Result”.
+Cite separate scope evidence when needed.>
 
 | Severity | Findings |
 | --- | --- |
@@ -118,9 +119,10 @@ no questions.>
 
 ## Retest
 
-<For a corrective retest of accepted findings, ask for the fixing commit. Name the
-probes and scanners to rerun, the cited source to review and the retest date in the
-proposal. If no corrective retest is scheduled, state that.>
+<If a corrective retest of accepted findings is scheduled, ask for the fixing commit.
+For every accepted finding, name any preserved probes to rerun and the cited source to
+review. List the in-scope scanners to rerun and give the proposed retest date. If no
+corrective retest is scheduled, state that.>
 
 ## Sign-off
 
