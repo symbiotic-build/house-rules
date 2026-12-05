@@ -18,6 +18,9 @@ Rules.
 - Feature gates for optional subsystems (`sqlite`, `http`, `cli`, `experimental-*`).
 - Minimal dependencies — hand-roll small things before importing heavy deps. Household set: serde, serde_json,
   thiserror, anyhow, chrono, clap (derive), tokio, reqwest, rusqlite, axum, tracing.
+- Split large modules by concern (state, domain/layout, rendering/IO, tests) before they grow past ~1,000–1,500 lines, and place substantial unit test suites in sibling `tests.rs` submodules (`#[cfg(test)] mod tests;`). `rustc` partitions incremental tracking and parallel LLVM codegen units (CGUs) along module boundaries.
+- Keep `crate-type = ["cdylib"]` in a thin entrypoint shim crate (`<product>-wasm`, `<product>-ffi`) over a pure `rlib` application crate; putting `cdylib` directly on a large app crate degrades incremental `rlib` compilation and cache reuse.
+- For large top-level app or UI crates rebuilt frequently under `--release`, set `[profile.release.package.<app>] codegen-units = 256` so incremental release LLVM codegen stays parallel; reserve lower CGUs for a dedicated release or benchmark profile only when measurements justify the compile time.
 
 ## Code rules
 
@@ -50,6 +53,12 @@ cargo test --release --workspace --all-features --no-fail-fast
 Zero warnings is the bar. The repo's architecture guard scripts, if any, run after
 structural changes. Env-mutating tests use `#[serial(env)]`; test data follows
 rules/core.md §Security. Fixtures are date-relative (no fixture rot).
+
+## WASM and FFI builds
+
+- Separate fast local iteration (`--dev` / `--fast`, incremental build without `wasm-opt`) from ship builds (`--release` / `--ship`, with `wasm-opt -O2`), and log per-phase timings (`cargo`, `wasm-bindgen`, `wasm-opt`) so the real bottleneck stays visible.
+- Stage generated `.wasm`, `.js`, and binding outputs into a staging directory and atomically move them into the serving directory (`dist/`) so live dev servers never serve mismatched bindings and binaries.
+- Do not set `strip = true` or `strip = "symbols"` in Cargo profiles consumed by `wasm-bindgen`: stripping drops the WASM `target_features` custom section before `wasm-bindgen` reads it. Let `wasm-opt` strip after `wasm-bindgen`.
 
 ## Config layering (default for Rust products)
 
