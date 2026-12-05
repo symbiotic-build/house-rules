@@ -5,6 +5,8 @@ here too: disposable code follows only its "Always" lines.
 - No `unwrap()` in library code; tests may use it. Errors reach the caller.
 - `thiserror` in libraries, `anyhow` only in binaries and never on hot paths.
 - Public items carry `///` docs.
+- Keep modules focused by concern (split files before they grow into multi-thousand-line monoliths) and put large unit test suites in sibling `tests.rs` submodules (`#[cfg(test)] mod tests;`). `rustc` partitions incremental dependencies and codegen units along module boundaries, so monolith files defeat incremental rebuilds.
+- Keep `crate-type = ["cdylib"]` (WASM, C/Python/Node FFI) in a thin entrypoint shim crate over a pure `rlib` application crate so incremental `rlib` compilation and cache reuse stay fast.
 - Async uses tokio; non-blocking and multi-threaded by default.
 - Property and sequence tests use `proptest`; fuzzing uses `cargo-fuzz`.
 - Experimental Cargo features default off, and output is byte-identical when they are off.
