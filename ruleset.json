@@ -1,13 +1,7 @@
 {
   "version": 1,
   "context": [
-    "rules/core.md",
-    "rules/outcome.md",
-    "rules/delivery.md",
-    "rules/writing.md",
-    "rules/git.md",
-    "rules/priority-labels.md",
-    "rules/session-writing.md",
+    "rules/tier0.md",
     "skills/operator-writing/SKILL.md"
   ],
   "checks": {
