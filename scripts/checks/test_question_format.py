@@ -203,6 +203,13 @@ class QuestionFormatTest(unittest.TestCase):
         text = "Example of the format:\n\n```markdown\n### 1. Not escaped?\n```\n"
         self.assertEqual(question_format.check(text), [])
 
+    def test_chat_scope_allows_conversational_questions(self):
+        self.assertEqual(question_format.check("The change is ready. Can you merge it?\n", scope="chat"), [])
+        self.assertIn(
+            "question_number_unescaped",
+            [item["rule"] for item in question_format.check(GOOD.replace("### 1\\.", "### 1."), scope="chat")],
+        )
+
 
 class CommandLineTest(unittest.TestCase):
     def run_check(self, text):

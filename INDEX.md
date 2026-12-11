@@ -9,18 +9,19 @@ This file is its index.
 
 ## Always load
 
-At session start and after every reset or compaction, read these files in full:
+At session start and after every reset or compaction, load this compact invariant card first:
 
-- [core rules](rules/core.md)
-- [outcome rules](rules/outcome.md)
-- [delivery rules](rules/delivery.md)
-- [writing rules](rules/writing.md)
-- [Git rules](rules/git.md)
-- [priority labels](rules/priority-labels.md)
-- [session writing rules](rules/session-writing.md)
+- [Tier-0 rules](rules/tier0.md)
 
 ## Load when the task needs it
 
+- Core workspace conventions, session-start reading order, and protected-asset rules: load [core rules](rules/core.md).
+- Outcome classification, resource envelopes, and three-occurrence reassessment: load [outcome rules](rules/outcome.md).
+- Delivery scope, trackers, CI, and handoff continuity: load [delivery rules](rules/delivery.md).
+- Full writing style, claim labels, and pre-send checks: load [writing rules](rules/writing.md).
+- Operator documents, path linking, and formal multi-choice question formatting: load [session writing rules](rules/session-writing.md).
+- Git branch, commit, and safety rules: load [Git rules](rules/git.md).
+- Finding priority definitions (`P0`–`P3`): load [priority labels](rules/priority-labels.md).
 - Artifact paths, naming, or placement: load [STRUCTURE.md](STRUCTURE.md).
 - Project or stack defaults: load [PREFERENCES.md](PREFERENCES.md).
 - Parallel agents, lanes, workflows, background jobs, or builds and tests on a shared machine: load [agent-lanes](skills/agent-lanes/SKILL.md).
@@ -42,7 +43,7 @@ At session start and after every reset or compaction, read these files in full:
 - Assumptions, causal claims, or verification needing deliberate checkpoints: load [reasoning-moves](skills/reasoning-moves/SKILL.md).
 - Installing or checking repository checks in a clone, or a refused commit or push: load [repository-checks](skills/repository-checks/SKILL.md).
 - Writing, fixing or reviewing code that stays, in any language: load [code canon](prompts/skills/code-canon.md).
-- Rust implementation or crate scaffolding: load [rust-canon](skills/rust-canon/SKILL.md).
+- Rust implementation, crate scaffolding, or structured verification loops: load [rust-canon](skills/rust-canon/SKILL.md).
 - Writing or reviewing specs, design documents, or system maps: load [spec-writing](skills/spec-writing/SKILL.md).
 - Specifications, design documents, or their agent context: load [specification rules](rules/specifications.md).
 - Dependency defects, upstream reports or fixes, or maintainer feedback: load [upstream-contribution](skills/upstream-contribution/SKILL.md).

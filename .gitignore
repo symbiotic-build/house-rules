@@ -1,5 +1,6 @@
 .DS_Store
 .tmp/
 .debug-session/
+custom
 custom/
 __pycache__/

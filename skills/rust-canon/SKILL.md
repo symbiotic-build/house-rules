@@ -34,6 +34,18 @@ Repository build and test scripts encode repository law (scope checks, pinned fl
 raw cargo silently violates; the Rust canon requires them. Local test scope: [Local builds](../../prompts/skills/local-builds.md). Git itself is used directly;
 repo commit/push wrappers are retired.
 
+## Structured code intelligence and positive verification
+
+Negative build hooks block wasteful `cargo test --workspace` calls; pair them with the
+positive fast path when structured compiler/index tools are configured:
+- Map & type hierarchy first: start with structured workspace maps, trait/impl lookups,
+  and call-impact queries instead of broad text searches across dependencies.
+- Fast compile-test feedback: prefer targeted `--lib` / `--tests` / single-package checks
+  (or compact JSON diagnostic wrappers returning deduplicated compiler errors) over
+  unfiltered `cargo` output.
+- Preflight host health before heavy whole-workspace builds or links: verify free RAM/swap,
+  cache daemon reachability, and single compiler-cache ownership using `scripts/rust_local_build_doctor.py`.
+
 ## Gates
 
 Full CI gate below; local worker scope: [Local builds](../../prompts/skills/local-builds.md).
