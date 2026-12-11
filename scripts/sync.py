@@ -138,7 +138,15 @@ def homes(root, home):
         "CODEX_HOME": Path(os.environ.get("CODEX_HOME", home / ".codex")),
         "KIMI_CODE_HOME": Path(os.environ.get("KIMI_CODE_HOME", home / ".kimi-code")),
     }
+    optional_homes = {"ANTIGRAVITY_HOME"}
+    allowed_keys = set(defaults) | optional_homes
     selected = []
+    for key in optional_homes:
+        if key in os.environ:
+            path = Path(os.environ[key]).expanduser()
+            if not path.is_absolute() or not is_dir(path):
+                raise ValueError(f"{key} must be an existing absolute directory")
+            selected.append((key, path.absolute()))
     for key, path in defaults.items():
         if key in os.environ and (not path.is_absolute() or not is_dir(path)):
             raise ValueError(f"{key} must be an existing absolute directory")
@@ -149,7 +157,7 @@ def homes(root, home):
     for where, key, value in sync_env(root):
         if key in BUILD_HOOK_KEYS:
             continue
-        if key not in defaults or not value:
+        if key not in allowed_keys or not value:
             raise ValueError(f"{where}: unknown key or empty home")
         path = Path(value).expanduser()
         if not path.is_absolute() or not is_dir(path):
@@ -254,6 +262,8 @@ def owned_link(path, roots):
 def instruction_file(key, home):
     if key == "CLAUDE_CONFIG_DIR":
         return home / "CLAUDE.md"
+    if key == "ANTIGRAVITY_HOME":
+        return home / "GEMINI.md"
     override = home / "AGENTS.override.md"
     return override if key == "CODEX_HOME" and present(override) else home / "AGENTS.md"
 
@@ -276,6 +286,8 @@ def skill_folders(selected, home):
     for key, product_home in selected:
         if key == "CLAUDE_CONFIG_DIR":
             folders.add((product_home / "skills", True))
+        elif key == "ANTIGRAVITY_HOME":
+            folders.add((home / ".agents/skills", True))
         else:
             folders.update(((home / ".agents/skills", True), (product_home / "skills", False)))
     return sorted(folders)
@@ -394,10 +406,11 @@ def check_drift(root, home, folders):
 def verify(root, home, findings, selected, hook_root=None, generator=None):
     """Collect results in caller-owned lists so a later error cannot discard them."""
     generator = generator or session_context
-    block = template(root)
+    installed_root = hook_root or root
+    block = template(installed_root)
     selected.extend(homes(root, home))
-    roots = ownership_roots(root) | {str(hook_root or root)}
-    skills = {path.name: path for path in children(root / "skills")
+    roots = ownership_roots(root) | {str(root), str(installed_root)}
+    skills = {path.name: path for path in children(installed_root / "skills")
               if is_dir(path) and is_file(path / "SKILL.md")}
     if ".system" in skills:
         raise ValueError(".system is reserved; cannot install a House Rules skill there")

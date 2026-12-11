@@ -17,8 +17,9 @@
 
 ## Questions to the operator
 
-Numbered question headings apply only to operator-facing questions, never to specifications
-or design documents. Those documents use unnumbered open-question sections.
+Numbered question headings apply only to formal multi-choice decision briefs and escalation
+lists (and chat environments lacking native choice widgets), never to specifications, design
+documents, or ordinary conversational clarifications. Specification documents use unnumbered open-question sections.
 
 Questions the operator must answer come after the explanation.
 Use [rules/writing.md §Claim labels](writing.md#claim-labels). Example:

@@ -57,8 +57,17 @@ def question_heading(level, text):
     return None
 
 
-def check(text):
+def check(text, scope="brief"):
     lines = md.read_lines(text)
+    if scope == "chat":
+        has_formal_brief = any(
+            (parsed := md.heading(line)) is not None and question_heading(parsed[0], parsed[1]) is not None
+            and NUMBERED.match(parsed[1]) is not None
+            or (not line.code and line.text.strip() == ANSWER)
+            for line in lines
+        )
+        if not has_formal_brief:
+            return []
     found = []
     questions = []
     topic = None
@@ -308,8 +317,11 @@ def check_answer_block(lines, answer_index):
 
 
 def main(argv=None):
-    args = findings.parser(__doc__.splitlines()[0]).parse_args(argv)
-    return findings.finish(check(findings.read_text(args.path)))
+    parser = findings.parser(__doc__.splitlines()[0])
+    parser.add_argument("--scope", choices=("brief", "chat"), default="brief",
+                        help="lint all question structures ('brief') or only formal multi-choice question blocks ('chat')")
+    args = parser.parse_args(argv)
+    return findings.finish(check(findings.read_text(args.path), scope=args.scope))
 
 
 if __name__ == "__main__":

@@ -463,6 +463,35 @@ class SyncHomeTests(SyncFixture, unittest.TestCase):
             self.assertFalse(path.exists())
         self.assertNotIn(str(self.claude), out)
 
+    def test_symlinked_checkout_root_passes_verification_cleanly(self):
+        alias = self.base / "House Rules symlink"
+        alias.symlink_to(self.root, target_is_directory=True)
+        for path in (self.claude / "CLAUDE.md", self.codex / "AGENTS.md", self.kimi / "AGENTS.md"):
+            self.write(path, sync.template(alias))
+        for folder in (self.claude / "skills", self.home / ".agents/skills"):
+            for skill in sorted((self.root / "skills").iterdir()):
+                if skill.is_dir() and (skill / "SKILL.md").is_file():
+                    self.link(folder / skill.name, alias / "skills" / skill.name)
+        self.register_hook(self.claude / "settings.json", "claude", root=alias)
+        self.register_hook(self.codex / "hooks.json", "codex", root=alias)
+        self.register_kimi_hook(root=alias)
+        findings, selected = [], []
+        sync.verify(self.root, self.home, findings, selected, hook_root=alias)
+        self.assertEqual(findings, [])
+
+    def test_optional_antigravity_home_projects_gemini_md_and_skills(self):
+        self.install_fixture()
+        agy = self.home / ".gemini"
+        agy.mkdir()
+        self.write(self.root / "custom/sync.env", f'ANTIGRAVITY_HOME="{agy}"\n')
+        code, out, err = self.invoke()
+        self.assertEqual(code, 1, err)
+        self.assertIn(str(agy / "GEMINI.md"), out)
+        self.write(agy / "GEMINI.md", sync.template(self.root))
+        code, out, err = self.invoke()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("4 homes checked; 0 findings", out)
+
     def test_override_and_instruction_symlink_are_checked_without_writes(self):
         self.install_fixture()
         target = self.home / "instructions.md"
