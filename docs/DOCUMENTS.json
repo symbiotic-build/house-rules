@@ -150,7 +150,17 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/lenses/reliability-concurrency.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/lenses/security.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
+      "path": "prompts/lenses/spec-quality.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
@@ -296,6 +306,11 @@
     },
     {
       "path": "prompts/util/external-writes.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
+      "path": "prompts/util/fathom-review.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
