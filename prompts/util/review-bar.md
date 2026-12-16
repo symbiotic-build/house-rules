@@ -16,9 +16,9 @@ concrete scenario.
   (writing rules, Language).
 - Evidence: check absence claims in PR text, reports and test evidence against the writing
   rules, Claim labels.
-- Waste (reported under Non-blocking unless it leaves broken behavior, dead contradictions
-  with active contracts, or a measured cost defect): tests that guard no real behavior or
-  defect, duplicate checks, unused options, drive-by refactors, or overly verbose docs.
+- Waste, as a blocking class: tests that guard no real behavior or defect, duplicate or
+  tautological checks, speculative abstractions, dead code, drive-by refactors, docs longer
+  than the fact they carry.
 
 Challenge the spec as well: report contradictions, infeasible or unmeasurable requirements,
 undefined cases and evidently worse designs under Spec issues; a spec issue blocks only
