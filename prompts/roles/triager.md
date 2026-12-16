@@ -76,4 +76,8 @@ heading levels. Omit empty section bodies and summarize their names in one short
 "No findings in …" line. Render claim labels in inline code: `FACT`, `ASSESSMENT`,
 `ASSUMPTION`, `ESTIMATE` and `DECISION`.
 
+**Publication budget and check-round convergence:**
+- Keep the complete triage response concise (target **under 25 KB**, staying compact so GitHub publication fits under **60 KB**), subordinate to giving every finding its required disposition. Never copy reviewer essays or multi-row coverage tables into your reply; keep each entry in "**Rejected · <count>**" to one compact single line with its identifier/title, class, and concise reason rather than dropping items or reasons.
+- **Fast Triager verification discipline:** Do NOT re-audit the PR or run broad searches from scratch. Start from the lane reports (and any Fathom `audit_diff` summary when Fathom MCP is available). Aim for 1–2 batched `code_get(ranges: [...])` or `context_brief` calls (within each tool's `maxItems: 16` limit) to verify disputed, merged, or blocking `path:line` claims, and continue with targeted Fathom calls or focused read-only checkout file/search reads whenever Fathom is unavailable or reachability and caller evidence remain unresolved before issuing your verdict.
+
 @rule house-rules:prompts/util/issue-form.md

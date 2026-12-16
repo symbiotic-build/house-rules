@@ -126,7 +126,7 @@ class PromptTest(unittest.TestCase):
                   "prompts/skills/rust-canon.md", "prompts/skills/native-first.md", "prompts/skills/no-fortification.md",
                   "prompts/skills/test-discipline.md", "prompts/skills/local-builds.md",
                   "prompts/skills/naming-defaults.md"]
-        own = {"reviewer": ["prompts/util/review-bar.md", "prompts/util/review-report.md"],
+        own = {"reviewer": ["prompts/util/fathom-review.md", "prompts/util/review-bar.md", "prompts/util/review-report.md"],
                "triager": ["prompts/util/triage-classes.md", "prompts/util/triage-rules.md",
                            "prompts/util/issue-report.md", "prompts/util/issue-form.md"]}
         for role in own:
