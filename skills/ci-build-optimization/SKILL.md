@@ -54,6 +54,29 @@ incremental state. Verify restored keys, scope, contents, compatibility and actu
 reuse. Preserve the complete required target state; inspect cache-action pruning
 and save behavior before assuming workspace incremental artifacts survive.
 
+Content-verified preservation of unchanged source/native input timestamps can avoid
+false build-script invalidations on fresh checkouts. Never disguise changed inputs
+with restored timestamps. Verify native package provenance and digest before reuse;
+keep compatible image/ABI/toolchain identities in cache selection. A broad restore
+prefix requires validation before Cargo accesses the restored target.
+A digest or provenance file inside that same cache is not an independent trust
+anchor: compare against repository-pinned hashes or trusted attestations. Cached
+metadata must not switch a prebuilt-only verifier into a weaker source-build mode.
+
+Avoid simultaneous Cargo writers sharing a target: they can serialize on locks or
+invalidate one another. Independent targets permit concurrency at the cost of duplicate
+work, memory and storage. Inspect all helper paths before overriding `CARGO_TARGET_DIR`:
+packaging and relocation scripts may still read a literal `target/release`.
+
+Use normal compiler progress. Temporarily enable verbose/fingerprint diagnostics to
+prove why work rebuilds, then remove them after confirming the mechanism. Preserve
+exit status through logging pipes. Probe the smallest distinguishing case before
+another expensive full build.
+After restructuring CI, run its complete cheap pre-build sequence in workflow order,
+including source-cleanliness checks. Individually passing fixtures can still leave
+generated files, depend on a renamed step, or expect an obsolete command form. Prove
+that the revised guard still rejects its intended failure before paying for a retry.
+
 ### Experimental compiler backends (Rust Forge)
 
 When adopting experimental compiler backends such as Rust Forge to accelerate Rust
@@ -96,29 +119,6 @@ For automated PR review, check rounds, and whole-repo audits using Fathom:
 - **Stage portable bundles and preserve fallback:** Stage only `map/` and a
   path-remapped, workspace-only `admitted.json` into sandboxes (`--config`), falling back
   cleanly to `--source-only` whenever indexing times out or host registry roots differ.
-
-Content-verified preservation of unchanged source/native input timestamps can avoid
-false build-script invalidations on fresh checkouts. Never disguise changed inputs
-with restored timestamps. Verify native package provenance and digest before reuse;
-keep compatible image/ABI/toolchain identities in cache selection. A broad restore
-prefix requires validation before Cargo accesses the restored target.
-A digest or provenance file inside that same cache is not an independent trust
-anchor: compare against repository-pinned hashes or trusted attestations. Cached
-metadata must not switch a prebuilt-only verifier into a weaker source-build mode.
-
-Avoid simultaneous Cargo writers sharing a target: they can serialize on locks or
-invalidate one another. Independent targets permit concurrency at the cost of duplicate
-work, memory and storage. Inspect all helper paths before overriding `CARGO_TARGET_DIR`:
-packaging and relocation scripts may still read a literal `target/release`.
-
-Use normal compiler progress. Temporarily enable verbose/fingerprint diagnostics to
-prove why work rebuilds, then remove them after confirming the mechanism. Preserve
-exit status through logging pipes. Probe the smallest distinguishing case before
-another expensive full build.
-After restructuring CI, run its complete cheap pre-build sequence in workflow order,
-including source-cleanliness checks. Individually passing fixtures can still leave
-generated files, depend on a renamed step, or expect an obsolete command form. Prove
-that the revised guard still rejects its intended failure before paying for a retry.
 
 ## Parallelize at real dependency boundaries
 
