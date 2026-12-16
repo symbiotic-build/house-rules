@@ -88,9 +88,11 @@ For automated PR review, check rounds, and whole-repo audits using Fathom:
   (`.rlib` archives) survive ephemeral PR worktree cleanup and accelerate incremental
   check rounds.
 - **Isolate immutable snapshots per repo & commit:** Write `fathom index` outputs into
-  `<cache>/snapshots/<repo>/<head_sha>/`, immediately prune disposable `target/` and
-  `captures/` subdirectories inside completed snapshots, and retain snapshots under a
-  bounded LRU cap (`max_cached_snapshots`).
+  `<cache>/snapshots/<repo>/<head_sha>/`. Leave shared host cache maintenance to its
+  owner; automatically prune only reproducible current-run `target/` and `captures/`
+  scratch confirmed unused by any running process or planned step, and run
+  `max_cached_snapshots` eviction only on a project-owned store with explicit
+  target-identifying authorization.
 - **Stage portable bundles and preserve fallback:** Stage only `map/` and a
   path-remapped, workspace-only `admitted.json` into sandboxes (`--config`), falling back
   cleanly to `--source-only` whenever indexing times out or host registry roots differ.
