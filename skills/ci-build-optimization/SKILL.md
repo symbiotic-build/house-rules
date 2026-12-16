@@ -71,7 +71,9 @@ builds alongside a shared content-addressed store:
   bounded incremental session packs (`FORGE_STORE_INCR_MAX_SIZE`, e.g. `2G`–`4G` on
   `v2/incr-packs/`), `FORGE_STORE_VERIFY=1`, and `FORGE_STORE_LINK_MODE=auto`, and
   run `forge worktree seed` on fresh worktrees before first build. Periodically run
-  `forge store verify` and `forge store gc --max-size` to bound store disk use.
+  `forge store verify`; run `forge store gc --max-size` only on a project-owned store
+  with explicit target-identifying authorization, leaving shared host store
+  maintenance to its owner.
 - **Air-gapped & parity safety boundaries:** Enforce `FORGE_OFFLINE=1` inside offline
   sandboxes/CI containers. Keep `rustc_private` tools (such as `fathom-mirmap`) on their
   pinned standard nightly toolchain, and keep shipped release binaries / final release CI
