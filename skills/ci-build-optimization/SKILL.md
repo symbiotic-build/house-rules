@@ -54,6 +54,45 @@ incremental state. Verify restored keys, scope, contents, compatibility and actu
 reuse. Preserve the complete required target state; inspect cache-action pruning
 and save behavior before assuming workspace incremental artifacts survive.
 
+### Experimental compiler backends (Rust Forge)
+
+When adopting experimental compiler backends such as Rust Forge to accelerate Rust
+builds alongside a shared content-addressed store:
+
+- **Cryptographic provenance before provisioning:** Verify release archives against the
+  repository's pinned OpenSSH signing key (`ssh-keygen -Y verify` against `allowed_signers`)
+  and `SHA256SUMS.txt` before unpacking into host/image paths (`FORGE_HOME`).
+- **Pin exact compiler identity:** Forge backend plugins match exact `rustc` builds;
+  keep `rust-toolchain.toml` / wrapper env aligned with the verified plugin release, set
+  deterministic `FORGE_THREADS` matching the machine core budget so AC/battery or
+  varying host cores never fracture cache keys, and never mix `kache`/`sccache` wrappers
+  onto Forge builds (`RUSTC_WRAPPER` unset when launching `forge`).
+- **Portable incremental store & worktree reuse:** Set `FORGE_STORE_INCREMENTAL=1`,
+  bounded incremental session packs (`FORGE_STORE_INCR_MAX_SIZE`, e.g. `2G`–`4G` on
+  `v2/incr-packs/`), `FORGE_STORE_VERIFY=1`, and `FORGE_STORE_LINK_MODE=auto`, and
+  run `forge worktree seed` on fresh worktrees before first build. Periodically run
+  `forge store verify` and `forge store gc --max-size` to bound store disk use.
+- **Air-gapped & parity safety boundaries:** Enforce `FORGE_OFFLINE=1` inside offline
+  sandboxes/CI containers. Keep `rustc_private` tools (such as `fathom-mirmap`) on their
+  pinned standard nightly toolchain, and keep shipped release binaries / final release CI
+  gates behind LLVM parity verification (`forge --llvm` or standard `cargo` release workflow).
+
+### Persistent Fathom MIR caching
+
+For automated PR review, check rounds, and whole-repo audits using Fathom:
+
+- **Share per-crate & sysroot caches across rounds:** Set `FATHOM_CACHE_DIR` to a
+  persistent host cache directory so `crates/` (`.mirpack` units) and `sysroot/`
+  (`.rlib` archives) survive ephemeral PR worktree cleanup and accelerate incremental
+  check rounds.
+- **Isolate immutable snapshots per repo & commit:** Write `fathom index` outputs into
+  `<cache>/snapshots/<repo>/<head_sha>/`, immediately prune disposable `target/` and
+  `captures/` subdirectories inside completed snapshots, and retain snapshots under a
+  bounded LRU cap (`max_cached_snapshots`).
+- **Stage portable bundles and preserve fallback:** Stage only `map/` and a
+  path-remapped, workspace-only `admitted.json` into sandboxes (`--config`), falling back
+  cleanly to `--source-only` whenever indexing times out or host registry roots differ.
+
 Content-verified preservation of unchanged source/native input timestamps can avoid
 false build-script invalidations on fresh checkouts. Never disguise changed inputs
 with restored timestamps. Verify native package provenance and digest before reuse;
