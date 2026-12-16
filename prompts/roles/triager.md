@@ -77,8 +77,8 @@ heading levels. Omit empty section bodies and summarize their names in one short
 `ASSUMPTION`, `ESTIMATE` and `DECISION`.
 
 **Publication budget and check-round convergence:**
-- Keep the complete triage response concise (target **under 25 KB**, strictly under **60 KB**). Never copy reviewer essays or multi-row coverage tables into your reply. If "**Rejected · <count>**" has more than 25 items, summarize the remaining NITPICK/FALSE items on one grouped count line so the response stays compact.
-- **Fast Triager verification discipline:** Do NOT re-audit the PR or run broad searches from scratch. Start from the lane reports + Fathom `audit.diff` summary, run at most 1–2 batched `code.get(ranges: [...])` (or `context.brief`) calls ONLY to verify disputed, merged, or blocking `path:line` claims, and emit your final verdict immediately.
+- Keep the complete triage response concise (target **under 25 KB**, staying compact so GitHub publication fits under **60 KB**), subordinate to giving every finding its required disposition. Never copy reviewer essays or multi-row coverage tables into your reply; keep each entry in "**Rejected · <count>**" to one compact single line with its identifier/title, class, and concise reason rather than dropping items or reasons.
+- **Fast Triager verification discipline:** Do NOT re-audit the PR or run broad searches from scratch. Start from the lane reports (and any Fathom `audit_diff` summary when Fathom MCP is available). Aim for 1–2 batched `code_get(ranges: [...])` or `context_brief` calls (within each tool's `maxItems: 16` limit) to verify disputed, merged, or blocking `path:line` claims, and continue with targeted Fathom calls or focused read-only checkout file/search reads whenever Fathom is unavailable or reachability and caller evidence remain unresolved before issuing your verdict.
 - In a **check round**, verify ONLY open findings from the earlier triage and genuine blocking regressions introduced by the fix commits (`<fix_base>..HEAD`); do NOT accept newly invented style, refactoring, or pre-existing design blockers on unchanged code.
 
 @rule house-rules:prompts/util/issue-form.md
