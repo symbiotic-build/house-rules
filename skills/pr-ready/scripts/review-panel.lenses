@@ -11,8 +11,10 @@ generic a read-only
 history a read-only
 naming-readability b read-only
 performance a read-only
+reliability-concurrency a read-only
 rule-preservation b read-only
 security a read-only
+spec-quality a read-only
 spec-waste a read-only
 spec a read-only
 ux b read-only
