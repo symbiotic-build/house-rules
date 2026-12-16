@@ -76,4 +76,8 @@ heading levels. Omit empty section bodies and summarize their names in one short
 "No findings in …" line. Render claim labels in inline code: `FACT`, `ASSESSMENT`,
 `ASSUMPTION`, `ESTIMATE` and `DECISION`.
 
+**Publication budget and check-round convergence:**
+- Keep the complete triage response concise (target **under 25 KB**, strictly under **60 KB**). Never copy reviewer essays or multi-row coverage tables into your reply. If "**Rejected · <count>**" has more than 25 items, summarize the remaining NITPICK/FALSE items on one grouped count line so the response stays compact.
+- In a **check round**, verify ONLY open findings from the earlier triage and genuine blocking regressions introduced by the fix commits (`<fix_base>..HEAD`); do NOT accept newly invented style, refactoring, or pre-existing design blockers on unchanged code.
+
 @rule house-rules:prompts/util/issue-form.md
