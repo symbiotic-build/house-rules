@@ -63,6 +63,10 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   on owned repositories or with `--update`. Git and gh run non-interactively.
 - Use the repository's declared gates (its `AGENTS.md` and the rules file it points to,
   or the CI workflow when none are declared) in CI's build profile. Rust: skill `rust-canon` §Gates.
+  When using Rust Forge locally, seed fresh worktrees with `forge worktree seed` and keep
+  `FORGE_STORE_VERIFY=1`, while letting release/final CI gates verify LLVM parity (`ci-build-optimization`).
+  Where automated reviews pre-index Fathom MIR, persist `FATHOM_CACHE_DIR` across rounds and
+  fall back cleanly to `--source-only` if MIR indexing is unavailable.
 - Apply the local test scope in [Local builds](../../prompts/skills/local-builds.md).
   Widen targeted checks to dependents when a shared type, trait, schema or public contract
   changes; toolchain, lockfile and build-script matrices belong to CI.

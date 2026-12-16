@@ -77,4 +77,5 @@ the reason; or "0 hits" for an empty inventory search. A row without a code or t
 cell and its reason in the note. An obligation stays incomplete while one of its cases has no result. Keep the ledger
 short: no-defect cases that share a deciding line share one row, and only cases on a path where a defect would cause a
 security, data-loss or wrong-result failure need a deciding line and a note; list other no-defect cases by id range in
-the obligation table.
+the obligation table. Keep finding wording and coverage notes concise (target under 10 KB overall) without omitting any
+verified defect or required coverage ledger entry.
