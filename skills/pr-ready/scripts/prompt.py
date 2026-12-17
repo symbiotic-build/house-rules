@@ -525,7 +525,7 @@ class TaskOption(argparse.Action):
 
 def preparer_context(request):
     """Keep legacy preparer compilation here while reporting remains standalone."""
-    common, instructions, context, sections = "", "", None, None
+    common, instructions, target_rules_text, context, sections = "", "", "", None, None
     reservation = 0
     role = request.get("role", "reviewer")
     if role not in ("reviewer", "triager"):
@@ -542,18 +542,22 @@ def preparer_context(request):
                 # Every lens of a check round ends with the same check-round rules.
                 check_round, _ = expand(file="prompts/util/check-round.md")
                 instructions = instructions.rstrip("\n") + "\n\n" + check_round
-    if request["documentation"]:
-        assignment = Path(request["assignment"]).read_bytes() if request["assignment"] else None
+    if (request["full"] and request.get("repo") and request.get("head")) or request["documentation"]:
         with Commit(request["repo"], request["head"]) as target:
-            selected = documentation_context(WorkingTree(ROOT), target, assignment, base=request["base"],
-                                             plan=(review_plan(request.get("reviewers") or [request["lens"]])
-                                                   if role == "reviewer" else None),
-                                             derive_assignment=request.get("derive", False))
-        if selected is not None:
-            context = documentation_part(selected).decode("utf-8")
-            sections = selected["manifest"]["assignment"]["sections"]
-    return dict(common=common, instructions=instructions, documentation=context, sections=sections,
-                reservation=reservation)
+            if request["full"]:
+                rules_bytes, _ = target_rules(target)
+                target_rules_text = rules_bytes.decode("utf-8").rstrip("\n")
+            if request["documentation"]:
+                assignment = Path(request["assignment"]).read_bytes() if request["assignment"] else None
+                selected = documentation_context(WorkingTree(ROOT), target, assignment, base=request["base"],
+                                                 plan=(review_plan(request.get("reviewers") or [request["lens"]])
+                                                       if role == "reviewer" else None),
+                                                 derive_assignment=request.get("derive", False))
+                if selected is not None:
+                    context = documentation_part(selected).decode("utf-8")
+                    sections = selected["manifest"]["assignment"]["sections"]
+    return dict(common=common, instructions=instructions, target_rules=target_rules_text,
+                documentation=context, sections=sections, reservation=reservation)
 
 
 def main(argv=None):

@@ -1628,7 +1628,7 @@ class PrepareTests(PrepareFixture, unittest.TestCase):
         shared, triager_instructions = [], []
         for check in (None, since):
             for kwargs in ({"lens": "generalist-a"}, {"lens": "correctness-security"},
-                           {"role": "triager", "lens": None}):
+                           {"role": "triager", "lens": None, **({"round": 2} if check else {})}):
                 with self.subTest(since=check, **kwargs):
                     result = self.review(since=check, **kwargs)
                     shared.append(result.split("# 1. Review pack\n", 1)[1].split(
@@ -1637,6 +1637,59 @@ class PrepareTests(PrepareFixture, unittest.TestCase):
                         triager_instructions.append(result.split("# 7. Lens instructions\n", 1)[1])
         self.assertEqual(triager_instructions[0], triager_instructions[1])
         self.assertEqual(shared, [expected_shared + "\n\n"] * len(shared))
+
+    def test_full_and_check_reviews_include_target_rules_before_requirements(self):
+        self.add_review_change()
+        since = self.git(self.repo, "rev-parse", "HEAD")
+        self.write(self.repo, "AGENTS.md", "Local repository gate.\n")
+        self.commit(self.repo, "Add repo rules")
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        for check in (None, since):
+            for role_kwargs in ({"lens": "generalist-a"},
+                                {"role": "triager", "lens": None, **({"round": 2} if check else {})}):
+                with self.subTest(check=bool(check), **role_kwargs):
+                    prompt_text = self.review(since=check, **role_kwargs)
+                    task = prompt_text.split("# 3. Pull request and issue\n", 1)[1].split("# 4. Requirements\n", 1)[0]
+                    self.assertIn(f"Repository rules (<target>/AGENTS.md at {head[:12]}):\nLocal repository gate.", task)
+        context_only = self.invoke("review", str(self.repo), "--base", "origin/trunk", "--no-fetch", "--context-only")[1]
+        self.assertNotIn("Repository rules (", context_only)
+
+    def test_standalone_triager_round_budget_flags_and_validation(self):
+        self.add_review_change()
+        since = self.git(self.repo, "rev-parse", "HEAD")
+        self.write(self.repo, "src/core.py", "def action():\n    return 4\n")
+        self.commit(self.repo, "Fix round")
+        extra_code, extra_out, extra_err = self.invoke(
+            "review", str(self.repo), "--base", "origin/trunk", "--no-fetch",
+            "--role", "triager", "--since", since, "--round", "4", "--max-rounds", "3", "--max-extra-rounds", "3",
+        )
+        self.assertEqual(extra_code, 0, extra_err)
+        self.assertIn(
+            "Round budget: round 4 of 3 normal + 3 extra (hard cap 6); phase: extra round.",
+            extra_out,
+        )
+        final_code, final_out, final_err = self.invoke(
+            "review", str(self.repo), "--base", "origin/trunk", "--no-fetch",
+            "--role", "triager", "--since", since, "--round", "6",
+        )
+        self.assertEqual(final_code, 0, final_err)
+        self.assertIn(
+            "Round budget: round 6 of 3 normal + 3 extra (hard cap 6); phase: final budget round.",
+            final_out,
+        )
+        for bad_args, message in (
+            (["--role", "triager", "--since", since], "--role triager with --since requires --round"),
+            (["--max-rounds", "3"], "--max-rounds and --max-extra-rounds require --round"),
+            (["--round", "4", "--max-extra-rounds", "-1"], "--max-extra-rounds must be between 0 and 3"),
+            (["--round", "4", "--max-rounds", "4"], "--max-rounds must be at most 3"),
+            (["--round", "4", "--max-extra-rounds", "4"], "--max-extra-rounds must be between 0 and 3"),
+            (["--round", "7"], "--round 7 exceeds the maximum authorized round budget (6)"),
+        ):
+            with self.subTest(bad_args=bad_args):
+                code, out, err = self.invoke("review", str(self.repo), "--base", "origin/trunk", "--no-fetch", *bad_args)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(out, "")
+                self.assertIn(message, err)
 
     def test_triager_refuses_lens_reviewers_and_unknown_roles(self):
         for options, message in ((["--role", "triager", "--lens", "generic"], "--lens"),

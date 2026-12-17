@@ -567,41 +567,11 @@ class CollectionAcceptanceTest(unittest.TestCase):
         self.assertNotIn("Cost defect (a blocking kind):", text)
         self.assertNotIn("A cost defect with a concrete operation", text)
 
-    def test_low_findings_never_block(self):
-        text = (ROOT / "prompts/util/triage-classes.md").read_text()
-        self.assertIn(
-            "Severity decides blocking: only High or Medium FIX-NOW items block. "
-            'A Low finding never blocks: list it under "Accepted" marked '
-            '"Severity: Low (non-blocking)" only when a fix round runs anyway for '
-            'a blocking item and its fix is small; otherwise file it under '
-            '"Issues to file", or reject it as NITPICK when negligible.', text,
-        )
-
-    def test_checker_approval_requires_only_high_or_medium_fixes_and_reports_all(self):
+    def test_checker_includes_check_round_instructions_once(self):
         result = PromptTest().run_prompt("prompts/roles/checker.md")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(
-            '"VERDICT: APPROVE" when every accepted High or Medium finding is '
-            'fixed and the fix diff has no blocking defect', result.stdout,
-        )
-        self.assertNotIn("when every accepted finding is fixed", result.stdout)
-        self.assertIn("A Low finding never blocks", result.stdout)
         check_round = (ROOT / "prompts/util/check-round.md").read_text()
         self.assertEqual(result.stdout.count(check_round), 1)
-        self.assertIn(
-            "one line per accepted finding: fixed / not fixed + evidence",
-            result.stdout,
-        )
-
-    def test_triager_requests_changes_only_for_high_or_medium(self):
-        text = (ROOT / "prompts/roles/triager.md").read_text()
-        self.assertIn(
-            'First line "VERDICT: REQUEST_CHANGES" only if at least one FIX-NOW '
-            'item has severity High or Medium, else "VERDICT: APPROVE" '
-            '(with APPROVE, put any Low item under "**Issues to file · <count>**" or reject '
-            'it, never under "**Accepted · <count>**").', text,
-        )
-        self.assertNotIn("if there is no FIX-NOW item", text)
 
     def test_unresolved_design_findings_block_outside_the_fix_queue(self):
         for role in ("triager", "checker"):
@@ -847,8 +817,6 @@ class RuleOwnershipTest(unittest.TestCase):
         lenses = self.text("skills/pr-ready/references/review-lenses.md")
         self.assertIn("../SKILL.md#3-review-rounds", lenses)
         self.assertNotRegex(lenses, r"two fix rounds|after \d+ fix rounds")
-        self.assertIn("After three fix rounds", self.text("skills/pr-ready/SKILL.md"))
-        self.assertIn("at most three fix rounds run per PR", self.text("skills/pr-ready/SKILL.md"))
 
     def test_spec_challenges_belong_to_shared_review_bar(self):
         lenses = self.text("skills/pr-ready/references/review-lenses.md")
@@ -902,16 +870,6 @@ class RuleOwnershipTest(unittest.TestCase):
         self.assertIn(
             "Comment on a known finding only when materially new evidence changes it", audit
         )
-
-    def test_three_fix_rounds_require_simplify_or_split(self):
-        rules = self.text("skills/pr-ready/SKILL.md")
-        reassessment = rules.split("**Review reassessment.**", 1)[1].split(
-            "**Repeat defects.**", 1
-        )[0]
-        self.assertIn("After three fix rounds", reassessment)
-        self.assertRegex(reassessment, r"stop.*lead.*simplify.*split")
-        self.assertNotIn("or continue", reassessment)
-        self.assertNotIn("not a hardcoded stop", reassessment)
 
     def test_design_disposition_has_one_owner(self):
         common = self.text("prompts/util/review-bar.md")

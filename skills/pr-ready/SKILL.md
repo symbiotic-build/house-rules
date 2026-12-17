@@ -150,14 +150,8 @@ Specialist dispatch follows
 - **Hosted review bots.** Review threads from bots the host runs on the PR (for example
   GitHub Copilot) are reviewer input for the next fix round, judged by the same bar. Before
   merging, the lead replies to each with the fix or the reason it is not one, and resolves it.
-- **Review reassessment.** After three fix rounds on one PR or design record, stop for a
-  lead decision to simplify or split; first rerun the
-  [premise check](../../prompts/util/premise-check.md) and record why; at most three
-  fix rounds run per PR. Follow-up tracking follows the
-  [shared review bar](../../prompts/util/review-bar.md); qualifying follow-ups are tracked
-  before merging and never hold the merge.
-  A slower reviewer's findings on an older head feed the next fix round; its fixer
-  never pushes onto a head that moved. Merge eligibility has one home: §4.
+- **Review reassessment.** Round counting is unified here on completed review verdicts: each completed review round that produces a verdict advances the PR round counter by 1 (errored or aborted runs that produce no verdict do not consume a round). Because Round 1 reviews the initial head before any fix push, Round 3 finishes after at most two fix pushes: after three completed review rounds on one PR or design record — before pushing any fix that would start review round 4 — stop for a lead decision to simplify or split; first rerun the [premise check](../../prompts/util/premise-check.md) and record why; at most three review rounds run per PR automatically without explicit lead or operator authorization. Follow-up tracking follows the [shared review bar](../../prompts/util/review-bar.md); qualifying follow-ups are tracked before merging and never hold the merge. A slower reviewer's findings on an older head feed the next fix round; its fixer never pushes onto a head that moved. Merge eligibility has one home: §4.
+- **Extra rounds and 6-round hard cap.** Only after that Round 3 reassessment may a lead or operator explicitly authorize up to three extra focused review rounds (rounds 4–6 hard cap) strictly for unresolved Critical or High defects or explicit scope blockers—never loop indefinitely on Medium or Low items, documentation wording, `#L` link drift, or test-shape nits. Without explicit authorization after Round 3, or once Round 6 finishes (whichever comes first), stop pushing PR fixes: file qualifying follow-ups as tracked GitHub issues (`Issues to file`), record settled design decisions in a PR description `## Decisions` section so future reviews do not re-open them, and conclude or escalate under §4. Do not spam `/warden review --force` or `/warden re-review --force` to bypass round caps or trigger full-PR re-audits, and reject reviewer demands for fortification theater (`#L` traceability matrices, README anchors, README-script test runners, or speculative guard wrappers; [No fortification](../../prompts/skills/no-fortification.md)).
 - **Repeat defects.** Use the repair order in
   [No fortification](../../prompts/skills/no-fortification.md); the general third-occurrence checkpoint
   remains rules/outcome.md §Three-occurrence reassessment.

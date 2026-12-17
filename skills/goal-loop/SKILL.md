@@ -60,6 +60,14 @@ When the goal is "match this reference" or "iterate until perfect":
 
 - Budget, credit, token, runtime, or round boundary reached (report exact spend + best next
   step before exceeding it).
+- PR review convergence cap reached: follow the single completed-review round-counting,
+  Round 3 reassessment stop (before pushing any fix that starts review round 4),
+  authorization conditions for extra rounds 4–6 (unresolved Critical or High defects or
+  explicit scope blockers), and Round 6 hard cap in
+  [`pr-ready` §3](../pr-ready/SKILL.md#3-review-rounds). Never set an unbounded
+  `"Warden APPROVE"` loop target, push past the applicable cap, or use `--force` to bypass
+  caps; file remaining Medium or Low items as GitHub issues, document settled choices in
+  PR `## Decisions`, and escalate or proceed under `pr-ready` §4.
 - Credentials or an operator-only action required (name it precisely).
 - Destructive/irreversible fork, or a genuine design fork → present options + recommendation.
 - The third consecutive failure of the same class → three-occurrence reassessment

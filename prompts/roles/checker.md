@@ -12,7 +12,7 @@ Do not search the repository or parent directories for rule files.
 The accepted findings file holds the earlier findings, and the base commit the dispatcher gives is the fix base.
 @rule house-rules:prompts/util/check-round.md
 
-Output: first line "VERDICT: APPROVE" when every accepted High or Medium finding is fixed and the fix diff has no blocking defect and no unresolved design finding remains, else "VERDICT: REQUEST_CHANGES". Then "## Findings check" (one line per accepted finding: fixed / not fixed + evidence), "## Blocking" (new FIX-NOW items from the fix diff), "## Blocking lead decisions" (unresolved design findings, outside the accepted FIX-NOW queue, regardless of severity; apply [Cost and design findings](../util/cost-and-design.md)), "## Issues to file" —
+Output: first line "VERDICT: APPROVE" when every accepted blocking finding (Critical, High or Medium in normal rounds; Critical or High in extra rounds) is fixed and the fix diff has no blocking defect and no unresolved design finding remains, else "VERDICT: REQUEST_CHANGES". Then "## Findings check" (one line per accepted finding: fixed / not fixed + evidence), "## Blocking" (new FIX-NOW items from the fix diff), "## Blocking lead decisions" (unresolved design findings, outside the accepted FIX-NOW queue, regardless of severity; apply [Cost and design findings](../util/cost-and-design.md)), "## Issues to file" —
 @rule house-rules:prompts/util/issue-report.md
 
 @rule house-rules:prompts/util/triage-classes.md
