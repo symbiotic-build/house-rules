@@ -38,13 +38,14 @@ Review task fields: [review template](review-prompt.md). `scripts/review-panel.s
   the change. The panel retains the compiled lens span in memory until it appends context;
   it does not reread pinned inputs or add manifest fields. Task hashes cover the unchanged
   context bytes, and the pack hash covers the final order.
-  The panel compiles context-only tasks with its pinned role, lens and target rules. Requirements
+  The panel compiles context-only tasks with its pinned role, lens and target rules. Full non-context-only `prepare.py review` calls include target repository rules inside part 3 before requirements so review-service reviewers and triagers receive `.agents/rules.md` / `AGENTS.md` (or the no-rules notice). Requirements
   are indexed as R1, R2, … with source links, most authoritative first: design/spec
   documents, linked issues (title, labels, body), non-bot
   OWNER/MEMBER/COLLABORATOR comments oldest first, then the PR description (author claims).
   Without a PR or issue, range commit messages supply the task. Standalone use accepts
   `--pr`, repeatable `--issue`, `--spec PATH`, `--tests ID,ID`,
-  `--test-prefix PREFIX` (default `PT`, the acceptance-test ID prefix, e.g. `PT1`)
+  `--test-prefix PREFIX` (default `PT`, the acceptance-test ID prefix, e.g. `PT1`),
+  `--round N` (required for standalone `--role triager --since`, with optional `--max-rounds N` in `1..3` default `3` and `--max-extra-rounds N` in `0..3` default `3`; rounds beyond `max_rounds + max_extra_rounds` are refused),
   and `--summary FILE`. Use the repository's prefix, such as `--test-prefix AT` for `AT1`.
   Without shared documentation metadata, the selected spec document is included whole, preserving headings and content;
   explicit section selectors are rejected. Test IDs are collected from PR/issue bodies

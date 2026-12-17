@@ -23,8 +23,10 @@ stay green when it does not. Write the tests that do that and no others.
   truthiness or a count any output satisfies, unless that is the complete success result,
   such as a validator that returns nothing and raises on invalid input. *Check:* a
   realistic wrong result fails it.
-- **No wording tests.** Never read source, rule, prompt, style or workflow files to assert
-  their wording, including which commands a workflow runs. Tests over repository files are
+- **No wording or doc-script tests.** Never read source, rule, prompt, style or workflow files to assert
+  their wording, including which commands a workflow runs, and do not add tests that parse
+  or execute `README.md` shell examples unless an explicit product requirement owns an
+  executable tutorial suite (never solely to satisfy doc-review tables). Tests over repository files are
   right when they check structure that a loader or tool consumes: links resolve, every
   configured item exists, include graphs, files have the format their loader parses,
   generated files equal their generator's output. Approved rule text is protected by the

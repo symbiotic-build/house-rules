@@ -33,7 +33,7 @@ Out of scope (owning lens):
    statically), and any test-discipline check it fails, such as duplicate coverage, assertions on private
    implementation details, wording assertions on source, rule, prompt, style or workflow files, a mock of an owned
    module, an assertion any output satisfies, or no failing result in the pull request's test report where the test
-   discipline requires one. Each failed check is a finding.
+   discipline requires one. Flag Blocking only genuinely broken or tautological tests, wording checks over rule files, owned-module mocks, or tests that pass with the defect intact; do not demand artificial stress benchmarks without a measured cost defect, extra edge-case permutations when core behavior is covered, or harnesses that execute `README.md` snippets. Report minor test-shape polish as non-blocking Follow-ups.
 2. **Setup-write table.** One row per setup write, including writes in fixtures and case loops. Columns: target and
    value version, the first reader of that version, and any overwrite or deletion before it. A reader of the
    replacement contents is not a consumer of the earlier write.
