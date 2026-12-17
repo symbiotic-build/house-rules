@@ -1025,21 +1025,25 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
     max_extra_opt = getattr(args, "max_extra_rounds", None)
     if (max_rounds_opt is not None or max_extra_opt is not None) and round_num is None:
         raise PrepareError("--max-rounds and --max-extra-rounds require --round")
-    if max_extra_opt is not None and max_extra_opt < 0:
-        raise PrepareError("--max-extra-rounds must be nonnegative")
+    if max_rounds_opt is not None and max_rounds_opt > 3:
+        raise PrepareError("--max-rounds must be at most 3")
+    if max_extra_opt is not None and (max_extra_opt < 0 or max_extra_opt > 3):
+        raise PrepareError("--max-extra-rounds must be between 0 and 3")
+    if role == "triager" and since and not context_only and round_num is None:
+        raise PrepareError("--role triager with --since requires --round")
     round_budget_lines = []
     if round_num is not None:
         max_rounds = max_rounds_opt if max_rounds_opt is not None else 3
         max_extra = max_extra_opt if max_extra_opt is not None else 3
         total_cap = max_rounds + max_extra
+        if round_num > total_cap:
+            raise PrepareError(f"--round {round_num} exceeds the maximum authorized round budget ({total_cap})")
         if round_num <= max_rounds:
             phase = "normal round"
         elif round_num < total_cap:
-            phase = ("extra round (only Critical or High FIX-NOW items block; classify standalone "
-                     "Medium, Low, documentation wording, and test-shape items as ISSUE)")
+            phase = "extra round"
         else:
-            phase = ("final budget round (hard convergence cutoff; route all non-critical items to "
-                     "ISSUE, blocking only Critical or High defects)")
+            phase = "final budget round"
         round_budget_lines.append(
             f"Round budget: round {round_num} of {max_rounds} normal + {max_extra} extra "
             f"(hard cap {total_cap}); phase: {phase}."
