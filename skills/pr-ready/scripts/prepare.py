@@ -1020,6 +1020,30 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
     full_file_cap = getattr(args, "full_file_cap", FULL_FILE_CAP)
     if full_file_cap < 0:
         raise PrepareError("--full-file-cap must be nonnegative")
+    round_num = getattr(args, "round", None)
+    max_rounds_opt = getattr(args, "max_rounds", None)
+    max_extra_opt = getattr(args, "max_extra_rounds", None)
+    if (max_rounds_opt is not None or max_extra_opt is not None) and round_num is None:
+        raise PrepareError("--max-rounds and --max-extra-rounds require --round")
+    if max_extra_opt is not None and max_extra_opt < 0:
+        raise PrepareError("--max-extra-rounds must be nonnegative")
+    round_budget_lines = []
+    if round_num is not None:
+        max_rounds = max_rounds_opt if max_rounds_opt is not None else 3
+        max_extra = max_extra_opt if max_extra_opt is not None else 3
+        total_cap = max_rounds + max_extra
+        if round_num <= max_rounds:
+            phase = "normal round"
+        elif round_num < total_cap:
+            phase = ("extra round (only Critical or High FIX-NOW items block; classify standalone "
+                     "Medium, Low, documentation wording, and test-shape items as ISSUE)")
+        else:
+            phase = ("final budget round (hard convergence cutoff; route all non-critical items to "
+                     "ISSUE, blocking only Critical or High defects)")
+        round_budget_lines.append(
+            f"Round budget: round {round_num} of {max_rounds} normal + {max_extra} extra "
+            f"(hard cap {total_cap}); phase: {phase}."
+        )
     parts = ["# 1. Review pack\n" + common, "# 2. Instructions\n" + instructions,
              "\n".join(["# 3. Pull request and issue", f"Pull request: {pr_link}",
                         f"Title: {pr.get('title') or git(repo, 'log', '-1', '--format=%s', head).strip()}",
@@ -1027,7 +1051,8 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
                         f"Range: `{rng}`; head: `{head}`",
                         *([f"Check round: part 5 shows only the fix since the last reviewed head, `{change_rng}`. "
                            f"The whole change `{rng}`, the requirements and all other code stay in the checkout."]
-                          if since else []), "", summary])]
+                          if since else []),
+                        *round_budget_lines, "", summary])]
     if context_only:
         parts = [f"The checkout under review is {repo}; read its files by absolute path.", *parts[2:]]
     elif target_rules_text:
@@ -1194,6 +1219,9 @@ def main(argv=None, *, documentation_prepared=False):
             for option in ("pr", "spec", "tests", "lens", "summary"):
                 p.add_argument("--" + option)
             p.add_argument("--since", help="last reviewed commit; a check round shows only the change since it")
+            p.add_argument("--round", type=positive_integer, help="1-based review round number for round-budget convergence rules")
+            p.add_argument("--max-rounds", type=positive_integer, help="normal review round budget before extra-round convergence rules apply (default: 3 when --round is set)")
+            p.add_argument("--max-extra-rounds", type=int, help="maximum authorized extra rounds past --max-rounds (nonnegative; default: 3 when --round is set)")
             p.add_argument("--issue", action="append", default=[])
             p.add_argument("--test-prefix", default="PT")
             p.add_argument("--format", choices=("structured", "diff", "pack"))

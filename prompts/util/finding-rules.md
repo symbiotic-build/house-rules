@@ -42,11 +42,12 @@ A finding an earlier triage of the same pull request rejected, filed as an issue
 to a lead decision is decided. Nobody raises a decided finding again, in any round or
 section: reviewers leave it out of findings checks, inventories and reports, and triage
 lists a reviewer's repeat of it once under Rejected as decided. This exception overrides
-every rule that asks to report deferred, tracked or earlier blocking findings. Settled
-choices and documented provisional bounds (such as explicit connection or queue limits
-in PR `Decisions` or earlier non-blocking dispositions) stay decided unless concrete
-new runtime evidence contradicts their stated premise; never re-open them as new
-`Blocking lead decisions`.
+every rule that asks to report deferred, tracked or earlier blocking findings. Settled choices and documented provisional bounds (such as explicit connection or queue limits
+in PR `Decisions` or earlier non-blocking dispositions) stay decided unless new evidence meets
+the [writing rules](../../rules/writing.md#claim-labels) standard (evidence the decision brief
+did not show: a benchmark, check-confirmed finding, demonstrated overcomplication, a simpler
+mechanism that meets the same needs, or a changed constraint); never re-open them as new
+`Blocking lead decisions` by merely re-arguing the same trade-off.
 
 A security finding names five things: who has less trust, the input they control, the
 control that should stop them, what they reach, and the concrete result. Example: an

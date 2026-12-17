@@ -570,7 +570,8 @@ class CollectionAcceptanceTest(unittest.TestCase):
     def test_low_findings_never_block(self):
         text = (ROOT / "prompts/util/triage-classes.md").read_text()
         self.assertIn(
-            "Severity decides blocking: only High or Medium FIX-NOW items block. "
+            "Severity decides blocking: only Critical, High or Medium FIX-NOW items block in normal rounds, "
+            "and only Critical or High FIX-NOW items block in extra rounds. "
             'A Low finding never blocks: list it under "Accepted" marked '
             '"Severity: Low (non-blocking)" only when a fix round runs anyway for '
             'a blocking item and its fix is small; otherwise file it under '
@@ -581,8 +582,9 @@ class CollectionAcceptanceTest(unittest.TestCase):
         result = PromptTest().run_prompt("prompts/roles/checker.md")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(
-            '"VERDICT: APPROVE" when every accepted High or Medium finding is '
-            'fixed and the fix diff has no blocking defect', result.stdout,
+            '"VERDICT: APPROVE" when every accepted blocking finding '
+            '(Critical, High or Medium in normal rounds; Critical or High in extra rounds) '
+            'is fixed and the fix diff has no blocking defect', result.stdout,
         )
         self.assertNotIn("when every accepted finding is fixed", result.stdout)
         self.assertIn("A Low finding never blocks", result.stdout)
@@ -596,8 +598,10 @@ class CollectionAcceptanceTest(unittest.TestCase):
     def test_triager_requests_changes_only_for_high_or_medium(self):
         text = (ROOT / "prompts/roles/triager.md").read_text()
         self.assertIn(
-            'First line "VERDICT: REQUEST_CHANGES" only if at least one FIX-NOW '
-            'item has severity High or Medium, else "VERDICT: APPROVE" '
+            'First line "VERDICT: REQUEST_CHANGES" only if at least one accepted FIX-NOW '
+            'item blocks under the applicable round rules in [Triage classes](../util/triage-classes.md) '
+            '(Critical, High or Medium in normal rounds; Critical or High in extra rounds), '
+            'else "VERDICT: APPROVE" '
             '(with APPROVE, put any Low item under "**Issues to file · <count>**" or reject '
             'it, never under "**Accepted · <count>**").', text,
         )
@@ -1181,20 +1185,6 @@ class CommitPackFixture:
 
 
 class CommitPackTest(CommitPackFixture, unittest.TestCase):
-    def test_preparer_context_includes_target_rules_only_when_full(self):
-        self.write(self.target, "AGENTS.md", "Repo gate line\n")
-        head = self.commit(self.target)
-        full = prompt.preparer_context({
-            "role": "reviewer", "lens": "generic", "full": True,
-            "documentation": False, "repo": str(self.target), "head": head,
-        })
-        self.assertIn(f"Repository rules (<target>/AGENTS.md at {head[:12]}):\nRepo gate line", full["target_rules"])
-        context_only = prompt.preparer_context({
-            "role": "reviewer", "lens": "generic", "full": False,
-            "documentation": False, "repo": str(self.target), "head": head,
-        })
-        self.assertEqual(context_only["target_rules"], "")
-
     def test_structured_explicit_include_owns_content_before_either_lens(self):
         self.write(self.repo, "prompts/lenses/first.md", "First lens\n")
         self.write(self.repo, "prompts/lenses/second.md", "Second lens\n@rule house-rules:extra.md\n")

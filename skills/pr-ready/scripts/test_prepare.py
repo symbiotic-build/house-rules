@@ -1653,6 +1653,42 @@ class PrepareTests(PrepareFixture, unittest.TestCase):
         context_only = self.invoke("review", str(self.repo), "--base", "origin/trunk", "--no-fetch", "--context-only")[1]
         self.assertNotIn("Repository rules (", context_only)
 
+    def test_standalone_triager_round_budget_flags_and_validation(self):
+        self.add_review_change()
+        since = self.git(self.repo, "rev-parse", "HEAD")
+        self.write(self.repo, "src/core.py", "def action():\n    return 4\n")
+        self.commit(self.repo, "Fix round")
+        extra_code, extra_out, extra_err = self.invoke(
+            "review", str(self.repo), "--base", "origin/trunk", "--no-fetch",
+            "--role", "triager", "--since", since, "--round", "4", "--max-rounds", "3", "--max-extra-rounds", "3",
+        )
+        self.assertEqual(extra_code, 0, extra_err)
+        self.assertIn(
+            "Round budget: round 4 of 3 normal + 3 extra (hard cap 6); phase: extra round "
+            "(only Critical or High FIX-NOW items block; classify standalone Medium, Low, "
+            "documentation wording, and test-shape items as ISSUE).",
+            extra_out,
+        )
+        final_code, final_out, final_err = self.invoke(
+            "review", str(self.repo), "--base", "origin/trunk", "--no-fetch",
+            "--role", "triager", "--since", since, "--round", "6",
+        )
+        self.assertEqual(final_code, 0, final_err)
+        self.assertIn(
+            "Round budget: round 6 of 3 normal + 3 extra (hard cap 6); phase: final budget round "
+            "(hard convergence cutoff; route all non-critical items to ISSUE, blocking only Critical or High defects).",
+            final_out,
+        )
+        for bad_args, message in (
+            (["--max-rounds", "3"], "--max-rounds and --max-extra-rounds require --round"),
+            (["--round", "4", "--max-extra-rounds", "-1"], "--max-extra-rounds must be nonnegative"),
+        ):
+            with self.subTest(bad_args=bad_args):
+                code, out, err = self.invoke("review", str(self.repo), "--base", "origin/trunk", "--no-fetch", *bad_args)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(out, "")
+                self.assertIn(message, err)
+
     def test_triager_refuses_lens_reviewers_and_unknown_roles(self):
         for options, message in ((["--role", "triager", "--lens", "generic"], "--lens"),
                                  (["--role", "triager", "--reviewers", "generalist-a"], "--reviewers"),

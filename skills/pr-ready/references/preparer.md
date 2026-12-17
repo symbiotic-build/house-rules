@@ -44,7 +44,8 @@ Review task fields: [review template](review-prompt.md). `scripts/review-panel.s
   OWNER/MEMBER/COLLABORATOR comments oldest first, then the PR description (author claims).
   Without a PR or issue, range commit messages supply the task. Standalone use accepts
   `--pr`, repeatable `--issue`, `--spec PATH`, `--tests ID,ID`,
-  `--test-prefix PREFIX` (default `PT`, the acceptance-test ID prefix, e.g. `PT1`)
+  `--test-prefix PREFIX` (default `PT`, the acceptance-test ID prefix, e.g. `PT1`),
+  `--round N` (with optional `--max-rounds N` and `--max-extra-rounds N`, including `--role triager`),
   and `--summary FILE`. Use the repository's prefix, such as `--test-prefix AT` for `AT1`.
   Without shared documentation metadata, the selected spec document is included whole, preserving headings and content;
   explicit section selectors are rejected. Test IDs are collected from PR/issue bodies
