@@ -38,7 +38,7 @@ Review task fields: [review template](review-prompt.md). `scripts/review-panel.s
   the change. The panel retains the compiled lens span in memory until it appends context;
   it does not reread pinned inputs or add manifest fields. Task hashes cover the unchanged
   context bytes, and the pack hash covers the final order.
-  The panel compiles context-only tasks with its pinned role, lens and target rules. Requirements
+  The panel compiles context-only tasks with its pinned role, lens and target rules. Full non-context-only `prepare.py review` calls include target repository rules inside part 3 before requirements so review-service reviewers and triagers receive `.agents/rules.md` / `AGENTS.md` (or the no-rules notice). Requirements
   are indexed as R1, R2, … with source links, most authoritative first: design/spec
   documents, linked issues (title, labels, body), non-bot
   OWNER/MEMBER/COLLABORATOR comments oldest first, then the PR description (author claims).

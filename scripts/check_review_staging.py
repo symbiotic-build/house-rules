@@ -119,8 +119,9 @@ def check_staged(root, tmp):
         result = run([sys.executable, str(scripts / "prepare.py"), "review", str(repo), "--base", "main",
                       "--no-fetch", "--lens", lens, "--cli", "codex"], stage)
         missing = [s for s in SECTIONS if s not in result.stdout]
-        if result.returncode or missing:
-            detail = result.stderr.strip().splitlines()[-1:] or [f"missing {', '.join(missing)}"]
+        if result.returncode or missing or "Repository rules: this repository has no rules of its own." not in result.stdout:
+            detail = (result.stderr.strip().splitlines()[-1:]
+                      or ([f"missing {', '.join(missing)}"] if missing else ["missing repository rules part"]))
             failures.append(f"lens {lens}: {detail[0]}")
     try:
         assignment = documentation_fixture(repo, stage)
@@ -131,9 +132,11 @@ def check_staged(root, tmp):
         result = run([sys.executable, "-I", "-B", "-c", SERVICE_RUN,
                       str(service / "skills/pr-ready/scripts/prepare.py"), "review", str(repo), "--base", "main",
                       "--no-fetch", "--lens", "correctness-security", "--cli", "codex"], repo)
-        if result.returncode or "Registered documentation context was not prepared" not in result.stdout:
+        if (result.returncode
+                or "Repository rules: this repository has no rules of its own." not in result.stdout
+                or "Registered documentation context was not prepared" not in result.stdout):
             failures.append("service-layout review of a registered repository: " +
-                            (result.stderr.strip().splitlines()[-1:] or ["missing documentation notice"])[0])
+                            (result.stderr.strip().splitlines()[-1:] or ["missing repository rules or documentation notice"])[0])
         result = run([sys.executable, "-B", str(scripts / "prepare.py"), "review", str(repo),
                       "--base", "main", "--no-fetch", "--context-only", "--assignment", str(assignment)], stage)
         if result.returncode or "# Complete registry" not in result.stdout or "UTF-8 bytes" not in result.stdout:

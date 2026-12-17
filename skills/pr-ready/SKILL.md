@@ -156,6 +156,18 @@ Specialist dispatch follows
   fix rounds run per PR. Follow-up tracking follows the
   [shared review bar](../../prompts/util/review-bar.md); qualifying follow-ups are tracked
   before merging and never hold the merge.
+- **Extra rounds and 6-round hard cap.** A lead or operator may authorize at most three extra
+  focused rounds (rounds 4–6 hard cap) after the three normal rounds, strictly for
+  unresolved Critical/High defects or explicit scope blockers—never loop indefinitely on
+  Medium, Low, documentation wording, `#L` link drift, or test-shape nits. At Round 6 (or
+  whenever only non-critical/doc/test items remain after Round 3), stop pushing PR fixes:
+  file qualifying follow-ups as tracked GitHub issues (`Issues to file`), record settled
+  design decisions in a PR description `## Decisions` section so future reviews do not
+  re-open them, and conclude or escalate under §4. Do not spam `/warden review --force` or
+  `/warden re-review --force` to bypass round caps or trigger full-PR re-audits, and reject
+  reviewer demands for fortification theater (`#L` traceability matrices, README anchors,
+  README-script test runners, or speculative guard wrappers;
+  [No fortification](../../prompts/skills/no-fortification.md)).
   A slower reviewer's findings on an older head feed the next fix round; its fixer
   never pushes onto a head that moved. Merge eligibility has one home: §4.
 - **Repeat defects.** Use the repair order in

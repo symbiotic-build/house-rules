@@ -27,6 +27,10 @@ These never block, whatever their consequence:
 - a trigger that needs a condition nobody showed happens in real use: a manual edit of
   stored state, state the product never writes, a narrow timing window, a
   misconfiguration, or an attacker the threat model does not declare;
+- traceability or hardening theater requested without a concrete real-use defect:
+  exact `#L` line-number links in prose docs, HTML anchors outside formal specs,
+  tests executing `README.md` shell snippets, or speculative guard wrappers
+  ([No fortification](../skills/no-fortification.md));
 - hardening and defence in depth: an extra layer, check, retry or guarantee that no
   written requirement states;
 - "could happen if": a consequence that depends on a future change or an unobserved event.
@@ -38,7 +42,11 @@ A finding an earlier triage of the same pull request rejected, filed as an issue
 to a lead decision is decided. Nobody raises a decided finding again, in any round or
 section: reviewers leave it out of findings checks, inventories and reports, and triage
 lists a reviewer's repeat of it once under Rejected as decided. This exception overrides
-every rule that asks to report deferred, tracked or earlier blocking findings.
+every rule that asks to report deferred, tracked or earlier blocking findings. Settled
+choices and documented provisional bounds (such as explicit connection or queue limits
+in PR `Decisions` or earlier non-blocking dispositions) stay decided unless concrete
+new runtime evidence contradicts their stated premise; never re-open them as new
+`Blocking lead decisions`.
 
 A security finding names five things: who has less trust, the input they control, the
 control that should stop them, what they reach, and the concrete result. Example: an

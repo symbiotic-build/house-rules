@@ -52,9 +52,11 @@ Place each item honestly:
   [Finding rules](finding-rules.md), including new edge cases and recovery details in design
   documents. Design-finding disposition follows [Cost and design findings](cost-and-design.md).
 
-Settled-decision disagreements follow [Code canon](../skills/code-canon.md).
-Repairs to mechanisms added in earlier fix rounds follow
-[No fortification](../skills/no-fortification.md).
+Settled-decision disagreements follow [Code canon](../skills/code-canon.md); never re-open
+explicitly recorded settled choices or provisional bounds in PR `Decisions` without new
+runtime evidence. Repairs to mechanisms added in earlier fix rounds follow
+[No fortification](../skills/no-fortification.md); never demand `#L` line-number links in
+narrative docs, HTML anchors outside formal specs, or tests executing `README.md` scripts.
 
 ## Rule preservation
 

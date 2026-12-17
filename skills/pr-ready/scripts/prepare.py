@@ -987,7 +987,7 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
     # A check round reads registered documents in the checkout; changed ones are in the fix diff.
     unavailable = not since and getattr(args, "documentation_unavailable", False)
     needs_documentation = not documentation_prepared and not unavailable and not since and (registered or assignment_path)
-    context, sections, common, instructions, reservation = None, None, "", "", 0
+    context, sections, common, instructions, target_rules_text, reservation = None, None, "", "", "", 0
     if not context_only or needs_documentation:
         reservation_reviewers = []
         if not context_only and role == "reviewer":
@@ -1011,6 +1011,7 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
         try:
             result = json.loads(compiled.stdout)
             common, instructions, context = result["common"], result["instructions"], result["documentation"]
+            target_rules_text = result.get("target_rules") or ""
             sections = result.get("sections")
             reservation = result.get("reservation", 0)
         except (ValueError, KeyError, TypeError) as exc:
@@ -1029,6 +1030,8 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
                           if since else []), "", summary])]
     if context_only:
         parts = [f"The checkout under review is {repo}; read its files by absolute path.", *parts[2:]]
+    elif target_rules_text:
+        parts.append(target_rules_text)
     lens_parts = []
     if mode == "structured":
         if not context_only:

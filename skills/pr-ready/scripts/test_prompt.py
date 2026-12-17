@@ -1181,6 +1181,20 @@ class CommitPackFixture:
 
 
 class CommitPackTest(CommitPackFixture, unittest.TestCase):
+    def test_preparer_context_includes_target_rules_only_when_full(self):
+        self.write(self.target, "AGENTS.md", "Repo gate line\n")
+        head = self.commit(self.target)
+        full = prompt.preparer_context({
+            "role": "reviewer", "lens": "generic", "full": True,
+            "documentation": False, "repo": str(self.target), "head": head,
+        })
+        self.assertIn(f"Repository rules (<target>/AGENTS.md at {head[:12]}):\nRepo gate line", full["target_rules"])
+        context_only = prompt.preparer_context({
+            "role": "reviewer", "lens": "generic", "full": False,
+            "documentation": False, "repo": str(self.target), "head": head,
+        })
+        self.assertEqual(context_only["target_rules"], "")
+
     def test_structured_explicit_include_owns_content_before_either_lens(self):
         self.write(self.repo, "prompts/lenses/first.md", "First lens\n")
         self.write(self.repo, "prompts/lenses/second.md", "Second lens\n@rule house-rules:extra.md\n")

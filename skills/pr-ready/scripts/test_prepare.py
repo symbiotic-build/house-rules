@@ -1638,6 +1638,21 @@ class PrepareTests(PrepareFixture, unittest.TestCase):
         self.assertEqual(triager_instructions[0], triager_instructions[1])
         self.assertEqual(shared, [expected_shared + "\n\n"] * len(shared))
 
+    def test_full_and_check_reviews_include_target_rules_before_requirements(self):
+        self.add_review_change()
+        since = self.git(self.repo, "rev-parse", "HEAD")
+        self.write(self.repo, "AGENTS.md", "Local repository gate.\n")
+        self.commit(self.repo, "Add repo rules")
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        for check in (None, since):
+            for role_kwargs in ({"lens": "generalist-a"}, {"role": "triager", "lens": None}):
+                with self.subTest(check=bool(check), **role_kwargs):
+                    prompt_text = self.review(since=check, **role_kwargs)
+                    task = prompt_text.split("# 3. Pull request and issue\n", 1)[1].split("# 4. Requirements\n", 1)[0]
+                    self.assertIn(f"Repository rules (<target>/AGENTS.md at {head[:12]}):\nLocal repository gate.", task)
+        context_only = self.invoke("review", str(self.repo), "--base", "origin/trunk", "--no-fetch", "--context-only")[1]
+        self.assertNotIn("Repository rules (", context_only)
+
     def test_triager_refuses_lens_reviewers_and_unknown_roles(self):
         for options, message in ((["--role", "triager", "--lens", "generic"], "--lens"),
                                  (["--role", "triager", "--reviewers", "generalist-a"], "--reviewers"),
