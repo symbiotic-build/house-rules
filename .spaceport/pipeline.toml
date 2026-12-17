@@ -1,0 +1,39 @@
+version = 1
+triggers = ["pull_request", "push:main"]
+
+[steps.lint_js]
+profile = "light"
+paths = ["skills/audit-report-authoring/**"]
+run = ["node --check skills/audit-report-authoring/scripts/lint-report-set.mjs"]
+
+[steps.scripts]
+profile = "light"
+paths = ["scripts/**", "rules/**", "prompts/**", "skills/**", "ruleset.json"]
+run = [
+  "python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+  "python3 -B -m unittest discover -s scripts/checks -p 'test_*.py'",
+  "python3 -B scripts/check_review_staging.py",
+]
+
+[steps.skills]
+profile = "light"
+paths = ["skills/**"]
+run = [
+  "python3 -B -m unittest discover -s skills/operator-protocol/scripts -p 'test_*.py'",
+  "python3 -B -m unittest discover -s skills/agent-lanes/scripts -p 'test_*.py'",
+  "python3 -B -m unittest discover -s skills/pr-ready/scripts -p 'test_*.py'",
+  "python3 -B -m unittest discover -s skills/repository-checks/scripts -p 'test_*.py'",
+]
+
+[review]
+fathom_preload = false
+
+[[review.lenses]]
+name = "correctness-security"
+paths = ["scripts/**", "skills/**/scripts/**"]
+effort = "medium"
+
+[[review.lenses]]
+name = "spec-quality"
+paths = ["docs/**", "rules/**", "skills/**", "prompts/**", "*.md"]
+effort = "medium"
