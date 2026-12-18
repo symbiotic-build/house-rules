@@ -52,14 +52,19 @@ updates itself; agents load it as its own Skill and MCP server, not as part of H
 - Priority ([priority labels](../../rules/priority-labels.md)) is one `P0`–`P3` label; dependencies are the host's
   blocked-by links.
 - Work that waits on the operator's answer or action carries the label `waits-on-operator`
-  on the tracked issue. The asking agent also asks in chat; the authorized tracker writer
-  (for lanes lacking host write authority, routed through the lead) applies the label on
-  the tracked issue and, when posted on a pull request, links to that PR comment. Publish
-  self-contained questions and resolutions only where the audience is permitted to read
-  them: keep sensitive or unfixed private audit context in the restricted channel and use
-  only an authorized queue marker publicly. Record each resolution as answers arrive, keep
-  any remaining pending requests explicit in handoffs, and remove `waits-on-operator` only
-  after all open operator requests on the item are resolved. Status views list open items
+  on the tracked issue. Ask in chat and route tracker updates (comments and label changes)
+  through the authorized tracker writer—for lanes lacking host write authority, route
+  proposed requests, answers, and label changes through the lead. Publish self-contained
+  questions and resolutions only where the audience is permitted to read them: keep
+  restricted context (such as unfixed private audit findings) in the existing restricted
+  channel, record in public handoffs only waiting or resolution state the branch and issue
+  audiences may see, and apply a public queue marker only where authorized. For permitted
+  requests, the authorized writer posts each question and each incoming resolution on the
+  tracked issue (or on a linked pull request when PR-specific, linking that comment on the
+  tracked issue), applies `waits-on-operator` on the tracked issue, and removes the label
+  only after all open operator requests on the item are resolved. When tracker writes are
+  unavailable, retain each audience-permitted unpublished question and resolution in the
+  handoff alongside any remaining open requests until sync. Status views list open items
   with this label (`is:open label:waits-on-operator`) as the operator's queue.
 - **Approved for later:** work the operator approved that waits on another step or another session
   carries the label `approved` and an `Owner:` line in its body naming the owning session or agent and its
@@ -175,10 +180,12 @@ When the host is reachable again, sync each work branch:
    claim into your branch.
 3. `git push -u origin <issue>-<slug>` (delete the old remote name if it was pushed),
    assign yourself, re-read the assignees, and set Status from the latest record.
-4. Post unposted records, oldest first. During sync, have the authorized writer publish
-   permitted pending operator requests or resolutions from those handoffs and reconcile the
-   `waits-on-operator` label (apply it if requests remain open, remove it once all are
-   resolved).
+4. Post unposted records, oldest first. During sync, keep any restricted context in its
+   restricted channel, have the authorized writer publish each audience-permitted
+   unpublished question and resolution from those handoffs in order, and reconcile the
+   `waits-on-operator` label on the tracked issue (apply it only if open requests remain
+   and a public queue marker is authorized; remove it once all open requests on the item
+   are resolved).
 
 Missing host access is a pending operator action (INSTALL-AGENTS.md); being offline is
 not.
