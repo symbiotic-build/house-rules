@@ -12,6 +12,7 @@ _prepare = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_prepare)
 
 analyze_hygiene = _prepare.analyze_hygiene
+format_hygiene_report = _prepare.format_hygiene_report
 render_hygiene_section = _prepare.render_hygiene_section
 
 
@@ -32,11 +33,14 @@ def main(argv=None):
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(render_hygiene_section(repo, base, head, since=since))
+        print(format_hygiene_report(report))
+        if report.get("fix_skipped_reason"):
+            print("\nReplay guidance: the default branch advanced after `--since`; pass the post-merge/rebased "
+                  "comparison commit as `--since <commit>` (see skills/pr-ready/references/preparer.md).")
         if report["flags"]:
             print("\nRemediation: run a Simplifier / Test-De-bloat specialist pass to delete speculative guards, "
                   "extract shared fixture builders, and collapse duplicate harnesses into compact table-driven unit tests.")
-    return 2 if args.fail_on_red_flag and report["flags"] else 0
+    return 2 if args.fail_on_red_flag and (report["flags"] or report.get("fix_skipped_reason")) else 0
 
 
 if __name__ == "__main__":

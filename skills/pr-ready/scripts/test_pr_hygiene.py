@@ -30,11 +30,17 @@ def _git(repo, *args):
 
 
 def _commit_files(repo, files, message):
+    changed_paths = []
     for rel, content in files.items():
         path = repo / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-    _git(repo, "add", "-A")
+        if content is None:
+            if path.exists():
+                path.unlink()
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        changed_paths.append(rel)
+    _git(repo, "add", "--all", "--", *changed_paths)
     _git(repo, "commit", "-qm", message)
     return _git(repo, "rev-parse", "HEAD")
 
@@ -95,6 +101,7 @@ class PrHygieneTests(unittest.TestCase):
                      "#[test]",
                      "fn test_forbidden() {",
                      f'    let doc = std::fs::read_to_string("{readme_name}").unwrap();',
+                     '    let _fence = "```sh";',
                      f"    let _ = {shell_runner};",
                      f"    {wall_sleep}",
                      f"    let text = std::fs::read_to_string({rule_ref}).unwrap();",
@@ -144,8 +151,86 @@ class PrHygieneTests(unittest.TestCase):
                 "__cleanup__",
                 0,
             ),
+            (
+                "unrelated_readme_and_git_subprocess_no_false_positive",
+                {"src/core.rs": "pub fn ok() -> bool { true }\n",
+                 "tests/doc_test.py": "\n".join([
+                     "import subprocess",
+                     "def test_write_fixture(tmp):",
+                     f'    victim = tmp / "README.{"md"}"',
+                     '    victim.write_text("hello")',
+                     '    assert victim.read_text() == "hello"',
+                     '    subprocess.run(["git", "status"])',
+                     '    subprocess.run(["bash", "review-panel.sh"])',
+                     "def test_shell():",
+                     '    subprocess.run(["sh", "-c", "true"])',
+                 ]) + "\n"},
+                None,
+                set(),
+                0,
+            ),
+            (
+                "extending_existing_test_fn_flags_monolith",
+                {"src/core.rs": "".join(f"pub fn p{i}() {{}}\n" for i in range(250)),
+                 "tests/ext_tests.rs": "#[test]\nfn test_existing() {\n    let a = 1;\n    let b = 2;\n}\n"},
+                None,
+                "__extend_existing__",
+                2,
+            ),
+            (
+                "deleted_rs_inline_cfg_test_counts_removed",
+                {"src/old.rs": "pub fn a() {}\npub fn b() {}\n#[cfg(test)]\nmod tests {\n"
+                 + "".join(f"    #[test]\n    fn test_r{i}() {{}}\n" for i in range(10)) + "}\n"},
+                {"src/old.rs": None},
+                "__deleted_rs__",
+                0,
+            ),
+            (
+                "cfg_any_test_or_feature_stays_prod",
+                {"src/bench.rs": "#[cfg(any(test, feature = \"bench\"))]\nmod shared {\n"
+                 + "".join(f"    pub fn s{i}() {{}}\n" for i in range(140))
+                 + "}\n#[cfg(all(test, unix))]\nmod unit {\n"
+                 + "    #[test]\n    fn test_u() {\n        assert_eq!(1, 1);\n    }\n}\n"},
+                None,
+                "__cfg_any__",
+                0,
+            ),
+            (
+                "lockfile_bloat_counts_toward_pr_size_bloat",
+                {"src/core.rs": "pub fn ok() -> bool { true }\n",
+                 "Cargo.lock": "".join(f"# pkg {i}\n" for i in range(2600))},
+                None,
+                "__lockfile_bloat__",
+                2,
+            ),
         ]
         self._run_cases(cases)
+
+    def test_since_predating_advanced_base_skips_fix_expansion_and_fails_closed(self):
+        _git(self.repo, "checkout", "-q", "main")
+        main_before = _git(self.repo, "rev-parse", "HEAD")
+        _git(self.repo, "checkout", "-qb", "adv_pr", main_before)
+        since_head = _commit_files(self.repo, {"src/f.rs": "pub fn f() -> i32 { 1 }\n"}, "pr commit 1")
+        _git(self.repo, "checkout", "-q", "main")
+        main_after = _commit_files(
+            self.repo,
+            {"src/upstream_main.rs": "".join(f"pub fn m{i}() {{}}\n" for i in range(300))},
+            "main advance",
+        )
+        _git(self.repo, "checkout", "-q", "adv_pr")
+        _git(self.repo, "merge", "-q", "--no-ff", "main", "-m", "merge main")
+        pr_head = _commit_files(self.repo, {"src/f.rs": "pub fn f() -> i32 { 2 }\n"}, "small pr fix")
+        report = pr_hygiene.analyze_hygiene(self.repo, main_after, pr_head, since=since_head)
+        self.assertIsNone(report["fix_summary"])
+        self.assertTrue(report["fix_skipped_reason"])
+        self.assertNotIn("FIX_ROUND_EXPANSION", {f["code"] for f in report["flags"]})
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pr_hygiene.main(
+                ["--repo", str(self.repo), "--base", main_after, "--head", pr_head, "--since", since_head, "--fail-on-red-flag"]
+            )
+        self.assertEqual(rc, 2)
+        self.assertIn("Fix-round diff: skipped", buf.getvalue())
 
     def _run_cases(self, cases):
         for name, first_files, second_files, expected_codes, expected_rc in cases:
@@ -160,6 +245,23 @@ class PrHygieneTests(unittest.TestCase):
                     compare_base = h1
                     head = _commit_files(self.repo, second_files, f"commit 2 {name}")
                     expected_codes = set()
+                elif expected_codes == "__extend_existing__":
+                    compare_base = h1
+                    head = _commit_files(
+                        self.repo,
+                        {"tests/ext_tests.rs": "#[test]\nfn test_existing() {\n    let a = 1;\n"
+                         + "".join(f"    let _v{i} = {i};\n" for i in range(125)) + "    let b = 2;\n}\n"},
+                        "extend existing test",
+                    )
+                    expected_codes = {"TEST_MONOLITH"}
+                elif expected_codes == "__deleted_rs__":
+                    compare_base = h1
+                    head = _commit_files(self.repo, second_files, f"delete {name}")
+                    expected_codes = set()
+                elif expected_codes == "__cfg_any__":
+                    expected_codes = set()
+                elif expected_codes == "__lockfile_bloat__":
+                    expected_codes = {"PR_SIZE_BLOAT"}
                 elif second_files is not None:
                     since = h1
                     head = _commit_files(self.repo, second_files, f"commit 2 {name}")
@@ -170,6 +272,15 @@ class PrHygieneTests(unittest.TestCase):
                 elif name == "net_deletion_test_cleanup_passes":
                     self.assertEqual(report["summary"]["prod_added"], 0)
                     self.assertLess(report["summary"]["net_test"], 0)
+                elif name == "deleted_rs_inline_cfg_test_counts_removed":
+                    self.assertEqual(report["summary"]["prod_removed"], 2)
+                    self.assertEqual(report["summary"]["test_removed"], 23)
+                elif name == "cfg_any_test_or_feature_stays_prod":
+                    self.assertGreater(report["summary"]["prod_added"], 140)
+                    self.assertEqual(report["summary"]["test_added"], 7)
+                elif name == "lockfile_bloat_counts_toward_pr_size_bloat":
+                    self.assertEqual(report["summary"]["prod_added"], 1)
+                    self.assertEqual(report["summary"]["lock_added"], 2600)
                 got_codes = {f["code"] for f in report["flags"]}
                 self.assertEqual(got_codes, expected_codes, report)
                 args = ["--repo", str(self.repo), "--base", compare_base, "--head", head, "--fail-on-red-flag"]

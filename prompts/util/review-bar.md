@@ -23,9 +23,10 @@ concrete scenario.
 
 First check Part 3's `Diff telemetry` and any `Automated hygiene and test-discipline red flags`:
 - When `TEST_VOLUME_BLOAT`, `TEST_MONOLITH`, `PR_SIZE_BLOAT`, `FIX_ROUND_EXPANSION`, or
-  `FORBIDDEN_TEST_PATTERN` is active, inspect and report concrete test/fortification waste
-  as Blocking FIRST (naming what to delete, factor into shared helpers, or collapse into
-  table-driven unit tests) instead of demanding additional defensive branches or harness tests.
+  `FORBIDDEN_TEST_PATTERN` is active, inspect and verify the diff; when it shows concrete
+  test/fortification waste and no documented exception applies, report what to delete, factor
+  into shared helpers, or collapse into table-driven unit tests as Blocking FIRST instead of
+  demanding additional defensive branches or harness tests.
 - Never demand heavyweight end-to-end harness tests for speculative or combinatorial crash/upgrade
   matrices without a concrete real-use trigger; when a real defect genuinely needs a test,
   request a compact reproducer (<=60 lines) or a case row in an existing table-driven unit test.
