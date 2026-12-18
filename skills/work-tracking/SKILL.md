@@ -57,15 +57,19 @@ updates itself; agents load it as its own Skill and MCP server, not as part of H
   proposed requests, answers, and label changes through the lead. Publish self-contained
   questions and resolutions only where the audience is permitted to read them: keep
   restricted context (such as unfixed private audit findings) in the existing restricted
-  channel, record in public handoffs only waiting or resolution state the branch and issue
-  audiences may see, and apply a public queue marker only where authorized. For permitted
-  requests, the authorized writer posts each question and each incoming resolution on the
-  tracked issue (or on a linked pull request when PR-specific, linking that comment on the
-  tracked issue), applies `waits-on-operator` on the tracked issue, and removes the label
-  only after all open operator requests on the item are resolved. When tracker writes are
-  unavailable, retain each audience-permitted unpublished question and resolution in the
-  handoff alongside any remaining open requests until sync. Status views list open items
-  with this label (`is:open label:waits-on-operator`) as the operator's queue.
+  channel, and record in public handoffs only waiting or resolution state that the branch
+  and issue audiences may see. For requests permitted to that audience, the authorized
+  writer posts each question and each incoming resolution on the tracked issue (or on a
+  linked pull request when PR-specific, linking that comment on the tracked issue); when
+  tracker writes are unavailable, retain each audience-permitted unpublished question and
+  resolution in the handoff alongside any remaining open requests until sync. Independent
+  of comment publication, the authorized writer applies one rule for both online updates
+  and sync: keep `waits-on-operator` on the tracked issue only while at least one open
+  operator request on the item authorizes a public queue marker for that issue's audience
+  (add it when such a request opens; remove it as soon as none remain, including when only
+  unauthorized restricted requests remain open or after the final open request—permitted
+  or restricted—is resolved). Status views list open items with this label
+  (`is:open label:waits-on-operator`) as the operator's queue.
 - **Approved for later:** work the operator approved that waits on another step or another session
   carries the label `approved` and an `Owner:` line in its body naming the owning session or agent and its
   next action or awaited event. It is one issue per approved deliverable or plan step, not per answer;
@@ -182,10 +186,10 @@ When the host is reachable again, sync each work branch:
    assign yourself, re-read the assignees, and set Status from the latest record.
 4. Post unposted records, oldest first. During sync, keep any restricted context in its
    restricted channel, have the authorized writer publish each audience-permitted
-   unpublished question and resolution from those handoffs in order, and reconcile the
-   `waits-on-operator` label on the tracked issue (apply it only if open requests remain
-   and a public queue marker is authorized; remove it once all open requests on the item
-   are resolved).
+   unpublished question and resolution from those handoffs in order, and reconcile
+   `waits-on-operator` on the tracked issue under the same single label rule (keep it only
+   while at least one open operator request on the item authorizes a public queue marker
+   for that issue's audience; remove it whenever none remain).
 
 Missing host access is a pending operator action (INSTALL-AGENTS.md); being offline is
 not.
