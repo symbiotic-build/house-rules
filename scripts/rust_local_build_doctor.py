@@ -70,7 +70,7 @@ def check_memory(min_available_gib: float) -> tuple[dict[str, Any], list[str]]:
     available_exact = stats.pop("_available_gib_exact", stats.get("available_gib", 0.0))
     if available_exact < min_available_gib:
         findings.append(
-            f"low available RAM: {available_exact:.3f} GiB < {min_available_gib:.2f} GiB threshold; "
+            f"low available RAM ({available_exact:.3f} GiB) is below {min_available_gib:.2f} GiB threshold; "
             "avoid parallel builds or whole-workspace index links"
         )
     return stats, findings
@@ -146,7 +146,7 @@ def check_target_roots(roots: list[Path], max_target_gib: float) -> tuple[list[d
                     gib = round(exact_gib, 2)
                     entries.append({"path": str(t), "gib": gib})
                     if exact_gib > max_target_gib:
-                        findings.append(f"oversized unshared target dir ({exact_gib:.3f} GiB > {max_target_gib:.2f} GiB): {t}")
+                        findings.append(f"oversized unshared target dir ({exact_gib:.3f} GiB exceeds {max_target_gib:.2f} GiB): {t}")
     return entries, findings
 
 
