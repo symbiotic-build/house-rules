@@ -3,6 +3,59 @@
 A test exists to fail when behavior that a user or a contract depends on breaks, and to
 stay green when it does not. Write the tests that do that and no others.
 
+### Good tests and checks
+
+- **Boundary contract tests:** exercise observable CLI output, HTTP/IPC responses,
+  persisted state read across restart, or public API errors using real collaborators
+  where possible.
+- **Compact table-driven unit tests:** test pure parsing, validation, state transitions,
+  ranking, and formatting variants in one parameterized table (~20–40 lines covering all
+  variants) instead of separate full-harness tests per case.
+- **Minimal reproducer regressions (15–60 lines):** build the smallest state that fails
+  before the fix and passes after it, reusing file-local fixture builders without
+  recreating unrelated subsystems.
+- **Shared fixture builders:** factor repeated repository, mock-runner, or server setup
+  into concise helpers so each test body states only Arrange (deltas), Act, and Assert
+  (keeping each test function <= 120 lines).
+- **Structural and loader checks:** verify manifests, link graphs, include trees, and
+  generated-file parity without asserting English prose phrasing.
+
+### Bad tests and checks (blocking waste)
+
+- **Combinatorial cross-product / speculative crash-matrix tests:** testing multi-way
+  intersections of rare crashes, mid-flight live config upgrades, expired retention, and
+  late callbacks when neither an incident nor a written product requirement demands that
+  combination; simplify or delete the speculative branch together with the test.
+- **Monolithic or copy-pasted harnesses:** any single added test function over 120 lines,
+  or over 500 net added lines in a single test file, where shared builders or table-driven
+  unit tests would prove the behavior cleanly.
+- **Fortification-round guard tests:** tests written solely to protect speculative defensive
+  branches added in earlier review rounds (`No fortification`: delete both guard and test).
+- **Wording, prose-matching, and `README.md` script tests:** reading rule, prompt, skill,
+  or documentation Markdown to assert English substrings or extract and run shell scripts.
+- **Implementation-mirror, dead-helper, and wall-clock-sleep tests:** asserting private
+  internals, retired helpers no longer called in production, or fixed `sleep(...)` waits.
+- **Per-nit fix-round inflation:** fix pushes that add > 250 total lines or > 150 test
+  lines instead of consolidating fixtures or deferring non-critical items to tracked issues.
+
+### Automated hygiene and test-discipline red flags (`pr_hygiene.py`)
+
+Review active red flags emitted by `pr_hygiene.py` (or Part 3 of prepared review packs) in
+normal rounds as Concrete Waste first (subject to the triage round-budget convergence rules):
+
+- `TEST_VOLUME_BLOAT`: net added test lines (`added - removed`) > 1,500, or > 600 when net
+  production added <= 0 or net test added exceeds 1.2x net production added.
+- `TEST_MONOLITH`: > 500 net added lines in any single test file (when net test added > 0)
+  or > 120 added lines inside any single test function.
+- `PR_SIZE_BLOAT`: net added lines across the PR (including lockfiles) > 2,500 (split or
+  simplify).
+- `FIX_ROUND_EXPANSION`: a verified fix round (`--since`, descending from merge base) adds
+  > 250 gross total lines (including lockfiles) or > 150 gross test lines.
+- `FORBIDDEN_TEST_PATTERN`: tests that extract and execute shell commands or examples
+  from `README.md` (unless an explicit product requirement owns an executable tutorial suite),
+  wall-clock `sleep(...)` in added tests, or multi-word literal prose assertions over
+  rule/prompt/skill files outside `house-rules`.
+
 ### Every test
 
 - **Behavior at the boundary users use:** the command, public function, file format,

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare local review, fix and PR context; registered specifications use the shared checker."""
 import argparse
+import ast
 import json
 import os
 import re
@@ -422,6 +423,787 @@ def kind(path):
     if "docs" in p.parts or (p.suffix.lower() in (".md", ".rst", ".txt", ".adoc") and p.name != "CMakeLists.txt"):
         return "docs"
     return "test" if TEST.search(path) else "source"
+
+
+MAX_TEST_ADDED_WITH_RATIO = 600
+MAX_TEST_TO_PROD_RATIO = 1.2
+MAX_TEST_ADDED_ABS = 1500
+MAX_TEST_FILE_ADDED = 500
+MAX_TEST_FN_ADDED = 120
+MAX_TOTAL_ADDED = 2500
+MAX_FIX_ADDED = 250
+MAX_FIX_TEST_ADDED = 150
+
+HYGIENE_BLOB_CAP = 1_000_000
+HYGIENE_BLOB_TOTAL_CAP = 8_000_000
+HYGIENE_DIFF_BUDGET = 2_000_000
+HYGIENE_LINE_CAP = 8_192
+
+README_REF_RE = re.compile(r"""["'][^"']*readme\.md[^"']*["']""", re.I)
+README_EXTRACT_RE = re.compile(
+    r"""```(?:sh|bash|shell)\b|\b(?:extract|parse_fences?|sh_blocks?|shell_blocks?|code_blocks?|fenced)\b""",
+    re.I,
+)
+SHELL_EXEC_RE = re.compile(
+    r"""\b(?:Command::new\s*\(\s*["'](?:[^"']*/)?(?:sh|bash|zsh)["']|os\.(?:system|popen)\s*\()"""
+    r"""|(?:shell\s*=\s*True|["'](?:[^"']*/)?(?:sh|bash|zsh)["']\s*,\s*["']-c["'])"""
+)
+SLEEP_RE = re.compile(r"\b(?:std::thread::sleep|thread::sleep|tokio::time::sleep|time\.sleep)\s*\(")
+RULE_PATH_RE = re.compile(r"""["'][^"']*(?:SKILL\.md|AGENTS\.md|(?:^|/)(?:rules|prompts)/[^"']+)["']""")
+MULTIWORD_ASSERT_RE = re.compile(r"""(?:assert|contains\s*\(|assertIn\s*\(|assert_eq!)[^\n]*["'][A-Za-z0-9_,-]+(?:\s+[A-Za-z0-9_,-]+){2,}["']""")
+
+TEST_ATTR_RE = re.compile(r"^\s*(?:#\[(?:[A-Za-z0-9_:]+\s*::\s*)?(?:test|rstest)\b|@(?:pytest\.)?mark\.)")
+
+
+def _split_top_level_args(inner):
+    args, start, depth, in_str, esc = [], 0, 0, False, False
+    for i, ch in enumerate(inner):
+        if esc:
+            esc = False
+            continue
+        if in_str:
+            if ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif ch == "," and depth == 0:
+            args.append(inner[start:i].strip())
+            start = i + 1
+    if in_str or depth != 0:
+        return None
+    tail = inner[start:].strip()
+    if tail:
+        args.append(tail)
+    return args
+
+
+def _is_cfg_test_expr(expr):
+    expr = expr.strip()
+    if expr == "test":
+        return True
+    m = re.match(r"^(all|any|not)\s*\((.*)\)$", expr, re.S)
+    if not m:
+        return False
+    op, inner = m[1], m[2]
+    if op == "not":
+        return False
+    args = _split_top_level_args(inner)
+    if not args:
+        return False
+    if op == "all":
+        return any(_is_cfg_test_expr(arg) for arg in args)
+    return all(_is_cfg_test_expr(arg) for arg in args)
+
+
+def _cfg_test_attr_end(line):
+    m = re.match(r"^\s*#\[\s*cfg\s*\(", line)
+    if not m:
+        return None
+    i, n, depth, in_str, esc = m.end(), len(line), 1, False, False
+    while i < n and depth > 0:
+        ch = line[i]
+        if esc:
+            esc = False
+        elif in_str:
+            if ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        i += 1
+    if depth != 0 or in_str:
+        return None
+    inner = line[m.end():i - 1]
+    rest = line[i:].lstrip()
+    if not rest.startswith("]") or not _is_cfg_test_expr(inner):
+        return None
+    return line.index("]", i) + 1
+RUST_FN_RE = re.compile(r"^([ \t]*)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+PY_DEF_RE = re.compile(r"^([ \t]*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+GO_FN_RE = re.compile(r"^([ \t]*)func\s+(Test[A-Za-z0-9_]*)\s*\(")
+JS_TEST_RE = re.compile(r"""^([ \t]*)(?:it|test)(?:\.(?:only|skip|concurrent|each))?\s*\(\s*(['"`])([^'"`]+)\2""")
+
+
+def _rust_cfg_test_lines(text):
+    """Return 1-based line numbers inside #[cfg(...test...)] Rust items/modules."""
+    if not text or "cfg(" not in text or "test" not in text:
+        return set()
+    marked = set()
+    cfg_start = None
+    entered = False
+    depth = 0
+    block_comment = 0
+    raw_hashes = None
+    in_string = False
+
+    def scan_code_line(line):
+        nonlocal depth, entered, block_comment, raw_hashes, in_string
+        hit_semi = False
+        i, n = 0, len(line)
+        while i < n:
+            ch = line[i]
+            if raw_hashes is not None:
+                if ch == '"':
+                    end = '"' + "#" * raw_hashes
+                    if line.startswith(end, i):
+                        i += len(end)
+                        raw_hashes = None
+                        continue
+                i += 1
+                continue
+            if block_comment:
+                if line.startswith("/*", i):
+                    block_comment += 1
+                    i += 2
+                elif line.startswith("*/", i):
+                    block_comment -= 1
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if in_string:
+                if ch == "\\" and i + 1 < n:
+                    i += 2
+                elif ch == '"':
+                    in_string = False
+                    i += 1
+                else:
+                    i += 1
+                continue
+            if line.startswith("//", i):
+                break
+            if line.startswith("/*", i):
+                block_comment += 1
+                i += 2
+                continue
+            if ch in ("r", "b") and i + 1 < n:
+                prefix = 2 if (ch == "b" and line[i + 1] == "r") else 1 if ch == "r" else 0
+                if prefix:
+                    j = i + prefix
+                    while j < n and line[j] == "#":
+                        j += 1
+                    if j < n and line[j] == '"':
+                        raw_hashes = j - (i + prefix)
+                        i = j + 1
+                        continue
+            if ch == '"':
+                in_string = True
+                i += 1
+                continue
+            if ch == "'" and i + 2 < n:
+                # Skip char literals ('{', '}', '\n') while preserving lifetime tokens ('a).
+                if line[i + 1] == "\\":
+                    k = i + 3
+                    while k < n and k < i + 6 and line[k] != "'":
+                        k += 1
+                    if k < n and line[k] == "'":
+                        i = k + 1
+                        continue
+                elif line[i + 2] == "'":
+                    i += 3
+                    continue
+            if ch == "{":
+                depth += 1
+                entered = True
+            elif ch == "}" and entered:
+                depth -= 1
+                if depth == 0:
+                    return False, True
+            elif ch == ";" and not entered:
+                hit_semi = True
+            i += 1
+        return hit_semi, False
+
+    for lineno, line in enumerate(text.splitlines(), 1):
+        code_free = raw_hashes is None and block_comment == 0 and not in_string
+        if cfg_start is None:
+            cfg_end = _cfg_test_attr_end(line) if code_free else None
+            if cfg_end is not None:
+                cfg_start = lineno
+                entered = False
+                depth = 0
+                # Handle single-line `#[cfg(test)] mod tests { ... }` or nested items cleanly.
+                rest = line[cfg_end:]
+                semi, closed = scan_code_line(rest)
+                if closed or (semi and not entered):
+                    marked.update(range(cfg_start, lineno + 1))
+                    cfg_start = None
+            else:
+                scan_code_line(line)
+            continue
+        if code_free and not entered:
+            stripped = line.lstrip()
+            if not stripped or stripped.startswith("//") or stripped.startswith("#["):
+                continue
+        semi, closed = scan_code_line(line)
+        if closed or (semi and not entered):
+            marked.update(range(cfg_start, lineno + 1))
+            cfg_start = None
+    if cfg_start is not None:
+        marked.update(range(cfg_start, len(text.splitlines()) + 1))
+    return marked
+
+
+def _is_ancestor(repo, ancestor, descendant):
+    return run(repo, "git", "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
+
+
+def _blob_size(repo, revision, path):
+    res = run(repo, "git", "cat-file", "-s", f"{revision}:{path}")
+    if res.returncode != 0:
+        return None
+    try:
+        return int(res.stdout.strip())
+    except ValueError:
+        return None
+
+
+def _show_text_bounded(repo, revision, path, skipped_blobs, blob_budget, cap=HYGIENE_BLOB_CAP):
+    size = _blob_size(repo, revision, path)
+    if size is None:
+        return ""
+    if size > cap or blob_budget["bytes"] + size > HYGIENE_BLOB_TOTAL_CAP:
+        skipped_blobs.add(path)
+        return None
+    blob_budget["bytes"] += size
+    res = run(repo, "git", "show", f"{revision}:{path}")
+    return res.stdout if res.returncode == 0 else ""
+
+
+def _iter_diff_lines(repo, args, budget_state):
+    """Stream git diff stdout line-by-line within bounded memory and byte budget."""
+    env = noninteractive_env()
+    env.pop("GIT_DIFF_OPTS", None)
+    proc = subprocess.Popen(
+        ["git", "-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false", *args],
+        cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL, env=env,
+    )
+    terminated = False
+    try:
+        while True:
+            raw = proc.stdout.readline(HYGIENE_LINE_CAP + 1)
+            if not raw:
+                break
+            if len(raw) > HYGIENE_LINE_CAP and not raw.endswith(b"\n"):
+                budget_state["incomplete"] = f"diff line exceeded {HYGIENE_LINE_CAP}B cap"
+                terminated = True
+                break
+            budget_state["bytes"] += len(raw)
+            if budget_state["bytes"] > HYGIENE_DIFF_BUDGET:
+                budget_state["incomplete"] = f"hygiene diff scan exceeded {HYGIENE_DIFF_BUDGET // 1_000_000}MB budget"
+                terminated = True
+                break
+            yield raw.rstrip(b"\r\n").decode("utf-8", errors="replace")
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+        if terminated and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        else:
+            rc = proc.wait()
+            if rc != 0 and not terminated:
+                raise PrepareError(f"git {' '.join(args[:2])} failed")
+
+
+def _rust_inline_test_counts(repo, rng, rs_inline, budget_state):
+    """Count (added, removed) diff lines inside Rust #[cfg(test)] spans."""
+    counts = {p: [0, 0] for p in rs_inline}
+    paths = sorted(rs_inline)
+    for start in range(0, len(paths), 100):
+        if budget_state.get("incomplete"):
+            break
+        batch = paths[start:start + 100]
+        cur_file = None
+        old_path = None
+        old_line = 0
+        new_line = 0
+        for raw in _iter_diff_lines(
+            repo,
+            ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "-U0", rng,
+             "--", *[":(literal)" + p for p in batch]],
+            budget_state,
+        ):
+            if raw.startswith("diff --git "):
+                cur_file = None
+                old_path = None
+                continue
+            if raw.startswith("--- "):
+                src = raw[4:]
+                old_path = src[2:] if src.startswith("a/") else None if src == "/dev/null" else src
+                continue
+            if raw.startswith("+++ "):
+                target = raw[4:]
+                new_path = target[2:] if target.startswith("b/") else None if target == "/dev/null" else target
+                cand = new_path or old_path
+                if cand in rs_inline:
+                    cur_file = cand
+                continue
+            if raw.startswith("@@ "):
+                m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", raw)
+                old_line = int(m[1]) if m else 1
+                new_line = int(m[2]) if m else 1
+                continue
+            if cur_file is None:
+                continue
+            head_set, base_set = rs_inline[cur_file]
+            if raw.startswith("+"):
+                if new_line in head_set:
+                    counts[cur_file][0] += 1
+                new_line += 1
+            elif raw.startswith("-"):
+                if old_line in base_set:
+                    counts[cur_file][1] += 1
+                old_line += 1
+            elif raw.startswith(" "):
+                old_line += 1
+                new_line += 1
+    return counts
+
+
+def _hygiene_is_comment(line, path):
+    stripped = line.lstrip()
+    if not stripped:
+        return True
+    if Path(path).suffix.lower() == ".py":
+        return stripped.startswith("#")
+    return stripped.startswith("//") or stripped.startswith("/*") or stripped.startswith("*")
+
+
+def _match_test_fn_start(line, path, saw_attr):
+    if Path(path).suffix.lower() == ".py":
+        m = PY_DEF_RE.match(line)
+        if m:
+            if m[2].startswith("test_") or saw_attr:
+                return ("py", len(m[1]), m[2]), False
+            return None, True
+        return None, False
+    m = RUST_FN_RE.match(line)
+    if m:
+        if m[2].startswith("test_") or saw_attr:
+            return ("brace", len(m[1]), m[2]), False
+        return None, True
+    m = GO_FN_RE.match(line)
+    if m:
+        return ("brace", len(m[1]), m[2]), False
+    m = JS_TEST_RE.match(line)
+    if m:
+        return ("brace", len(m[1]), m[3]), False
+    return None, False
+
+
+def _py_test_fn_spans(text):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    spans = []
+
+    def visit(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test_") or any("mark" in ast.dump(d) for d in node.decorator_list):
+                start = min([node.lineno] + [d.lineno for d in node.decorator_list])
+                spans.append((start, node.end_lineno or node.lineno, node.lineno, node.name))
+                return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(tree)
+    spans.sort()
+    return spans
+
+
+def _head_test_fn_spans(text, path, allowed=None):
+    """Map test functions in head text to immutable (start_line, end_line, fn_line, fn_name) tuples."""
+    if text is None or not text:
+        return ()
+    if Path(path).suffix.lower() == ".py" and allowed is None:
+        py_spans = _py_test_fn_spans(text)
+        if py_spans is not None:
+            return tuple(py_spans)
+    spans = []
+    active = None
+    saw_attr = False
+    attr_start = None
+    lines = text.splitlines()
+
+    def flush(end_line):
+        nonlocal active
+        if active is not None:
+            if end_line >= active["start"]:
+                spans.append((active["start"], end_line, active["fn_line"], active["name"]))
+            active = None
+
+    for lineno, line in enumerate(lines, 1):
+        if allowed is not None and lineno not in allowed:
+            flush(lineno - 1)
+            saw_attr = False
+            attr_start = None
+            continue
+        stripped = line.lstrip()
+        indent = len(line) - len(stripped)
+        comment = _hygiene_is_comment(line, path)
+        if (active is not None and active["lang"] == "py" and stripped
+                and not stripped.startswith("#") and indent <= active["indent"]
+                and not stripped.startswith((")", "]", "}"))):
+            flush(lineno - 1)
+        if TEST_ATTR_RE.match(line):
+            flush(lineno - 1)
+            if not saw_attr:
+                attr_start = lineno
+            saw_attr = True
+            continue
+        started, should_flush = (None, False) if comment else _match_test_fn_start(line, path, saw_attr)
+        if should_flush:
+            flush(lineno - 1)
+        if started is not None:
+            flush(lineno - 1)
+            lang, fn_indent, fn_name = started
+            start_line = attr_start if (saw_attr and attr_start is not None) else lineno
+            active = dict(start=start_line, fn_line=lineno, name=fn_name, lang=lang, indent=fn_indent)
+            saw_attr = False
+            attr_start = None
+            if lang == "brace" and "{" in line and "}" in line and line.rstrip().endswith("}") and line.count("{") == line.count("}"):
+                flush(lineno)
+            continue
+        if saw_attr and not comment and stripped:
+            saw_attr = False
+            attr_start = None
+        if active is not None and active["lang"] == "brace" and indent <= active["indent"] and stripped.startswith("}"):
+            flush(lineno)
+    flush(len(lines))
+    return tuple(spans)
+
+
+def _scan_test_hunks(repo, rng, test_entries, is_house_rules, span_map, budget_state):
+    if not test_entries:
+        return None, []
+    allowed_map = {path: allowed for path, allowed in test_entries}
+    test_paths = [path for path, _ in test_entries]
+    largest_fn = None
+    forbidden = []
+    for start in range(0, len(test_paths), 100):
+        if budget_state.get("incomplete"):
+            break
+        batch = test_paths[start:start + 100]
+        cur_file = None
+        new_line = 0
+        span_idx = 0
+        cur_spans = None
+        file_scopes = {}
+
+        def flush_file():
+            nonlocal cur_file, span_idx, cur_spans, largest_fn
+            if cur_file is not None:
+                if cur_spans:
+                    for _s, _e, fn_line, fn_name, added_cnt in cur_spans:
+                        if added_cnt > 0 and (largest_fn is None or added_cnt > largest_fn["lines"]):
+                            largest_fn = dict(path=cur_file, line=fn_line, name=fn_name, lines=added_cnt)
+                scopes = file_scopes.get(cur_file, {})
+                shared = scopes.get(None, {})
+                readme_found = False
+                for scope_key, info in sorted(scopes.items(), key=lambda kv: (kv[0] is not None, kv[0] or 0)):
+                    if not readme_found:
+                        r_line = info.get("readme") or shared.get("readme")
+                        rr_line = info.get("readme_read") or shared.get("readme_read")
+                        sh_line = info.get("shell") or shared.get("shell")
+                        if scope_key is None:
+                            r_line, rr_line, sh_line = info.get("readme"), info.get("readme_read"), info.get("shell")
+                        if r_line and rr_line and sh_line:
+                            forbidden.append(dict(kind="readme_script_exec", path=cur_file, line=r_line))
+                            readme_found = True
+                    if info.get("sleep"):
+                        forbidden.append(dict(kind="wall_clock_sleep", path=cur_file, line=info["sleep"]))
+                    if not is_house_rules and info.get("rule_path") and info.get("rule_assert"):
+                        forbidden.append(dict(kind="rule_prose_assertion", path=cur_file, line=info["rule_assert"]))
+            cur_file = None
+            span_idx = 0
+            cur_spans = None
+
+        for raw in _iter_diff_lines(
+            repo,
+            ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "-U0", rng,
+             "--", *[":(literal)" + p for p in batch]],
+            budget_state,
+        ):
+            if raw.startswith("diff --git "):
+                flush_file()
+                continue
+            if raw.startswith("+++ "):
+                target = raw[4:]
+                cur_file = target[2:] if target.startswith("b/") else None if target == "/dev/null" else target
+                if cur_file is not None:
+                    file_scopes.setdefault(cur_file, {})
+                    cur_spans = span_map.get(cur_file)
+                    span_idx = 0
+                continue
+            if raw.startswith("@@ "):
+                m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
+                new_line = int(m[1]) if m else 1
+                continue
+            if cur_file is None:
+                continue
+            if raw.startswith(" "):
+                new_line += 1
+                continue
+            if not raw.startswith("+"):
+                continue
+            line = raw[1:]
+            lineno = new_line
+            new_line += 1
+            allowed = allowed_map.get(cur_file)
+            if allowed is not None and lineno not in allowed:
+                continue
+            scope_id = None
+            if cur_spans is not None:
+                while span_idx < len(cur_spans) and cur_spans[span_idx][1] < lineno:
+                    span_idx += 1
+                if span_idx < len(cur_spans) and cur_spans[span_idx][0] <= lineno <= cur_spans[span_idx][1]:
+                    cur_spans[span_idx][4] += 1
+                    scope_id = cur_spans[span_idx][2]
+            info = file_scopes[cur_file].setdefault(scope_id, {})
+            if not _hygiene_is_comment(line, cur_file):
+                if README_REF_RE.search(line) and "readme" not in info:
+                    info["readme"] = lineno
+                if README_EXTRACT_RE.search(line) and "readme_read" not in info:
+                    info["readme_read"] = lineno
+                if SHELL_EXEC_RE.search(line) and "shell" not in info:
+                    info["shell"] = lineno
+                if SLEEP_RE.search(line) and "sleep" not in info:
+                    info["sleep"] = lineno
+                if RULE_PATH_RE.search(line) and "rule_path" not in info:
+                    info["rule_path"] = lineno
+                if MULTIWORD_ASSERT_RE.search(line) and "rule_assert" not in info:
+                    info["rule_assert"] = lineno
+        flush_file()
+    return largest_fn, forbidden
+
+
+def _cached_head_blob(repo, head, path, skipped_blobs, blob_budget, cache):
+    key = ("blob", head, path)
+    if cache is not None and key in cache:
+        val = cache[key]
+        if val is None:
+            skipped_blobs.add(path)
+        return val
+    val = _show_text_bounded(repo, head, path, skipped_blobs, blob_budget)
+    if cache is not None:
+        cache[key] = val
+    return val
+
+
+def _cached_head_spans(text, head, path, allowed, cache):
+    key = ("spans", head, path, allowed is not None)
+    if cache is not None and key in cache:
+        raw_spans = cache[key]
+    else:
+        raw_spans = _head_test_fn_spans(text, path, allowed=allowed)
+        if cache is not None:
+            cache[key] = raw_spans
+    return [[s, e, fl, fn, 0] for s, e, fl, fn in raw_spans]
+
+
+def _summarize_hygiene_range(repo, base, head, precomputed_files=None, head_cache=None):
+    rng = f"{base}..{head}"
+    totals = {k: [0, 0] for k in ("source", "test", "docs")}
+    lock_a = 0
+    lock_r = 0
+    test_entries = []
+    rs_candidates = []
+    skipped_blobs = set()
+    blob_budget = {"bytes": 0}
+    budget_state = {"bytes": 0, "incomplete": None}
+    span_map = {}
+    if precomputed_files is None:
+        out = git(repo, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv",
+                  "--no-renames", "--numstat", "-z", rng)
+        rows = [tuple(rec.split("\t", 2)) for rec in out.split("\0") if rec]
+    else:
+        rows = precomputed_files
+    for added_s, removed_s, path in rows:
+        added = int(added_s) if added_s.isdigit() else 0
+        removed = int(removed_s) if removed_s.isdigit() else 0
+        if LOCK.search(path):
+            lock_a += added
+            lock_r += removed
+            continue
+        k = kind(path)
+        totals[k][0] += added
+        totals[k][1] += removed
+        if k == "test" and (added or removed):
+            test_entries.append((added, removed, path, None))
+            if added > 0:
+                h_text = _cached_head_blob(repo, head, path, skipped_blobs, blob_budget, head_cache)
+                if h_text is not None:
+                    span_map[path] = _cached_head_spans(h_text, head, path, None, head_cache)
+        elif k == "source" and path.endswith(".rs") and (added or removed):
+            rs_candidates.append((added, removed, path))
+    rs_inline = {}
+    for added, removed, path in rs_candidates:
+        h_text = _cached_head_blob(repo, head, path, skipped_blobs, blob_budget, head_cache) if added else ""
+        b_text = _show_text_bounded(repo, base, path, skipped_blobs, blob_budget) if removed else ""
+        if h_text is None or b_text is None:
+            continue
+        cfg_key = ("cfg", head, path)
+        if head_cache is not None and cfg_key in head_cache:
+            h_lines = head_cache[cfg_key]
+        else:
+            h_lines = _rust_cfg_test_lines(h_text)
+            if head_cache is not None and added:
+                head_cache[cfg_key] = h_lines
+        b_lines = _rust_cfg_test_lines(b_text)
+        if h_lines or b_lines:
+            rs_inline[path] = (h_lines, b_lines)
+            if added > 0 and h_lines:
+                span_map[path] = _cached_head_spans(h_text, head, path, h_lines, head_cache)
+    if rs_inline:
+        inline_counts = _rust_inline_test_counts(repo, rng, rs_inline, budget_state)
+        for path, (in_a, in_r) in inline_counts.items():
+            if in_a or in_r:
+                totals["source"][0] = max(0, totals["source"][0] - in_a)
+                totals["source"][1] = max(0, totals["source"][1] - in_r)
+                totals["test"][0] += in_a
+                totals["test"][1] += in_r
+                test_entries.append((in_a, in_r, path, rs_inline[path][0]))
+    scan_entries = sorted(((a, p, allowed) for a, _r, p, allowed in test_entries if a > 0), reverse=True)
+    if not scan_entries:
+        is_house_rules = False
+    elif head_cache is not None and ("is_hr", head) in head_cache:
+        is_house_rules = head_cache[("is_hr", head)]
+    else:
+        is_house_rules = run(repo, "git", "cat-file", "-e", f"{head}:prompts/README.md").returncode == 0
+        if head_cache is not None:
+            head_cache[("is_hr", head)] = is_house_rules
+    largest_fn, forbidden = _scan_test_hunks(
+        repo, rng, [(p, allowed) for _a, p, allowed in scan_entries],
+        is_house_rules, span_map, budget_state,
+    )
+    prod_a, prod_r = totals["source"]
+    test_a, test_r = totals["test"]
+    docs_a, docs_r = totals["docs"]
+    total_a = prod_a + test_a + docs_a + lock_a
+    total_r = prod_r + test_r + docs_r + lock_r
+    net_test = test_a - test_r
+    net_prod = prod_a - prod_r
+    net_files = sorted(((a - r, a, r, p) for a, r, p, _allowed in test_entries if a > 0), reverse=True)
+    largest_file = dict(path=net_files[0][3], added=net_files[0][1], removed=net_files[0][2], net=net_files[0][0]) if net_files else None
+    return dict(
+        range=rng, prod_added=prod_a, prod_removed=prod_r, test_added=test_a, test_removed=test_r,
+        docs_added=docs_a, docs_removed=docs_r, lock_added=lock_a, lock_removed=lock_r,
+        total_added=total_a, total_removed=total_r,
+        net_total=total_a - total_r, net_test=net_test, net_prod=net_prod,
+        test_share=round(100.0 * test_a / total_a, 1) if total_a else 0.0,
+        test_to_prod_ratio=round(test_a / prod_a, 2) if prod_a else None,
+        net_test_to_prod_ratio=round(net_test / net_prod, 2) if net_prod > 0 else None,
+        largest_test_file=largest_file, largest_test_fn=largest_fn, forbidden_patterns=forbidden,
+        skipped_blobs=sorted(skipped_blobs), scan_incomplete=budget_state["incomplete"],
+    )
+
+
+def analyze_hygiene(repo, base, head="HEAD", since=None, base_files=None, fix_files=None):
+    head_cache = {}
+    summary = _summarize_hygiene_range(repo, base, head, precomputed_files=base_files, head_cache=head_cache)
+    fix_summary = None
+    fix_skipped_reason = None
+    if since and since != base:
+        if not _is_ancestor(repo, base, since):
+            fix_skipped_reason = (
+                f"`--since {since}` does not descend from merge base `{base}` "
+                "(default branch advanced; pass the replayed comparison commit per skills/pr-ready/references/preparer.md)"
+            )
+        else:
+            fix_summary = _summarize_hygiene_range(repo, since, head, precomputed_files=fix_files, head_cache=head_cache)
+    flags = []
+    net_test, net_prod, net_total = summary["net_test"], summary["net_prod"], summary["net_total"]
+    if net_test > MAX_TEST_ADDED_ABS or (net_test > MAX_TEST_ADDED_WITH_RATIO and (net_prod <= 0 or net_test > MAX_TEST_TO_PROD_RATIO * net_prod)):
+        ratio_s = (
+            f"{summary['net_test_to_prod_ratio']:.2f}x"
+            if summary["net_test_to_prod_ratio"] is not None
+            else f"n/a ({net_prod:+} net prod)"
+        )
+        flags.append(dict(code="TEST_VOLUME_BLOAT",
+                          detail=f"net test {net_test:+} lines (+{summary['test_added']}/-{summary['test_removed']}) vs net prod {net_prod:+} ({ratio_s}; limits: <= {MAX_TEST_ADDED_ABS} abs, or <= {MAX_TEST_ADDED_WITH_RATIO} when > {MAX_TEST_TO_PROD_RATIO}x prod)"))
+    monolith = []
+    lf = summary["largest_test_file"]
+    if net_test > 0 and lf and lf["net"] > MAX_TEST_FILE_ADDED:
+        monolith.append(f"{lf['path']} {lf['net']:+} net test lines (+{lf['added']}/-{lf['removed']}, > {MAX_TEST_FILE_ADDED})")
+    if summary["largest_test_fn"] and summary["largest_test_fn"]["lines"] > MAX_TEST_FN_ADDED:
+        lfn = summary["largest_test_fn"]
+        monolith.append(f"{lfn['path']}:{lfn['line']} `{lfn['name']}` +{lfn['lines']} lines (> {MAX_TEST_FN_ADDED})")
+    if monolith:
+        flags.append(dict(code="TEST_MONOLITH", detail="; ".join(monolith)))
+    if net_total > MAX_TOTAL_ADDED:
+        flags.append(dict(code="PR_SIZE_BLOAT", detail=f"net added {net_total:+} lines (+{summary['total_added']}/-{summary['total_removed']}, > {MAX_TOTAL_ADDED}); split or simplify"))
+    if fix_summary and (fix_summary["total_added"] > MAX_FIX_ADDED or fix_summary["test_added"] > MAX_FIX_TEST_ADDED):
+        flags.append(dict(code="FIX_ROUND_EXPANSION",
+                          detail=f"fix round ({fix_summary['range']}) added +{fix_summary['total_added']} total (+{fix_summary['test_added']} test; limits: <= {MAX_FIX_ADDED} total, <= {MAX_FIX_TEST_ADDED} test)"))
+    if summary["forbidden_patterns"]:
+        flags.append(dict(code="FORBIDDEN_TEST_PATTERN",
+                          detail=", ".join(f"{f['kind']} at {f['path']}:{f['line']}" for f in summary["forbidden_patterns"][:5])))
+    return dict(summary=summary, fix_summary=fix_summary, fix_skipped_reason=fix_skipped_reason, flags=flags)
+
+
+def format_hygiene_report(report):
+    s, flags = report["summary"], report["flags"]
+    ratio_s = f"{s['test_to_prod_ratio']:.2f}x" if s["test_to_prod_ratio"] is not None else "n/a"
+    flag_names = ", ".join(f["code"] for f in flags) if flags else "none"
+    lock_s = f", lock +{s['lock_added']}/-{s['lock_removed']}" if (s["lock_added"] or s["lock_removed"]) else ""
+    lines = [
+        f"Diff telemetry (`{s['range']}`): prod +{s['prod_added']}/-{s['prod_removed']}, "
+        f"test +{s['test_added']}/-{s['test_removed']} ({s['test_share']}% test, {ratio_s} prod), "
+        f"docs +{s['docs_added']}/-{s['docs_removed']}{lock_s}; hygiene flags: {flag_names}."
+    ]
+    fs = report.get("fix_summary")
+    if fs:
+        fix_lock_s = f", lock +{fs['lock_added']}/-{fs['lock_removed']}" if (fs["lock_added"] or fs["lock_removed"]) else ""
+        lines.append(
+            f"Fix-round diff (`{fs['range']}`): +{fs['total_added']}/-{fs['total_removed']} "
+            f"(prod +{fs['prod_added']}, test +{fs['test_added']}{fix_lock_s})."
+        )
+    elif report.get("fix_skipped_reason"):
+        lines.append(f"Fix-round diff: skipped ({report['fix_skipped_reason']}).")
+    scan_notes = []
+    for label, sub in (("base", s), ("fix", fs)):
+        if not sub:
+            continue
+        if sub.get("skipped_blobs"):
+            shown = ", ".join(sub["skipped_blobs"][:3])
+            more = f" (+{len(sub['skipped_blobs']) - 3} more)" if len(sub["skipped_blobs"]) > 3 else ""
+            scan_notes.append(f"{label} skipped oversized blobs: {shown}{more}")
+        if sub.get("scan_incomplete"):
+            scan_notes.append(f"{label} {sub['scan_incomplete']}")
+    if scan_notes:
+        lines.append(f"Hygiene scan note: {'; '.join(scan_notes)}.")
+    if flags:
+        lines.append("Automated hygiene and test-discipline red flags (triage as Concrete Waste per the triager/review rules):")
+        for f in flags:
+            lines.append(f"- {f['code']}: {f['detail']}")
+    return "\n".join(lines)
+
+
+def render_hygiene_section(repo, base, head="HEAD", since=None, base_files=None, fix_files=None):
+    return format_hygiene_report(
+        analyze_hygiene(repo, base, head, since=since, base_files=base_files, fix_files=fix_files)
+    )
 
 
 def changed_files(repo, rng):
@@ -958,6 +1740,11 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
     if since is not None and not since.strip():
         raise PrepareError("--since needs the last reviewed commit; an empty value would review the whole change")
     fix_base = git(repo, "rev-parse", "--verify", "--end-of-options", since + "^{commit}").strip() if since else None
+    if fix_base and fix_base != base and not _is_ancestor(repo, base, fix_base):
+        raise PrepareError(
+            f"--since {since} does not descend from merge base {base} (default branch advanced; "
+            "pass the replayed comparison commit per skills/pr-ready/references/preparer.md)"
+        )
     change_base = fix_base or base
     change_rng = f"{change_base}..{head}"
     url = web_remote(repo, remote)
@@ -1048,6 +1835,10 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
             f"Round budget: round {round_num} of {max_rounds} normal + {max_extra} extra "
             f"(hard cap {total_cap}); phase: {phase}."
         )
+    files = changed_files(repo, change_rng)
+    hygiene_text = render_hygiene_section(repo, base, head, since=fix_base,
+                                          base_files=None if fix_base else files,
+                                          fix_files=files if fix_base else None)
     parts = ["# 1. Review pack\n" + common, "# 2. Instructions\n" + instructions,
              "\n".join(["# 3. Pull request and issue", f"Pull request: {pr_link}",
                         f"Title: {pr.get('title') or git(repo, 'log', '-1', '--format=%s', head).strip()}",
@@ -1056,7 +1847,7 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
                         *([f"Check round: part 5 shows only the fix since the last reviewed head, `{change_rng}`. "
                            f"The whole change `{rng}`, the requirements and all other code stay in the checkout."]
                           if since else []),
-                        *round_budget_lines, "", summary])]
+                        *round_budget_lines, hygiene_text, "", summary])]
     if context_only:
         parts = [f"The checkout under review is {repo}; read its files by absolute path.", *parts[2:]]
     elif target_rules_text:
@@ -1074,7 +1865,6 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
         parts.append(f"Registered documentation context was not prepared: {unavailable}. "
                      "Review changed documentation from the diff.")
     parts.append(report)
-    files = changed_files(repo, change_rng)
     entries = requirement_entries(repo, args, pr, issues, comments, texts, commits, files, url, head, missing, notices,
                                   documentation=documentation_prepared or bool(needs_documentation), check=bool(since))
     if missing:
