@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare local review, fix and PR context; registered specifications use the shared checker."""
 import argparse
+import ast
 import json
 import os
 import re
@@ -685,10 +686,12 @@ def _show_text_bounded(repo, revision, path, skipped_blobs, blob_budget, cap=HYG
 
 def _iter_diff_lines(repo, args, budget_state):
     """Stream git diff stdout line-by-line within bounded memory and byte budget."""
+    env = noninteractive_env()
+    env.pop("GIT_DIFF_OPTS", None)
     proc = subprocess.Popen(
-        ["git", "-c", "core.quotepath=false", *args],
+        ["git", "-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false", *args],
         cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        stdin=subprocess.DEVNULL, env=noninteractive_env(),
+        stdin=subprocess.DEVNULL, env=env,
     )
     terminated = False
     try:
@@ -771,6 +774,9 @@ def _rust_inline_test_counts(repo, rng, rs_inline, budget_state):
                 if old_line in base_set:
                     counts[cur_file][1] += 1
                 old_line += 1
+            elif raw.startswith(" "):
+                old_line += 1
+                new_line += 1
     return counts
 
 
@@ -805,10 +811,35 @@ def _match_test_fn_start(line, path, saw_attr):
     return None, False
 
 
+def _py_test_fn_spans(text):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    spans = []
+
+    def visit(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test_") or any("mark" in ast.dump(d) for d in node.decorator_list):
+                start = min([node.lineno] + [d.lineno for d in node.decorator_list])
+                spans.append((start, node.end_lineno or node.lineno, node.lineno, node.name))
+                return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(tree)
+    spans.sort()
+    return spans
+
+
 def _head_test_fn_spans(text, path, allowed=None):
-    """Map test functions in head text to [start_line, end_line, fn_line, fn_name, 0]."""
+    """Map test functions in head text to immutable (start_line, end_line, fn_line, fn_name) tuples."""
     if text is None or not text:
-        return []
+        return ()
+    if Path(path).suffix.lower() == ".py" and allowed is None:
+        py_spans = _py_test_fn_spans(text)
+        if py_spans is not None:
+            return tuple(py_spans)
     spans = []
     active = None
     saw_attr = False
@@ -819,7 +850,7 @@ def _head_test_fn_spans(text, path, allowed=None):
         nonlocal active
         if active is not None:
             if end_line >= active["start"]:
-                spans.append([active["start"], end_line, active["fn_line"], active["name"], 0])
+                spans.append((active["start"], end_line, active["fn_line"], active["name"]))
             active = None
 
     for lineno, line in enumerate(lines, 1):
@@ -860,7 +891,7 @@ def _head_test_fn_spans(text, path, allowed=None):
         if active is not None and active["lang"] == "brace" and indent <= active["indent"] and stripped.startswith("}"):
             flush(lineno)
     flush(len(lines))
-    return spans
+    return tuple(spans)
 
 
 def _scan_test_hunks(repo, rng, test_entries, is_house_rules, span_map, budget_state):
@@ -929,7 +960,12 @@ def _scan_test_hunks(repo, rng, test_entries, is_house_rules, span_map, budget_s
                 m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
                 new_line = int(m[1]) if m else 1
                 continue
-            if cur_file is None or not raw.startswith("+"):
+            if cur_file is None:
+                continue
+            if raw.startswith(" "):
+                new_line += 1
+                continue
+            if not raw.startswith("+"):
                 continue
             line = raw[1:]
             lineno = new_line
@@ -962,7 +998,31 @@ def _scan_test_hunks(repo, rng, test_entries, is_house_rules, span_map, budget_s
     return largest_fn, forbidden
 
 
-def _summarize_hygiene_range(repo, base, head, precomputed_files=None):
+def _cached_head_blob(repo, head, path, skipped_blobs, blob_budget, cache):
+    key = ("blob", head, path)
+    if cache is not None and key in cache:
+        val = cache[key]
+        if val is None:
+            skipped_blobs.add(path)
+        return val
+    val = _show_text_bounded(repo, head, path, skipped_blobs, blob_budget)
+    if cache is not None:
+        cache[key] = val
+    return val
+
+
+def _cached_head_spans(text, head, path, allowed, cache):
+    key = ("spans", head, path, allowed is not None)
+    if cache is not None and key in cache:
+        raw_spans = cache[key]
+    else:
+        raw_spans = _head_test_fn_spans(text, path, allowed=allowed)
+        if cache is not None:
+            cache[key] = raw_spans
+    return [[s, e, fl, fn, 0] for s, e, fl, fn in raw_spans]
+
+
+def _summarize_hygiene_range(repo, base, head, precomputed_files=None, head_cache=None):
     rng = f"{base}..{head}"
     totals = {k: [0, 0] for k in ("source", "test", "docs")}
     lock_a = 0
@@ -992,23 +1052,29 @@ def _summarize_hygiene_range(repo, base, head, precomputed_files=None):
         if k == "test" and (added or removed):
             test_entries.append((added, removed, path, None))
             if added > 0:
-                h_text = _show_text_bounded(repo, head, path, skipped_blobs, blob_budget)
+                h_text = _cached_head_blob(repo, head, path, skipped_blobs, blob_budget, head_cache)
                 if h_text is not None:
-                    span_map[path] = _head_test_fn_spans(h_text, path)
+                    span_map[path] = _cached_head_spans(h_text, head, path, None, head_cache)
         elif k == "source" and path.endswith(".rs") and (added or removed):
             rs_candidates.append((added, removed, path))
     rs_inline = {}
     for added, removed, path in rs_candidates:
-        h_text = _show_text_bounded(repo, head, path, skipped_blobs, blob_budget) if added else ""
+        h_text = _cached_head_blob(repo, head, path, skipped_blobs, blob_budget, head_cache) if added else ""
         b_text = _show_text_bounded(repo, base, path, skipped_blobs, blob_budget) if removed else ""
         if h_text is None or b_text is None:
             continue
-        h_lines = _rust_cfg_test_lines(h_text)
+        cfg_key = ("cfg", head, path)
+        if head_cache is not None and cfg_key in head_cache:
+            h_lines = head_cache[cfg_key]
+        else:
+            h_lines = _rust_cfg_test_lines(h_text)
+            if head_cache is not None and added:
+                head_cache[cfg_key] = h_lines
         b_lines = _rust_cfg_test_lines(b_text)
         if h_lines or b_lines:
             rs_inline[path] = (h_lines, b_lines)
             if added > 0 and h_lines:
-                span_map[path] = _head_test_fn_spans(h_text, path, allowed=h_lines)
+                span_map[path] = _cached_head_spans(h_text, head, path, h_lines, head_cache)
     if rs_inline:
         inline_counts = _rust_inline_test_counts(repo, rng, rs_inline, budget_state)
         for path, (in_a, in_r) in inline_counts.items():
@@ -1019,7 +1085,14 @@ def _summarize_hygiene_range(repo, base, head, precomputed_files=None):
                 totals["test"][1] += in_r
                 test_entries.append((in_a, in_r, path, rs_inline[path][0]))
     scan_entries = sorted(((a, p, allowed) for a, _r, p, allowed in test_entries if a > 0), reverse=True)
-    is_house_rules = bool(scan_entries) and run(repo, "git", "cat-file", "-e", f"{head}:prompts/README.md").returncode == 0
+    if not scan_entries:
+        is_house_rules = False
+    elif head_cache is not None and ("is_hr", head) in head_cache:
+        is_house_rules = head_cache[("is_hr", head)]
+    else:
+        is_house_rules = run(repo, "git", "cat-file", "-e", f"{head}:prompts/README.md").returncode == 0
+        if head_cache is not None:
+            head_cache[("is_hr", head)] = is_house_rules
     largest_fn, forbidden = _scan_test_hunks(
         repo, rng, [(p, allowed) for _a, p, allowed in scan_entries],
         is_house_rules, span_map, budget_state,
@@ -1047,17 +1120,18 @@ def _summarize_hygiene_range(repo, base, head, precomputed_files=None):
 
 
 def analyze_hygiene(repo, base, head="HEAD", since=None, base_files=None, fix_files=None):
-    summary = _summarize_hygiene_range(repo, base, head, precomputed_files=base_files)
+    head_cache = {}
+    summary = _summarize_hygiene_range(repo, base, head, precomputed_files=base_files, head_cache=head_cache)
     fix_summary = None
     fix_skipped_reason = None
     if since and since != base:
-        if not (_is_ancestor(repo, base, since) and _is_ancestor(repo, since, head)):
+        if not _is_ancestor(repo, base, since):
             fix_skipped_reason = (
-                f"`--since {since}` does not lie between merge base `{base}` and `{head}` "
-                "(default branch advanced or unrelated commit; pass the rebased/merged comparison commit from the replay)"
+                f"`--since {since}` does not descend from merge base `{base}` "
+                "(default branch advanced; pass the replayed comparison commit per skills/pr-ready/references/preparer.md)"
             )
         else:
-            fix_summary = _summarize_hygiene_range(repo, since, head, precomputed_files=fix_files)
+            fix_summary = _summarize_hygiene_range(repo, since, head, precomputed_files=fix_files, head_cache=head_cache)
     flags = []
     net_test, net_prod, net_total = summary["net_test"], summary["net_prod"], summary["net_total"]
     if net_test > MAX_TEST_ADDED_ABS or (net_test > MAX_TEST_ADDED_WITH_RATIO and (net_prod <= 0 or net_test > MAX_TEST_TO_PROD_RATIO * net_prod)):
@@ -1666,6 +1740,11 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
     if since is not None and not since.strip():
         raise PrepareError("--since needs the last reviewed commit; an empty value would review the whole change")
     fix_base = git(repo, "rev-parse", "--verify", "--end-of-options", since + "^{commit}").strip() if since else None
+    if fix_base and fix_base != base and not _is_ancestor(repo, base, fix_base):
+        raise PrepareError(
+            f"--since {since} does not descend from merge base {base} (default branch advanced; "
+            "pass the replayed comparison commit per skills/pr-ready/references/preparer.md)"
+        )
     change_base = fix_base or base
     change_rng = f"{change_base}..{head}"
     url = web_remote(repo, remote)

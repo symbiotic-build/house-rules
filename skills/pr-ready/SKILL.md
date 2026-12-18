@@ -70,9 +70,11 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
 - Apply the local test scope in [Local builds](../../prompts/skills/local-builds.md).
   Widen targeted checks to dependents when a shared type, trait, schema or public contract
   changes; toolchain, lockfile and build-script matrices belong to CI.
-- Run `python3 ~/.agents/skills/pr-ready/scripts/pr_hygiene.py --repo <project-checkout> --base <base> [--since <prev-head>] --fail-on-red-flag`
-  (or `python3 skills/pr-ready/scripts/pr_hygiene.py ...` inside the House Rules checkout)
-  as a mandatory pre-push local gate before opening a PR or pushing any fix round. If it exits `2`
+- Run `python3 <installed-pr-ready-skill>/scripts/pr_hygiene.py --repo <project-checkout> --base <base> [--since <prev-head>] --fail-on-red-flag`
+  (resolving `<installed-pr-ready-skill>` inside the installed `pr-ready` skill directory—e.g.,
+  `~/.claude/skills/pr-ready` for Claude Code, `~/.agents/skills/pr-ready` for Codex/Kimi, or
+  `skills/pr-ready` inside a House Rules checkout) as a mandatory pre-push local gate before opening
+  a PR or pushing any fix round. If it exits `2`
   (`TEST_VOLUME_BLOAT`, `TEST_MONOLITH`, `PR_SIZE_BLOAT`, `FIX_ROUND_EXPANSION`,
   `FORBIDDEN_TEST_PATTERN`, or an invalidated `--since` comparison after the default branch advanced),
   do NOT push bloat upstream: replay `--since` from the post-merge/rebased commit if invalidated, or
@@ -164,8 +166,8 @@ Specialist dispatch follows
 - **Automated resolution ladder (call the operator ONLY in extreme circumstances).** Resolve every technical, bloat, and triage edge case autonomously through specialist passes and automated checks:
   1. *Local hygiene red flag (`pr_hygiene.py` exits `2`):* run a **Simplifier & Test-De-bloat specialist** pass automatically before pushing (or replay `--since` if the default branch advanced) until `pr_hygiene.py --fail-on-red-flag` exits `0`.
   2. *Round 3 circuit breaker:* automatically dispatch a fresh-context **Premise-Check & Simplification Specialist** to audit Rounds 2–3 against `no-fortification` and `test-discipline`, strip speculative branches and test bloat, split non-critical follow-ups into tracked GitHub issues, and record settled boundaries in PR `## Decisions`.
-  3. *Technical `Blocking lead decisions` & conflicting findings:* resolve autonomously via lead/specialist adjudication and record the ruling in PR `## Decisions`; never escalate routine implementation, performance, or test-structure trade-offs to the operator.
-  4. *Extreme-circumstance-only operator escalation:* interrupt the operator ONLY for (a) an unstated product/business/security-risk policy decision with no settled precedent, (b) an unresolved Critical/High defect at the Round 6 hard cap, (c) an external infrastructure/branch-protection deadlock requiring `--admin`, (d) an unavailable required reviewer model family (§4), or (e) a goal resource-envelope bound or three-occurrence stop (`rules/outcome.md`).
+  3. *Technical `Blocking lead decisions` & conflicting findings:* resolve routine technical choices not governed by a reopened operator decision autonomously via lead/specialist adjudication and record the ruling in PR `## Decisions`; never escalate routine implementation, performance, or test-structure trade-offs to the operator.
+  4. *Extreme-circumstance-only operator escalation:* interrupt the operator ONLY for (a) an unstated product/business/security-risk policy decision with no settled precedent, (b) an unresolved Critical/High defect at the Round 6 hard cap, (c) an external infrastructure/branch-protection deadlock requiring `--admin`, (d) an unavailable required reviewer model family (§4), (e) a goal resource-envelope bound or three-occurrence stop (`rules/outcome.md`), or (f) qualifying new evidence that reopens a settled operator decision (`rules/writing.md` §Claim labels).
 - **Repeat defects.** Use the repair order in
   [No fortification](../../prompts/skills/no-fortification.md); the general third-occurrence checkpoint
   remains rules/outcome.md §Three-occurrence reassessment.
