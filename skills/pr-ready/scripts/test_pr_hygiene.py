@@ -231,6 +231,46 @@ class PrHygieneTests(unittest.TestCase):
             )
         self.assertEqual(rc, 2)
         self.assertIn("Fix-round diff: skipped", buf.getvalue())
+        _git(self.repo, "checkout", "-qb", "replay_ref", main_after)
+        replay_base = _commit_files(self.repo, {"src/f.rs": "pub fn f() -> i32 { 1 }\n"}, "replayed change")
+        _git(self.repo, "checkout", "-q", "adv_pr")
+        replayed = pr_hygiene.analyze_hygiene(self.repo, main_after, pr_head, since=replay_base)
+        self.assertEqual(replayed["flags"], [])
+        self.assertIsNotNone(replayed["fix_summary"])
+        with self.assertRaises(pr_hygiene._prepare.PrepareError):
+            pr_hygiene._prepare.review(
+                self.repo,
+                type("A", (), {"pr": None, "summary": None, "rev": pr_head, "since": since_head, "role": "reviewer", "lens": None, "context_only": True, "format": "pack"})(),
+                main_after, "origin",
+            )
+
+    def test_embedded_py_strings_git_diff_opts_and_head_cache(self):
+        py_body = "def test_embedded():\n    sample = '''\ndef test_a():\n    pass\n'''\n" + "".join("    x = 1\n" for _ in range(122))
+        h1 = _commit_files(self.repo, {"tests/test_emb.py": "def test_embedded():\n    pass\n"}, "seed py")
+        h2 = _commit_files(self.repo, {"tests/test_emb.py": py_body}, "expand py")
+        rep = pr_hygiene.analyze_hygiene(self.repo, h1, h2)
+        self.assertIn("TEST_MONOLITH", {f["code"] for f in rep["flags"]})
+        old_opts = os.environ.get("GIT_DIFF_OPTS")
+        try:
+            os.environ["GIT_DIFF_OPTS"] = "--unified=3"
+            rep_opts = pr_hygiene.analyze_hygiene(self.repo, h1, h2)
+        finally:
+            if old_opts is None:
+                os.environ.pop("GIT_DIFF_OPTS", None)
+            else:
+                os.environ["GIT_DIFF_OPTS"] = old_opts
+        self.assertEqual(rep["summary"]["largest_test_fn"], rep_opts["summary"]["largest_test_fn"])
+        reads = []
+        orig = pr_hygiene._prepare._show_text_bounded
+        def spy(*a, **kw):
+            reads.append((a[1], a[2]))
+            return orig(*a, **kw)
+        pr_hygiene._prepare._show_text_bounded = spy
+        try:
+            pr_hygiene.analyze_hygiene(self.repo, self.base, h2, since=h1)
+        finally:
+            pr_hygiene._prepare._show_text_bounded = orig
+        self.assertEqual(reads.count((h2, "tests/test_emb.py")), 1)
 
     def _run_cases(self, cases):
         for name, first_files, second_files, expected_codes, expected_rc in cases:

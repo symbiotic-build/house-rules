@@ -51,10 +51,10 @@ normal rounds as Concrete Waste first (subject to the triage round-budget conver
   simplify).
 - `FIX_ROUND_EXPANSION`: a verified fix round (`--since`, descending from merge base) adds
   > 250 gross total lines (including lockfiles) or > 150 gross test lines.
-- `FORBIDDEN_TEST_PATTERN`: tests that read or parse `README.md` and invoke a shell
-  (unless an explicit product requirement owns an executable tutorial suite), wall-clock
-  `sleep(...)` in added tests, or multi-word literal prose assertions over rule/prompt/skill
-  files outside `house-rules`.
+- `FORBIDDEN_TEST_PATTERN`: tests that extract and execute shell commands or examples
+  from `README.md` (unless an explicit product requirement owns an executable tutorial suite),
+  wall-clock `sleep(...)` in added tests, or multi-word literal prose assertions over
+  rule/prompt/skill files outside `house-rules`.
 
 ### Every test
 
