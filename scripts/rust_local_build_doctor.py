@@ -35,6 +35,7 @@ def parse_vm_stat(text: str, page_size: int = 16384) -> dict[str, float]:
         "page_size": page_size,
         "free_gib": round(free_bytes / (1024**3), 2),
         "available_gib": round(available_bytes / (1024**3), 2),
+        "_available_gib_exact": available_bytes / (1024**3),
         "swapouts": swapouts,
     }
 
@@ -51,6 +52,7 @@ def parse_proc_meminfo(text: str) -> dict[str, float]:
     return {
         "free_gib": round(free_b / (1024**3), 2),
         "available_gib": round(avail_b / (1024**3), 2),
+        "_available_gib_exact": avail_b / (1024**3),
     }
 
 
@@ -65,9 +67,10 @@ def check_memory(min_available_gib: float) -> tuple[dict[str, Any], list[str]]:
         stats = parse_proc_meminfo(Path("/proc/meminfo").read_text(encoding="utf-8"))
     else:
         return {"skipped": True}, []
-    if stats.get("available_gib", 0.0) < min_available_gib:
+    available_exact = stats.pop("_available_gib_exact", stats.get("available_gib", 0.0))
+    if available_exact < min_available_gib:
         findings.append(
-            f"low available RAM: {stats['available_gib']:.2f} GiB < {min_available_gib:.2f} GiB threshold; "
+            f"low available RAM: {available_exact:.3f} GiB < {min_available_gib:.2f} GiB threshold; "
             "avoid parallel builds or whole-workspace index links"
         )
     return stats, findings
@@ -131,6 +134,7 @@ def check_target_roots(roots: list[Path], max_target_gib: float) -> tuple[list[d
         return entries, findings
     for root in roots:
         if not root.is_dir():
+            findings.append(f"invalid target root (not a directory): {root}")
             continue
         for child in sorted(root.iterdir()):
             t = child / "target"
@@ -138,10 +142,11 @@ def check_target_roots(roots: list[Path], max_target_gib: float) -> tuple[list[d
                 proc = subprocess.run(["du", "-sk", str(t)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
                 if proc.returncode == 0 and proc.stdout.strip():
                     kib = int(proc.stdout.split()[0])
-                    gib = round(kib / (1024 * 1024), 2)
+                    exact_gib = kib / (1024 * 1024)
+                    gib = round(exact_gib, 2)
                     entries.append({"path": str(t), "gib": gib})
-                    if gib > max_target_gib:
-                        findings.append(f"oversized unshared target dir ({gib:.2f} GiB > {max_target_gib:.2f} GiB): {t}")
+                    if exact_gib > max_target_gib:
+                        findings.append(f"oversized unshared target dir ({exact_gib:.3f} GiB > {max_target_gib:.2f} GiB): {t}")
     return entries, findings
 
 
@@ -175,12 +180,17 @@ def run_doctor(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="exit 1 if any finding is reported (default behavior)")
     parser.add_argument("--fix", action="store_true", help="attempt safe remediations (e.g. restart offline cache daemon)")
     parser.add_argument("--json", action="store_true", help="print JSON output")
     parser.add_argument("--min-available-gib", type=float, default=8.0)
     parser.add_argument("--max-target-gib", type=float, default=30.0)
-    parser.add_argument("--target-root", type=Path, action="append", default=[])
+    parser.add_argument(
+        "--target-root",
+        type=Path,
+        action="append",
+        default=[],
+        help="parent directory whose immediate subdirectories' target/ folders are checked (default: none)",
+    )
     args = parser.parse_args(argv)
 
     report = run_doctor(

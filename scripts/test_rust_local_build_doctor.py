@@ -56,6 +56,43 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertIn("low available RAM", findings[0])
 
+    def test_boundary_rounding_and_invalid_target_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing = root / "missing"
+            file_path = root / "not-a-dir"
+            file_path.write_text("x", encoding="utf-8")
+            with mock.patch("shutil.which", return_value="/usr/bin/du"):
+                entries, findings = doctor.check_target_roots([missing, file_path], 30.0)
+            self.assertEqual(entries, [])
+            self.assertEqual(len(findings), 2)
+            self.assertTrue(all("invalid target root" in f for f in findings))
+
+            # 8 GiB - 1 MiB (8_387_584 kB) rounds to 8.00 GiB but must trigger < 8.0 GiB
+            with mock.patch.object(sys, "platform", "linux"), mock.patch.object(
+                Path, "is_file", return_value=True
+            ), mock.patch.object(
+                Path,
+                "read_text",
+                return_value="MemTotal: 65536000 kB\nMemAvailable: 8387584 kB\n",
+            ):
+                stats, mem_findings = doctor.check_memory(8.0)
+            self.assertEqual(stats["available_gib"], 8.0)
+            self.assertEqual(len(mem_findings), 1)
+            self.assertIn("low available RAM", mem_findings[0])
+
+            # 30 GiB + 3 MiB (31_460_352 KiB) rounds to 30.00 GiB but must trigger > 30.0 GiB
+            checkout = root / "repo"
+            (checkout / "target").mkdir(parents=True)
+            with mock.patch("shutil.which", return_value="/usr/bin/du"), mock.patch(
+                "subprocess.run",
+                return_value=mock.Mock(returncode=0, stdout="31460352\t/tmp/repo/target\n", stderr=""),
+            ):
+                t_entries, t_findings = doctor.check_target_roots([root], 30.0)
+            self.assertEqual(t_entries[0]["gib"], 30.0)
+            self.assertEqual(len(t_findings), 1)
+            self.assertIn("oversized unshared target dir", t_findings[0])
+
 
 if __name__ == "__main__":
     unittest.main()
