@@ -2790,6 +2790,16 @@ class BaseResolutionTests(PrepareFixture, unittest.TestCase):
                     self.assertEqual(prepare.ownership(self.repo, "origin"), status + " example/project")
                 self.assertTrue(run.call_args.args[2].endswith("repo-ownership.sh"))
 
+    def test_review_includes_diff_telemetry_and_test_bloat_red_flags(self):
+        self.write(self.repo, "src/core.py", "def ok():\n    return 1\n")
+        self.write(self.repo, "tests/test_monolith.py",
+                   "def test_giant():\n" + "".join("    x = 1\n" for _ in range(125)))
+        self.commit(self.repo, "Add monolithic test")
+        out = self.review()
+        self.assertIn("Diff telemetry (", out)
+        self.assertIn("TEST_MONOLITH", out)
+        self.assertIn("Automated hygiene and test-discipline red flags", out)
+
 
 
 

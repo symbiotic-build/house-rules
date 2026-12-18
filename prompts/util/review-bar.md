@@ -17,8 +17,18 @@ concrete scenario.
 - Evidence: check absence claims in PR text, reports and test evidence against the writing
   rules, Claim labels.
 - Waste, as a blocking class: tests that guard no real behavior or defect, duplicate or
-  tautological checks, speculative abstractions, dead code, drive-by refactors, docs longer
+  tautological checks, monolithic >120-line test functions or >500-line test file growth
+  without shared helpers, speculative abstractions, dead code, drive-by refactors, docs longer
   than the fact they carry.
+
+First check Part 3's `Diff telemetry` and any `Automated hygiene and test-discipline red flags`:
+- When `TEST_VOLUME_BLOAT`, `TEST_MONOLITH`, `PR_SIZE_BLOAT`, `FIX_ROUND_EXPANSION`, or
+  `FORBIDDEN_TEST_PATTERN` is active, inspect and report concrete test/fortification waste
+  as Blocking FIRST (naming what to delete, factor into shared helpers, or collapse into
+  table-driven unit tests) instead of demanding additional defensive branches or harness tests.
+- Never demand heavyweight end-to-end harness tests for speculative or combinatorial crash/upgrade
+  matrices without a concrete real-use trigger; when a real defect genuinely needs a test,
+  request a compact reproducer (<=60 lines) or a case row in an existing table-driven unit test.
 
 Challenge the spec as well: report contradictions, infeasible or unmeasurable requirements,
 undefined cases and evidently worse designs under Spec issues; a spec issue blocks only

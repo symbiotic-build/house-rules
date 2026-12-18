@@ -424,6 +424,253 @@ def kind(path):
     return "test" if TEST.search(path) else "source"
 
 
+MAX_TEST_ADDED_WITH_RATIO = 600
+MAX_TEST_TO_PROD_RATIO = 1.2
+MAX_TEST_ADDED_ABS = 1500
+MAX_TEST_FILE_ADDED = 500
+MAX_TEST_FN_ADDED = 120
+MAX_TOTAL_ADDED = 2500
+MAX_FIX_ADDED = 250
+MAX_FIX_TEST_ADDED = 150
+
+README_REF_RE = re.compile(r"""["'][^"']*readme\.md[^"']*["']""", re.I)
+SHELL_EXEC_RE = re.compile(
+    r"""\b(?:Command::new\s*\(\s*["'](?:/bin/)?(?:sh|bash)["']|subprocess\.(?:run|Popen|check_output|call)|os\.system\s*\()"""
+)
+SLEEP_RE = re.compile(r"\b(?:std::thread::sleep|thread::sleep|tokio::time::sleep|time\.sleep)\s*\(")
+RULE_PATH_RE = re.compile(r"""["'][^"']*(?:SKILL\.md|AGENTS\.md|(?:^|/)(?:rules|prompts)/[^"']+)["']""")
+MULTIWORD_ASSERT_RE = re.compile(r"""(?:assert|contains\s*\(|assertIn\s*\(|assert_eq!)[^\n]*["'][A-Za-z0-9_,-]+(?:\s+[A-Za-z0-9_,-]+){2,}["']""")
+
+TEST_ATTR_RE = re.compile(r"^\s*(?:#\[(?:[A-Za-z0-9_:]+\s*::\s*)?(?:test|rstest)\b|@(?:pytest\.)?mark\.)")
+RUST_FN_RE = re.compile(r"^([ \t]*)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+PY_DEF_RE = re.compile(r"^([ \t]*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+GO_FN_RE = re.compile(r"^([ \t]*)func\s+(Test[A-Za-z0-9_]*)\s*\(")
+JS_TEST_RE = re.compile(r"""^([ \t]*)(?:it|test)(?:\.(?:only|skip|concurrent|each))?\s*\(\s*(['"`])([^'"`]+)\2""")
+
+
+def _hygiene_is_comment(line, path):
+    stripped = line.lstrip()
+    if not stripped:
+        return True
+    if Path(path).suffix.lower() == ".py":
+        return stripped.startswith("#")
+    return stripped.startswith("//") or stripped.startswith("/*") or stripped.startswith("*")
+
+
+def _scan_test_hunks(repo, rng, test_paths):
+    if not test_paths:
+        return None, []
+    is_house_rules = (Path(repo) / "prompts/README.md").is_file()
+    largest_fn = None
+    forbidden = []
+    for start in range(0, len(test_paths), 100):
+        batch = test_paths[start:start + 100]
+        diff = git(repo, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv",
+                   "--no-renames", "--no-color", "-U0", rng, "--", *[":(literal)" + p for p in batch])
+        cur_file = None
+        new_line = 0
+        active = None
+        saw_attr = False
+        attr_lines = 0
+        file_flags = {}
+
+        def flush_active():
+            nonlocal active, largest_fn
+            if active is not None:
+                if largest_fn is None or active["lines"] > largest_fn["lines"]:
+                    largest_fn = dict(active)
+                active = None
+
+        def flush_file():
+            nonlocal cur_file
+            flush_active()
+            if cur_file is not None:
+                info = file_flags.get(cur_file)
+                if info:
+                    if info.get("readme") and info.get("shell"):
+                        forbidden.append(dict(kind="readme_script_exec", path=cur_file, line=info["readme"]))
+                    if info.get("sleep"):
+                        forbidden.append(dict(kind="wall_clock_sleep", path=cur_file, line=info["sleep"]))
+                    if not is_house_rules and info.get("rule_path") and info.get("rule_assert"):
+                        forbidden.append(dict(kind="rule_prose_assertion", path=cur_file, line=info["rule_assert"]))
+            cur_file = None
+
+        for raw in diff.splitlines():
+            if raw.startswith("diff --git "):
+                flush_file()
+                saw_attr = False
+                attr_lines = 0
+                continue
+            if raw.startswith("+++ "):
+                target = raw[4:]
+                cur_file = target[2:] if target.startswith("b/") else None if target == "/dev/null" else target
+                if cur_file is not None:
+                    file_flags.setdefault(cur_file, {})
+                continue
+            if raw.startswith("@@ "):
+                flush_active()
+                saw_attr = False
+                attr_lines = 0
+                m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
+                new_line = int(m[1]) if m else 1
+                continue
+            if cur_file is None or not raw.startswith("+"):
+                continue
+            line = raw[1:]
+            lineno = new_line
+            new_line += 1
+            info = file_flags[cur_file]
+            stripped = line.lstrip()
+            indent = len(line) - len(stripped)
+            comment = _hygiene_is_comment(line, cur_file)
+            if not comment:
+                if README_REF_RE.search(line) and "readme" not in info:
+                    info["readme"] = lineno
+                if SHELL_EXEC_RE.search(line) and "shell" not in info:
+                    info["shell"] = lineno
+                if SLEEP_RE.search(line) and "sleep" not in info:
+                    info["sleep"] = lineno
+                if RULE_PATH_RE.search(line) and "rule_path" not in info:
+                    info["rule_path"] = lineno
+                if MULTIWORD_ASSERT_RE.search(line) and "rule_assert" not in info:
+                    info["rule_assert"] = lineno
+            if active is not None and active["lang"] == "py" and stripped and not stripped.startswith("#") and indent <= active["indent"]:
+                flush_active()
+            if TEST_ATTR_RE.match(line):
+                flush_active()
+                saw_attr = True
+                attr_lines += 1
+                continue
+            started = None
+            if not comment:
+                if Path(cur_file).suffix.lower() == ".py":
+                    m = PY_DEF_RE.match(line)
+                    if m:
+                        if m[2].startswith("test_") or saw_attr:
+                            started = ("py", len(m[1]), m[2])
+                        else:
+                            flush_active()
+                else:
+                    m = RUST_FN_RE.match(line)
+                    if m:
+                        if m[2].startswith("test_") or saw_attr:
+                            started = ("brace", len(m[1]), m[2])
+                        else:
+                            flush_active()
+                    else:
+                        m = GO_FN_RE.match(line)
+                        if m:
+                            started = ("brace", len(m[1]), m[2])
+                        else:
+                            m = JS_TEST_RE.match(line)
+                            if m:
+                                started = ("brace", len(m[1]), m[3])
+            if started is not None:
+                flush_active()
+                lang, fn_indent, fn_name = started
+                active = dict(path=cur_file, line=lineno, name=fn_name, lang=lang, indent=fn_indent,
+                              lines=1 + (attr_lines if saw_attr else 0))
+                saw_attr = False
+                attr_lines = 0
+                continue
+            if saw_attr and not comment:
+                saw_attr = False
+                attr_lines = 0
+            if active is not None:
+                active["lines"] += 1
+                if active["lang"] == "brace" and indent <= active["indent"] and stripped.startswith("}"):
+                    flush_active()
+        flush_file()
+    return largest_fn, forbidden
+
+
+def _summarize_hygiene_range(repo, base, head, precomputed_files=None):
+    rng = f"{base}..{head}"
+    totals = {k: [0, 0] for k in ("source", "test", "docs")}
+    test_files = []
+    if precomputed_files is None:
+        out = git(repo, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv",
+                  "--no-renames", "--numstat", "-z", rng)
+        rows = [tuple(rec.split("\t", 2)) for rec in out.split("\0") if rec]
+    else:
+        rows = precomputed_files
+    for added_s, removed_s, path in rows:
+        if LOCK.search(path):
+            continue
+        added = int(added_s) if added_s.isdigit() else 0
+        removed = int(removed_s) if removed_s.isdigit() else 0
+        k = kind(path)
+        totals[k][0] += added
+        totals[k][1] += removed
+        if k == "test" and added:
+            test_files.append((added, path))
+    test_files.sort(reverse=True)
+    largest_fn, forbidden = _scan_test_hunks(repo, rng, [p for _, p in test_files])
+    prod_a, prod_r = totals["source"]
+    test_a, test_r = totals["test"]
+    docs_a, docs_r = totals["docs"]
+    total_a = prod_a + test_a + docs_a
+    return dict(
+        range=rng, prod_added=prod_a, prod_removed=prod_r, test_added=test_a, test_removed=test_r,
+        docs_added=docs_a, docs_removed=docs_r, total_added=total_a,
+        test_share=round(100.0 * test_a / total_a, 1) if total_a else 0.0,
+        test_to_prod_ratio=round(test_a / prod_a, 2) if prod_a else None,
+        largest_test_file=dict(path=test_files[0][1], added=test_files[0][0]) if test_files else None,
+        largest_test_fn=largest_fn, forbidden_patterns=forbidden,
+    )
+
+
+def analyze_hygiene(repo, base, head="HEAD", since=None, base_files=None, fix_files=None):
+    summary = _summarize_hygiene_range(repo, base, head, precomputed_files=base_files)
+    fix_summary = _summarize_hygiene_range(repo, since, head, precomputed_files=fix_files) if since and since != base else None
+    flags = []
+    test_a, prod_a, total_a, ratio = summary["test_added"], summary["prod_added"], summary["total_added"], summary["test_to_prod_ratio"]
+    if test_a > MAX_TEST_ADDED_ABS or (test_a > MAX_TEST_ADDED_WITH_RATIO and (prod_a == 0 or test_a > MAX_TEST_TO_PROD_RATIO * prod_a)):
+        ratio_s = f"{ratio:.2f}x" if ratio is not None else "n/a (0 prod)"
+        flags.append(dict(code="TEST_VOLUME_BLOAT",
+                          detail=f"test +{test_a} lines vs prod +{prod_a} ({ratio_s}; limits: <= {MAX_TEST_ADDED_ABS} abs, or <= {MAX_TEST_ADDED_WITH_RATIO} when > {MAX_TEST_TO_PROD_RATIO}x prod)"))
+    monolith = []
+    if summary["largest_test_file"] and summary["largest_test_file"]["added"] > MAX_TEST_FILE_ADDED:
+        monolith.append(f"{summary['largest_test_file']['path']} +{summary['largest_test_file']['added']} lines (> {MAX_TEST_FILE_ADDED})")
+    if summary["largest_test_fn"] and summary["largest_test_fn"]["lines"] > MAX_TEST_FN_ADDED:
+        lfn = summary["largest_test_fn"]
+        monolith.append(f"{lfn['path']}:{lfn['line']} `{lfn['name']}` +{lfn['lines']} lines (> {MAX_TEST_FN_ADDED})")
+    if monolith:
+        flags.append(dict(code="TEST_MONOLITH", detail="; ".join(monolith)))
+    if total_a > MAX_TOTAL_ADDED:
+        flags.append(dict(code="PR_SIZE_BLOAT", detail=f"total added +{total_a} lines (> {MAX_TOTAL_ADDED}); split or simplify"))
+    if fix_summary and (fix_summary["total_added"] > MAX_FIX_ADDED or fix_summary["test_added"] > MAX_FIX_TEST_ADDED):
+        flags.append(dict(code="FIX_ROUND_EXPANSION",
+                          detail=f"fix round ({fix_summary['range']}) added +{fix_summary['total_added']} total (+{fix_summary['test_added']} test; limits: <= {MAX_FIX_ADDED} total, <= {MAX_FIX_TEST_ADDED} test)"))
+    if summary["forbidden_patterns"]:
+        flags.append(dict(code="FORBIDDEN_TEST_PATTERN",
+                          detail=", ".join(f"{f['kind']} at {f['path']}:{f['line']}" for f in summary["forbidden_patterns"][:5])))
+    return dict(summary=summary, fix_summary=fix_summary, flags=flags)
+
+
+def render_hygiene_section(repo, base, head="HEAD", since=None, base_files=None, fix_files=None):
+    report = analyze_hygiene(repo, base, head, since=since, base_files=base_files, fix_files=fix_files)
+    s, flags = report["summary"], report["flags"]
+    ratio_s = f"{s['test_to_prod_ratio']:.2f}x" if s["test_to_prod_ratio"] is not None else "n/a"
+    flag_names = ", ".join(f["code"] for f in flags) if flags else "none"
+    lines = [
+        f"Diff telemetry (`{s['range']}`): prod +{s['prod_added']}/-{s['prod_removed']}, "
+        f"test +{s['test_added']}/-{s['test_removed']} ({s['test_share']}% test, {ratio_s} prod), "
+        f"docs +{s['docs_added']}/-{s['docs_removed']}; hygiene flags: {flag_names}."
+    ]
+    if report["fix_summary"]:
+        fs = report["fix_summary"]
+        lines.append(
+            f"Fix-round diff (`{fs['range']}`): +{fs['total_added']}/-{fs['prod_removed'] + fs['test_removed'] + fs['docs_removed']} "
+            f"(prod +{fs['prod_added']}, test +{fs['test_added']})."
+        )
+    if flags:
+        lines.append("Automated hygiene and test-discipline red flags (TREAT AS BLOCKING CONCRETE WASTE FIRST; reject demands for speculative branches or monolithic harnesses):")
+        for f in flags:
+            lines.append(f"- {f['code']}: {f['detail']}")
+    return "\n".join(lines)
+
+
 def changed_files(repo, rng):
     # Disabling renames keeps each path unambiguous, including deletions and unusual names.
     records = git(repo, "diff", "--no-renames", "--numstat", "-z", rng).split("\0")
@@ -1048,6 +1295,10 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
             f"Round budget: round {round_num} of {max_rounds} normal + {max_extra} extra "
             f"(hard cap {total_cap}); phase: {phase}."
         )
+    files = changed_files(repo, change_rng)
+    hygiene_text = render_hygiene_section(repo, base, head, since=fix_base,
+                                          base_files=None if fix_base else files,
+                                          fix_files=files if fix_base else None)
     parts = ["# 1. Review pack\n" + common, "# 2. Instructions\n" + instructions,
              "\n".join(["# 3. Pull request and issue", f"Pull request: {pr_link}",
                         f"Title: {pr.get('title') or git(repo, 'log', '-1', '--format=%s', head).strip()}",
@@ -1056,7 +1307,7 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
                         *([f"Check round: part 5 shows only the fix since the last reviewed head, `{change_rng}`. "
                            f"The whole change `{rng}`, the requirements and all other code stay in the checkout."]
                           if since else []),
-                        *round_budget_lines, "", summary])]
+                        *round_budget_lines, hygiene_text, "", summary])]
     if context_only:
         parts = [f"The checkout under review is {repo}; read its files by absolute path.", *parts[2:]]
     elif target_rules_text:
@@ -1074,7 +1325,6 @@ def review(repo, args, base, remote, head=None, *, documentation_prepared=False)
         parts.append(f"Registered documentation context was not prepared: {unavailable}. "
                      "Review changed documentation from the diff.")
     parts.append(report)
-    files = changed_files(repo, change_rng)
     entries = requirement_entries(repo, args, pr, issues, comments, texts, commits, files, url, head, missing, notices,
                                   documentation=documentation_prepared or bool(needs_documentation), check=bool(since))
     if missing:
