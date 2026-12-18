@@ -32,7 +32,8 @@ record and sign the decision before starting the next candidate.
    For security findings, record the less-trusted party, controlled input, failed control,
    resource reached and concrete result.
 5. **Review reproduction evidence.**
-   1. **Inspect each unchecked probe** and its recorded output.
+   1. **Inspect each unchecked reproduction attempt,** its recorded outcome and any available
+      output.
    2. **Confirm what ran and what it showed.** Record whether a probe ran the audited code.
       Mark the finding reproduced only if a preserved probe ran that code at the audited
       commit and showed the defect.
@@ -65,8 +66,10 @@ record and sign the decision before starting the next candidate.
 
 Record the outcome in the private claim ledger. If the claim passes, merge into an accepted
 survivor by finding ID or accept the incoming candidate if there is no accepted survivor.
-If the claim fails, reject the incoming candidate and any accepted survivor. Preserve the
-evidence links and record the reason for each rejection. Update the survivor’s decision
+If the claim fails, reject the incoming candidate, any accepted survivor, and every
+candidate previously merged into that survivor. Record a current signed rejection, the
+reason, preserved decision history and evidence links, and any applicable scanner
+dismissals for each rejected candidate. Update the survivor’s decision
 when the checks change its status, rating, support or limits.
 Before signing a rejection, create canonical client questions for material unknowns.
 Record their IDs and any scanner dismissal reason in the ledger. The operator signs each
@@ -74,9 +77,12 @@ new or updated decision with their name and date.
 
 ## Before drafting
 
-Account for every accepted, merged and rejected candidate. If zero findings were accepted,
-record the scoped zero-findings outcome in the private audit run record. Sign it with the
-operator’s name and date before drafting.
+Verify that every input candidate has a signed final disposition (accepted, merged into
+an accepted survivor, or rejected), with none left unsigned or awaiting a host rating, and
+account for every accepted, merged, and rejected candidate. If all input candidates have
+signed final dispositions and zero findings were accepted, record the scoped zero-findings
+outcome in the private audit run record. Sign it with the operator’s name and date before
+drafting.
 
 ## Whole report
 
