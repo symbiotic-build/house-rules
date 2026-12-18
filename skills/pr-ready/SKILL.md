@@ -70,6 +70,12 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
 - Apply the local test scope in [Local builds](../../prompts/skills/local-builds.md).
   Widen targeted checks to dependents when a shared type, trait, schema or public contract
   changes; toolchain, lockfile and build-script matrices belong to CI.
+- Run `python3 skills/pr-ready/scripts/pr_hygiene.py --base <base> [--since <prev-head>] --fail-on-red-flag`
+  as a mandatory pre-push local gate before opening a PR or pushing any fix round. If it exits `2`
+  (`TEST_VOLUME_BLOAT`, `TEST_MONOLITH`, `PR_SIZE_BLOAT`, `FIX_ROUND_EXPANSION`, or
+  `FORBIDDEN_TEST_PATTERN`), do NOT push bloat upstream: immediately run a **Simplifier & Test-De-bloat
+  specialist** pass to delete speculative defensive branches, extract shared fixture builders, collapse
+  duplicate harnesses into compact table-driven unit tests, or split unrelated changes until it exits `0`.
 - Report the exact commands, filters and pass/fail counts.
 
 - Follow rules/delivery.md §Verification for iteration gates and renewal of invalidated verification evidence.
@@ -152,6 +158,11 @@ Specialist dispatch follows
   merging, the lead replies to each with the fix or the reason it is not one, and resolves it.
 - **Review reassessment.** Round counting is unified here on completed review verdicts: each completed review round that produces a verdict advances the PR round counter by 1 (errored or aborted runs that produce no verdict do not consume a round). Because Round 1 reviews the initial head before any fix push, Round 3 finishes after at most two fix pushes: after three completed review rounds on one PR or design record — before pushing any fix that would start review round 4 — stop for a lead decision to simplify or split; first rerun the [premise check](../../prompts/util/premise-check.md) and record why; at most three review rounds run per PR automatically without explicit lead or operator authorization. Follow-up tracking follows the [shared review bar](../../prompts/util/review-bar.md); qualifying follow-ups are tracked before merging and never hold the merge. A slower reviewer's findings on an older head feed the next fix round; its fixer never pushes onto a head that moved. Merge eligibility has one home: §4.
 - **Extra rounds and 6-round hard cap.** Only after that Round 3 reassessment may a lead or operator explicitly authorize up to three extra focused review rounds (rounds 4–6 hard cap) strictly for unresolved Critical or High defects or explicit scope blockers—never loop indefinitely on Medium or Low items, documentation wording, `#L` link drift, or test-shape nits. Without explicit authorization after Round 3, or once Round 6 finishes (whichever comes first), stop pushing PR fixes: file qualifying follow-ups as tracked GitHub issues (`Issues to file`), record settled design decisions in a PR description `## Decisions` section so future reviews do not re-open them, and conclude or escalate under §4. Do not spam `/warden review --force` or `/warden re-review --force` to bypass round caps or trigger full-PR re-audits, and reject reviewer demands for fortification theater (`#L` traceability matrices, README anchors, README-script test runners, or speculative guard wrappers; [No fortification](../../prompts/skills/no-fortification.md)).
+- **Automated resolution ladder (call the operator ONLY in extreme circumstances).** Resolve every technical, bloat, and triage edge case autonomously through specialist passes and automated checks:
+  1. *Local hygiene red flag (`pr_hygiene.py` exits `2`):* run a **Simplifier & Test-De-bloat specialist** pass automatically before pushing until `pr_hygiene.py --fail-on-red-flag` exits `0`.
+  2. *Round 3 circuit breaker:* automatically dispatch a fresh-context **Premise-Check & Simplification Specialist** to audit Rounds 2–3 against `no-fortification` and `test-discipline`, strip speculative branches and test bloat, split non-critical follow-ups into tracked GitHub issues, and record settled boundaries in PR `## Decisions`.
+  3. *Technical `Blocking lead decisions` & conflicting findings:* resolve autonomously via lead/specialist adjudication and record the ruling in PR `## Decisions`; never escalate routine implementation, performance, or test-structure trade-offs to the operator.
+  4. *Extreme-circumstance-only operator escalation:* interrupt the operator ONLY for (a) an unstated product/business/security-risk policy decision with no settled precedent, (b) an unresolved Critical/High defect at the Round 6 hard cap, or (c) an external infrastructure/branch-protection deadlock requiring `--admin`.
 - **Repeat defects.** Use the repair order in
   [No fortification](../../prompts/skills/no-fortification.md); the general third-occurrence checkpoint
   remains rules/outcome.md §Three-occurrence reassessment.
