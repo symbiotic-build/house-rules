@@ -42,18 +42,25 @@ updates itself; agents load it as its own Skill and MCP server, not as part of H
      coordinate first), set Status, and mirror the claim.
 - **Takeover** is explicit: work in the worktree that holds the branch, or check the
   branch out (`git worktree add <path> <branch>`); record a claim saying from whom and
-  why; then reassign on the host.
+  why; then reassign on the host. When taking over an item with open `waits-on-operator`
+  requests noted in its handoff, the successor inherits responsibility for recording
+  each incoming answer and routing tracker/label updates through the authorized writer.
 - **Release** unfinished work: a handoff record with `Status: Todo`, then set Status and
   unassign on the host.
 - Agents that share one host account tell lanes apart by the `Agent` trailer: an issue
   assigned to your login whose latest claim names another agent is taken.
 - Priority ([priority labels](../../rules/priority-labels.md)) is one `P0`–`P3` label; dependencies are the host's
   blocked-by links.
-- Work that waits on the operator's answer or action carries the label `waits-on-operator`.
-  The agent that asks posts the self-contained question as a comment on the issue or
-  pull request and also asks in chat. When the operator answers or acts, the agent records
-  the answer or action on the item and removes the label. Status views list open items
-  with this label as the operator's queue.
+- Work that waits on the operator's answer or action carries the label `waits-on-operator`
+  on the tracked issue. The asking agent also asks in chat; the authorized tracker writer
+  (for lanes lacking host write authority, routed through the lead) applies the label on
+  the tracked issue and, when posted on a pull request, links to that PR comment. Publish
+  self-contained questions and resolutions only where the audience is permitted to read
+  them: keep sensitive or unfixed private audit context in the restricted channel and use
+  only an authorized queue marker publicly. Record each resolution as answers arrive, keep
+  any remaining pending requests explicit in handoffs, and remove `waits-on-operator` only
+  after all open operator requests on the item are resolved. Status views list open items
+  with this label (`is:open label:waits-on-operator`) as the operator's queue.
 - **Approved for later:** work the operator approved that waits on another step or another session
   carries the label `approved` and an `Owner:` line in its body naming the owning session or agent and its
   next action or awaited event. It is one issue per approved deliverable or plan step, not per answer;
@@ -168,7 +175,10 @@ When the host is reachable again, sync each work branch:
    claim into your branch.
 3. `git push -u origin <issue>-<slug>` (delete the old remote name if it was pushed),
    assign yourself, re-read the assignees, and set Status from the latest record.
-4. Post unposted records, oldest first.
+4. Post unposted records, oldest first. During sync, have the authorized writer publish
+   permitted pending operator requests or resolutions from those handoffs and reconcile the
+   `waits-on-operator` label (apply it if requests remain open, remove it once all are
+   resolved).
 
 Missing host access is a pending operator action (INSTALL-AGENTS.md); being offline is
 not.
@@ -200,9 +210,11 @@ done
 Host view on GitHub. Project operations (`gh project …` and the `--project` flags) need
 the `project` token scope (read-only use needs `read:project`); the operator grants it
 with `gh auth refresh -s project`. Set up a project once, before any item has a status:
-create the `P0`–`P3` and `waits-on-operator` labels with `gh label create`, set the Status
-options (the mutation replaces the whole option list and changes option IDs), then record
-the project number, project ID, and Status field and option IDs in the bible:
+create the `P0`–`P3` labels with `gh label create`, set the Status options (the mutation
+replaces the whole option list and changes option IDs), then record the project number,
+project ID, and Status field and option IDs in the bible. Separately—without re-running
+Status setup—the authorized writer creates `waits-on-operator` when missing in each
+repository that holds tracked issues (`gh label create waits-on-operator -R OWNER/REPO`):
 
 ```sh
 gh project view 7 --owner OWNER --format json --jq .id
@@ -237,8 +249,9 @@ gh issue view 42 --json comments --jq '.comments[].body' | grep -oE 'Mirrors: [0
 # publish the branch and open the PR
 git push -u origin 42-rerank-stage2
 gh pr create --title "Rerank stage 2" --body-file .tmp/pr.md
-# board
+# board (native view filter for active items: `-status:Done`; operator queue: `is:open label:waits-on-operator`)
 gh project item-list 7 --owner OWNER --query "-status:Done" --limit 500
+gh issue list -R OWNER/REPO --state open --label waits-on-operator
 ```
 
 Bodies are drafted in `.tmp/` (`STRUCTURE.md`); `--body-file -` reads standard input
