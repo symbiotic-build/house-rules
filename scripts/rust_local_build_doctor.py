@@ -57,7 +57,7 @@ def parse_proc_meminfo(text: str) -> dict[str, float]:
 def check_memory(min_available_gib: float) -> tuple[dict[str, Any], list[str]]:
     findings: list[str] = []
     if sys.platform == "darwin":
-        proc = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5)
+        proc = subprocess.run(["vm_stat"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
         if proc.returncode != 0:
             return {"error": proc.stderr.strip()}, ["vm_stat failed"]
         stats = parse_vm_stat(proc.stdout)
@@ -76,7 +76,7 @@ def check_memory(min_available_gib: float) -> tuple[dict[str, Any], list[str]]:
 def check_power() -> tuple[dict[str, Any], list[str]]:
     if sys.platform != "darwin" or not shutil.which("pmset"):
         return {"skipped": True}, []
-    proc = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5)
+    proc = subprocess.run(["pmset", "-g", "batt"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
     if proc.returncode != 0:
         return {"error": proc.stderr.strip()}, []
     text = proc.stdout.strip()
@@ -103,7 +103,7 @@ def check_caches(home: Path, apply_fix: bool = False) -> tuple[dict[str, Any], l
 
     kache_bin = shutil.which("kache")
     if kache_bin:
-        proc = subprocess.run([kache_bin, "status"], capture_output=True, text=True, timeout=5)
+        proc = subprocess.run([kache_bin, "status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
         out = (proc.stdout + "\n" + proc.stderr).strip()
         offline = "offline" in out.lower() or proc.returncode != 0
         info["kache_daemon"] = "offline" if offline else "online"
@@ -111,10 +111,10 @@ def check_caches(home: Path, apply_fix: bool = False) -> tuple[dict[str, Any], l
             if apply_fix and sys.platform == "darwin":
                 uid = os.getuid()
                 for plist in sorted((home / "Library/LaunchAgents").glob("*kache*.plist")):
-                    subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
-                    subprocess.run(["launchctl", "kickstart", "-k", f"gui/{uid}/{plist.stem}"], capture_output=True, text=True)
+                    subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                    subprocess.run(["launchctl", "kickstart", "-k", f"gui/{uid}/{plist.stem}"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
                     info["fixed"].append(f"restarted {plist.name}")
-                recheck = subprocess.run([kache_bin, "status"], capture_output=True, text=True, timeout=5)
+                recheck = subprocess.run([kache_bin, "status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
                 if "offline" not in (recheck.stdout + recheck.stderr).lower() and recheck.returncode == 0:
                     info["kache_daemon"] = "online"
                 else:
@@ -135,7 +135,7 @@ def check_target_roots(roots: list[Path], max_target_gib: float) -> tuple[list[d
         for child in sorted(root.iterdir()):
             t = child / "target"
             if t.is_dir() and not t.is_symlink():
-                proc = subprocess.run(["du", "-sk", str(t)], capture_output=True, text=True, timeout=15)
+                proc = subprocess.run(["du", "-sk", str(t)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
                 if proc.returncode == 0 and proc.stdout.strip():
                     kib = int(proc.stdout.split()[0])
                     gib = round(kib / (1024 * 1024), 2)
