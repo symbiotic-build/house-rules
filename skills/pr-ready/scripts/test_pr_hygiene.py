@@ -115,7 +115,39 @@ class PrHygieneTests(unittest.TestCase):
                 2,
             ),
         ]
+        self._run_cases(cases)
 
+    def test_rust_inline_and_cleanup_cases(self):
+        cases = [
+            (
+                "rust_inline_cfg_test_split_and_monolith",
+                {"src/local.rs": "\n".join([
+                    "pub fn real_prod() -> usize { 42 }",
+                    "#[cfg(test)]",
+                    "mod tests {",
+                    "    #[test]",
+                    "    fn test_inline_monolith() {",
+                    *[f"        let v{i} = {i};" for i in range(125)],
+                    "    }",
+                    "}",
+                ]) + "\n"},
+                None,
+                {"TEST_MONOLITH"},
+                2,
+            ),
+            (
+                "net_deletion_test_cleanup_passes",
+                {"tests/bloat_tests.rs": "".join(f"#[test]\nfn test_b{i}() {{}}\n" for i in range(400)),
+                 "src/local.rs": "pub fn keep() {}\n"},
+                {"tests/bloat_tests.rs": "#[test]\nfn test_compact() { assert!(true); }\n",
+                 "src/local.rs": "pub fn keep() {}\n#[cfg(test)]\nmod tests {\n" + "".join(f"    #[test]\n    fn test_m{i}() {{}}\n" for i in range(40)) + "}\n"},
+                "__cleanup__",
+                0,
+            ),
+        ]
+        self._run_cases(cases)
+
+    def _run_cases(self, cases):
         for name, first_files, second_files, expected_codes, expected_rc in cases:
             with self.subTest(name=name):
                 _git(self.repo, "checkout", "-q", self.base)
@@ -123,13 +155,24 @@ class PrHygieneTests(unittest.TestCase):
                 h1 = _commit_files(self.repo, first_files, f"commit 1 {name}")
                 since = None
                 head = h1
-                if second_files is not None:
+                compare_base = self.base
+                if expected_codes == "__cleanup__":
+                    compare_base = h1
+                    head = _commit_files(self.repo, second_files, f"commit 2 {name}")
+                    expected_codes = set()
+                elif second_files is not None:
                     since = h1
                     head = _commit_files(self.repo, second_files, f"commit 2 {name}")
-                report = pr_hygiene.analyze_hygiene(self.repo, self.base, head, since=since)
+                report = pr_hygiene.analyze_hygiene(self.repo, compare_base, head, since=since)
+                if name == "rust_inline_cfg_test_split_and_monolith":
+                    self.assertEqual(report["summary"]["prod_added"], 1)
+                    self.assertGreater(report["summary"]["test_added"], 120)
+                elif name == "net_deletion_test_cleanup_passes":
+                    self.assertEqual(report["summary"]["prod_added"], 0)
+                    self.assertLess(report["summary"]["net_test"], 0)
                 got_codes = {f["code"] for f in report["flags"]}
                 self.assertEqual(got_codes, expected_codes, report)
-                args = ["--repo", str(self.repo), "--base", self.base, "--head", head, "--fail-on-red-flag"]
+                args = ["--repo", str(self.repo), "--base", compare_base, "--head", head, "--fail-on-red-flag"]
                 if since:
                     args.extend(["--since", since])
                 with contextlib.redirect_stdout(io.StringIO()):
