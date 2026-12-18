@@ -15,6 +15,7 @@
 @rule house-rules:prompts/skills/naming-defaults.md
 
 Review statically. Continuous integration runs the full suite. Do not edit files.
+Start by inspecting Part 3's `Diff telemetry` and any `Automated hygiene and test-discipline red flags`; flag test/fortification bloat as Blocking Waste first and never request monolithic harness tests or speculative edge-case guards.
 Warden reviewers use a read-only pull-request copy and contact only the model provider.
 Warden reviewers run no builds or tests. The Warden service posts the review.
 That service responsibility grants the reviewer no external-write authority.
