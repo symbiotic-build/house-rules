@@ -6,7 +6,7 @@ This chapter connects caller-visible diagnostics and selector-audit outcomes to 
 <a id="diagnostics"></a>
 ## Diagnostic reference
 
-Diagnostics identify a failed structural condition and the repair that lets checking continue. Every active code below names a behavioral regression in `skills/spec-writing/scripts/test_spec_docs_*.py` ([links](../../../skills/spec-writing/scripts/test_spec_docs_links.py), [corpus](../../../skills/spec-writing/scripts/test_spec_docs_corpus.py), [snapshot](../../../skills/spec-writing/scripts/test_spec_docs_snapshot.py)). Report their outcomes using the [acceptance evidence distinction](acceptance-evidence.md#acceptance).
+Diagnostics identify a failed structural condition and the repair that lets checking continue. Every active code below names a behavioral regression in `skills/spec-writing/scripts/test_spec_docs_*.py` ([skills/spec-writing/scripts/test_spec_docs_links.py](../../../skills/spec-writing/scripts/test_spec_docs_links.py), [skills/spec-writing/scripts/test_spec_docs_corpus.py](../../../skills/spec-writing/scripts/test_spec_docs_corpus.py), [skills/spec-writing/scripts/test_spec_docs_snapshot.py](../../../skills/spec-writing/scripts/test_spec_docs_snapshot.py)). Report their outcomes using the [acceptance evidence distinction](acceptance-evidence.md#acceptance).
 
 | Code | Severity | Meaning | Remedy | Behavioral regression |
 |---|---|---|---|---|

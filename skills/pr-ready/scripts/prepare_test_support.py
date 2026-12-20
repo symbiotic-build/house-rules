@@ -234,24 +234,3 @@ print(json.dumps(value))
         self.write(self.repo, "Cargo.lock", "LOCK_ONLY_MARKER\n")
         self.write(self.repo, "odd name.py", "pass\n")
         self.commit(self.repo, "Implement behavior")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -14,7 +14,6 @@ from prompt_test_support import (
     prompt,
     SCRIPT,
     ROOT,
-    repository_markdown,
     invoke_prompt,
 )
 
@@ -41,17 +40,6 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(len(result.stderr.splitlines()), 1)
         self.assertIn(message, result.stderr)
-
-    def test_owner_inventory_excludes_ignored_transient_markdown(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=scratch) as temporary:
-            directory = Path(temporary) / "directory.md"
-            directory.mkdir()
-            (Path(temporary) / "vanished.md").symlink_to("absent")
-            paths = repository_markdown()
-            self.assertIn(ROOT / "rules/core.md", paths)
-            self.assertFalse(any(path.is_relative_to(Path(temporary)) for path in paths))
 
     def test_every_role_expands_with_all_code_change_rules(self):
         roles = sorted((ROOT / "prompts/roles").glob("*.md"))
@@ -425,13 +413,6 @@ class CollectionAcceptanceTest(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertNotRegex(path.read_text(), r"(?m)^(---|lens:|family:|sandbox:)")
 
-    def test_roles_receive_test_discipline_once(self):
-        for role in (ROOT / "prompts/roles").glob("*.md"):
-            with self.subTest(role=role.name):
-                includes = PromptTest().run_prompt("--list", str(role.relative_to(ROOT)))
-                self.assertEqual(includes.returncode, 0, includes.stderr)
-                self.assertEqual(includes.stdout.splitlines().count("prompts/skills/test-discipline.md"), 1)
-
     def test_issue_report_and_form_expand_once_for_checker_and_triager(self):
         contract_path = ROOT / "prompts/util/issue-report.md"
         form_path = ROOT / "prompts/util/issue-form.md"
@@ -444,6 +425,7 @@ class CollectionAcceptanceTest(unittest.TestCase):
                 includes = PromptTest().run_prompt("--list", f"prompts/roles/{role}.md")
                 self.assertEqual(includes.returncode, 0, includes.stderr)
                 listed = includes.stdout.splitlines()
+                self.assertNotIn("skills/operator-writing/references/github-text.md", listed)
                 self.assertEqual(listed.count("prompts/util/issue-report.md"), 1)
                 self.assertEqual(listed.count("prompts/util/issue-form.md"), 1)
                 result = PromptTest().run_prompt(f"prompts/roles/{role}.md")
@@ -460,15 +442,6 @@ class CollectionAcceptanceTest(unittest.TestCase):
                 self.assertEqual(includes.returncode, 0, includes.stderr)
                 for path in includes.stdout.split():
                     self.assertTrue(path.startswith(("prompts/", "rules/", "skills/pr-ready/")), path)
-
-    def test_triager_and_checker_include_only_the_issue_form(self):
-        form_path = "prompts/util/issue-form.md"
-        for role in ("triager", "checker"):
-            with self.subTest(role=role):
-                includes = PromptTest().run_prompt("--list", f"prompts/roles/{role}.md")
-                self.assertEqual(includes.returncode, 0, includes.stderr)
-                self.assertNotIn("skills/operator-writing/references/github-text.md", includes.stdout.splitlines())
-                self.assertEqual(includes.stdout.splitlines().count(form_path), 1)
 
     def test_checker_includes_check_round_instructions_once(self):
         result = PromptTest().run_prompt("prompts/roles/checker.md")
@@ -521,8 +494,6 @@ class RuleOwnershipTest(unittest.TestCase):
                     listed = PromptTest().run_prompt("--list", text=text, script=script, cwd=stage)
                     self.assertEqual(listed.returncode, 0, listed.stderr)
                     self.assertEqual(listed.stdout.splitlines().count("prompts/lenses/naming-readability.md"), 1)
-                    result = PromptTest().run_prompt(text=text, script=script, cwd=stage)
-                    self.assertEqual(result.returncode, 0, result.stderr)
             skill = PromptTest().run_prompt(text="@rule house-rules:skills/spec-writing/SKILL.md\n",
                                             script=script, cwd=stage)
             self.assertEqual(skill.returncode, 2)

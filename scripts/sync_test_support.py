@@ -197,5 +197,3 @@ class SyncFixture:
         other = {"matcher": "*", "hooks": [{"type": "command", "command": "/bin/echo unrelated"}]}
         self.write(path, json.dumps({"model": "fixture", "hooks": {
             "SessionStart": [other, entry, *extra], "Stop": [other], "PreToolUse": [build]}}, indent=2))
-
-

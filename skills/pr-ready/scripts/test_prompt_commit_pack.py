@@ -14,7 +14,6 @@ from prompt_test_support import (
     prompt,
     SCRIPT,
     ROOT,
-    repository_markdown,
     invoke_prompt,
 )
 

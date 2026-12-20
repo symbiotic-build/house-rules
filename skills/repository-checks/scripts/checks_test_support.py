@@ -399,5 +399,3 @@ def headers(output):
 def layer_lines(output):
     """The resolver's layer lines of each checked snapshot."""
     return [line for line in output.splitlines() if line.startswith("house-rules: layer ")]
-
-

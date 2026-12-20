@@ -141,5 +141,3 @@ def bare_corpus(entities):
     for identity, (title, forms, symbols) in entities.items():
         corpus.entities[identity] = dict(id=identity, title=title, forms=forms, symbols=symbols, rejected_forms=[])
     return corpus
-
-

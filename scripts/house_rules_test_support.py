@@ -118,4 +118,3 @@ class Fixture(unittest.TestCase):
                                             {"name": "rust-settings", "url": rust, "ref": pin}],
                   "profiles": ["rust", "specs"], "checks": {}}
         return config, pin
-
