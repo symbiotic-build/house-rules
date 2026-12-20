@@ -17,6 +17,10 @@
       "reason": "Repository guide, loader, policy or attribution, not a specification or design document."
     },
     {
+      "path": "CUSTOM.md",
+      "kind": "design"
+    },
+    {
       "path": "INDEX.md",
       "kind": "other",
       "reason": "Repository guide, loader, policy or attribution, not a specification or design document."
@@ -78,6 +82,31 @@
     {
       "path": "docs/design/218-layered-configuration.md",
       "kind": "design"
+    },
+    {
+      "path": "plugins/README.md",
+      "kind": "other",
+      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
+    },
+    {
+      "path": "plugins/agy/README.md",
+      "kind": "other",
+      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
+    },
+    {
+      "path": "plugins/agy/rules/AGENTS.md",
+      "kind": "other",
+      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
+    },
+    {
+      "path": "plugins/claude-code/README.md",
+      "kind": "other",
+      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
+    },
+    {
+      "path": "plugins/codex/README.md",
+      "kind": "other",
+      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
     },
     {
       "path": "prompts/README.md",
@@ -1358,6 +1387,49 @@
             "acceptance-evidence"
           ],
           "summary": "See the planned demonstrations for each requirement.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        }
+      ],
+      "scenarios": []
+    },
+    {
+      "id": "custom-overlay",
+      "title": "Custom overlay contract",
+      "status": "draft",
+      "purpose": "Compose public House Rules with machine-local skills and policies.",
+      "audience": "House Rules maintainers and plugin installers.",
+      "scope": "Custom overlay layout, precedence, policy delivery and public/private boundary.",
+      "non_goals": "Changing host controls or repository-specific rules.",
+      "gaps": [
+        "evidence",
+        "decisions",
+        "alternatives",
+        "questions",
+        "rollout",
+        "work-packages",
+        "acceptance",
+        "acceptance-evidence"
+      ],
+      "navigation": {
+        "path": "CUSTOM.md",
+        "region": "custom-overlay"
+      },
+      "sections": [
+        {
+          "id": "custom-overlay",
+          "path": "CUSTOM.md",
+          "anchor": "custom-overlay",
+          "roles": [
+            "tour",
+            "mechanism",
+            "constraints",
+            "ownership",
+            "integration",
+            "requirements",
+            "reference"
+          ],
+          "summary": "Read the overlay layout, precedence, policy delivery and hygiene boundary.",
           "prerequisites": [],
           "explanatory_dependencies": []
         }

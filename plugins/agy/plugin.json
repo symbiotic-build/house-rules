@@ -1,0 +1,21 @@
+{
+  "name": "house-rules",
+  "displayName": "House Rules",
+  "version": "1.0.0-rc.1",
+  "description": "Opinionated foundations, core operating rules, and task skills for coding agents, with optional machine-local custom/ overlay support.",
+  "author": {
+    "name": "Symbiotic Build",
+    "url": "https://github.com/symbiotic-build/house-rules"
+  },
+  "homepage": "https://github.com/symbiotic-build/house-rules",
+  "repository": "https://github.com/symbiotic-build/house-rules",
+  "license": "MIT",
+  "keywords": [
+    "house-rules",
+    "workflow",
+    "skills",
+    "rust",
+    "code-review",
+    "spec-writing"
+  ]
+}
