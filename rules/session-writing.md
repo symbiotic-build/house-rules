@@ -24,24 +24,24 @@ Questions the operator must answer come after the explanation.
 Use [rules/writing.md §Claim labels](writing.md#claim-labels). Example:
 
 ````markdown
-## Warden
+## Example review service
 
-### 1\. What should Warden do with a review request in an unmanaged repository?
-`FACT` Five repositories are unmanaged. `FACT` Today Warden ignores the request and nobody sees why. `ASSESSMENT` A silent skip looks like an outage.\
+### 1\. What should the review service do with a review request in an unmanaged repository?
+`FACT` Five repositories are unmanaged (synthetic example). `FACT` Today the service ignores the request and nobody sees why. `ASSESSMENT` A silent skip looks like an outage.\
 Either option also applies to repositories added later.
 
 1. **One comment saying the repository is not managed by House Rules (recommended).**
-2. A silent skip, visible only in Warden's host log.
+2. A silent skip, visible only in the service's log.
 
-### 2\. Send the error text from the failed App install?
-`FACT` GitHub opened the organization settings page instead of the install page. `FACT` Warden's host log has no entry from that time. `ASSESSMENT` The error is probably visible only in the browser.\
+### 2\. Send the error text from the failed app install?
+`FACT` The host opened the organization settings page instead of the install page. `FACT` The service log has no entry from that time. `ASSESSMENT` The error is probably visible only in the browser.\
 Without the text, the cause stays a guess between a missing permission and a wrong link.
 
-## House Rules
+## Example repository
 
-### 3\. Merge [#52](https://github.com/symbiotic-build/house-rules/pull/52), the writing-rules PR?
+### 3\. Merge [#42](https://github.com/example-org/example-repo/pull/42), the writing-rules change?
 `FACT` An earlier cleanup removed several writing rules without an operator decision; it puts them back. `FACT` It changes only the operator-writing skill and the rules changelog.\
-Agents on this machine use the rules from their next session; Warden and the lanes get them only after their House Rules pins move.
+Agents on this machine use the rules from their next session; CI workers get them only after their House Rules pins move.
 
 **Answer like so:**
 ```text

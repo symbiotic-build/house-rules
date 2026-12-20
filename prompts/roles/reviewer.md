@@ -23,6 +23,6 @@ In a lane session, you may run at most one targeted test.
 Run it only to confirm or refute a specific suspected finding; say which.
 External-write authority follows [External writes](../util/external-writes.md).
 
-@rule house-rules:prompts/util/fathom-review.md
+@rule house-rules:prompts/util/code-intel-review.md
 @rule house-rules:prompts/util/review-bar.md
 @rule house-rules:prompts/util/review-report.md

@@ -27,7 +27,7 @@ Rules.
   code may skip: [Code canon](../../prompts/skills/code-canon.md).
 - Every worker role that carries the code canon also carries the Rust canon. A session
   writing Rust reads both before its first edit.
-- Follow [Local builds](../../prompts/skills/local-builds.md) for build profiles. Reusing compiled outputs across gates, experimental Rust Forge incremental setup (`forge worktree seed`, `FORGE_STORE_VERIFY=1`, LLVM release parity), and persistent `FATHOM_CACHE_DIR` MIR snapshots: skill `ci-build-optimization`.
+- Follow [Local builds](../../prompts/skills/local-builds.md) for build profiles. Reusing compiled outputs across gates, experimental Rust Forge incremental setup (`forge worktree seed`, `FORGE_STORE_VERIFY=1`, LLVM release parity), and persistent MIR index snapshot caching: skill `ci-build-optimization`.
 
 ## Repo tooling
 

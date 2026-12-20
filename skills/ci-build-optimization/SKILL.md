@@ -98,19 +98,19 @@ builds alongside a shared content-addressed store:
   with explicit target-identifying authorization, leaving shared host store
   maintenance to its owner.
 - **Air-gapped & parity safety boundaries:** Enforce `FORGE_OFFLINE=1` inside offline
-  sandboxes/CI containers. Keep `rustc_private` tools (such as `fathom-mirmap`) on their
+  sandboxes/CI containers. Keep `rustc_private` tools on their
   pinned standard nightly toolchain, and keep shipped release binaries / final release CI
   gates behind LLVM parity verification (`forge --llvm` or standard `cargo` release workflow).
 
-### Persistent Fathom MIR caching
+### Persistent MIR index caching
 
-For automated PR review, check rounds, and whole-repo audits using Fathom:
+For automated PR review, check rounds, and whole-repo audits using a compiler-MIR indexer that supports persistent snapshot caching and `--source-only` fallback (follow the configured indexer's documentation for its cache env var and index command):
 
-- **Share per-crate & sysroot caches across rounds:** Set `FATHOM_CACHE_DIR` to a
+- **Share per-crate & sysroot caches across rounds:** Point the indexer's documented cache env var at a
   persistent host cache directory so `crates/` (`.mirpack` units) and `sysroot/`
   (`.rlib` archives) survive ephemeral PR worktree cleanup and accelerate incremental
   check rounds.
-- **Isolate immutable snapshots per repo & commit:** Write `fathom index` outputs into
+- **Isolate immutable snapshots per repo & commit:** Write the indexer's snapshot command outputs into
   `<cache>/snapshots/<repo>/<head_sha>/`. Leave shared host cache maintenance to its
   owner; automatically prune only reproducible current-run `target/` and `captures/`
   scratch confirmed unused by any running process or planned step, and run
