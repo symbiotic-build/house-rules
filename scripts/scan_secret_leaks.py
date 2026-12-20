@@ -25,7 +25,7 @@ import sys
 
 ALLOW_PRAGMA = "secret-leak-guard: allow"
 TREE_SKIP_DIRS = frozenset({
-    ".git", "target", "node_modules", ".venv", "venv", "__pycache__", ".pnpm-store",
+    ".git", ".tmp", "target", "node_modules", ".venv", "venv", "__pycache__", ".pnpm-store",
     "dist", "build", ".next", ".cache",
 })
 SKIP_FILENAMES = frozenset({
@@ -215,9 +215,16 @@ def match_line(
             hits.append("auth-header-secret")
             break
     for m in ASSIGN_RE.finditer(line):
-        val = m.group(3)
+        quote, val = m.group(2), m.group(3)
         if not is_placeholder_or_dev(val) and shannon_entropy(val) >= 3.2:
             if re.fullmatch(r"[A-Z_]+", val):
+                continue
+            # Unquoted code expressions (dotted attribute paths, calls, indexing) are not secrets.
+            if not quote and (
+                any(ch in val for ch in ("(", ")", "[", "]"))
+                or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+", val)
+                or (re.fullmatch(r"[a-z_][a-z0-9_]*", val) and "_" in val and not any(c.isdigit() for c in val))
+            ):
                 continue
             hits.append("credential-assignment")
             break
@@ -404,6 +411,7 @@ def scan_traces(
 def main(argv: list[str] | None = None) -> int:
     parser = SafeParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--repo", type=Path)
     modes.add_argument("--git-staged", action="store_true")
     modes.add_argument("--diff", type=str, metavar="BASE_REF")
     modes.add_argument("--tree", type=Path)
@@ -453,6 +461,16 @@ def main(argv: list[str] | None = None) -> int:
                 label = safe_label(src, exact_pairs)
                 for rule in match_line(line, exact_pairs, next_line=nxt):
                     findings.append(f"{label}:{lineno} [{rule}]")
+        elif args.repo is not None:
+            repo = args.repo
+            for raw_path in git(repo, "ls-files", "-z").split(b"\0"):
+                if not raw_path:
+                    continue
+                rel = os.fsdecode(raw_path)
+                fp = repo / rel
+                if fp.is_symlink() or not fp.is_file():
+                    continue
+                findings.extend(scan_bytes(rel, fp.read_bytes(), exact_pairs))
         elif args.traces:
             findings, warnings = scan_traces(args.traces, args.state, exact_pairs)
         else:

@@ -78,6 +78,9 @@ class TestScanSecretLeaks(unittest.TestCase):
                     "PASSWORD=ENUM_CONSTANT_NAME_ONLY",
                     "TEST_FAKE_KEY=sk-rotated-out-" + "a" * 20,
                     "BARE_PEM_HEADER='-----BEGIN " + "PRIVATE KEY-----\\n'",
+                    "PROXY_PASSWORD=self._proxy_password",
+                    "DB_PASSWORD=parsed.auth_password",
+                    "API_KEY=client_secret_from_env",
                 ]) + "\n"
             )
             code, out, _ = run_cli(["--tree", str(root)])
