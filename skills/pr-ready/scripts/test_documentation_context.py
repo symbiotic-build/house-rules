@@ -2,12 +2,10 @@
 import argparse
 import contextlib
 import io
-import importlib.metadata
 import importlib.util
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -25,30 +23,11 @@ TOOLS = ("scripts/spec_docs.py", "scripts/runtime.json", "scripts/requirements.l
 ASSIGNMENT = {"version": 1, "sections": ["example-demo#acceptance"]}
 
 
-def spec_environment_reason():
-    """Return why documentation context tests cannot run under this interpreter, or None when they can."""
-    runtime = json.loads((TOOL_ROOT / "scripts/runtime.json").read_text())
-    bounds = [int(v) for v in re.findall(r"\d+", runtime["requires_python"])]
-    supported = (bounds[0], bounds[1]) <= sys.version_info[:2] < (bounds[2], bounds[3])
-    pins = re.findall(r"^([a-zA-Z0-9_-]+)==(\S+)", (TOOL_ROOT / "scripts/requirements.lock").read_text(), re.M)
-    try:
-        installed = all(importlib.metadata.version(name) == version for name, version in pins)
-    except importlib.metadata.PackageNotFoundError:
-        installed = False
-    if supported and installed:
-        return None
-    return ("documentation context tests require the spec checker's pinned runtime packages; "
-            "run the tests with .tmp/spec-docs-env/bin/python")
-
-
 class DocumentationFixture:
     """Shared setup and assertions for independent test classes."""
 
     @classmethod
     def setUpClass(cls):
-        reason = spec_environment_reason()
-        if reason:
-            raise unittest.SkipTest(reason)
         temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.seed = Path(temporary.name)
@@ -79,6 +58,15 @@ class DocumentationFixture:
         sys.modules[spec.name] = self.checker
         self.addCleanup(sys.modules.pop, spec.name, None)
         spec.loader.exec_module(self.checker)
+        try:
+            self.checker.validate_runtime()
+        except self.checker.SpecDocsError as exc:
+            errors = exc.diagnostics.errors
+            if errors and all(d.code == "D27" and d.message.startswith("cannot use ") for d in errors):
+                raise unittest.SkipTest(
+                    f"{errors[0].message}; run the tests with .tmp/spec-docs-env/bin/python"
+                ) from exc
+            raise
         fixtures = TOOL_ROOT / "scripts/fixtures/miniature"
         paths = {"docs/" + name: (fixtures / name).read_bytes() for name in ("ENTITIES.json", "DOCUMENTS.json")}
         paths.update({"docs/example/" + name: (fixtures / name).read_bytes()

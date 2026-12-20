@@ -293,7 +293,7 @@ sys.exit(0 if ok else 1)' 2>> "$logs.err"; then
                python3 -I -B "$here/grok_final.py" "$logs.json" > "$logs.md" 2>> "$logs.err" || cli_status=$?
              fi ;;
       kimi)  # Python preserves the pack's trailing newlines in the CLI argument.
-             /usr/bin/python3 -I -B -c '
+             python3 -I -B -c '
 from pathlib import Path
 import subprocess, sys
 checkout, model, prompt = sys.argv[1:]

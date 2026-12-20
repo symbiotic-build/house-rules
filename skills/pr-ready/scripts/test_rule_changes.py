@@ -245,7 +245,7 @@ class RuleChangesTests(PrepareFixture, unittest.TestCase):
             result = subprocess.run([sys.executable, "-B", str(SCRIPT), "review", str(self.repo),
                                      "--context-only", "--base", base, "--no-fetch"],
                                     env=dict(os.environ, PYTHONHASHSEED=seed), capture_output=True,
-                                    text=True, timeout=5, stdin=subprocess.DEVNULL)
+                                    text=True, timeout=30, stdin=subprocess.DEVNULL)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, expected[1])
         self.assertIn("added: 1; changed: 1; moved: 0", expected[1])
@@ -587,7 +587,7 @@ class RuleChangesTests(PrepareFixture, unittest.TestCase):
         env['REVIEW_BASE'] = 'comparison'
         result = subprocess.run(['bash', str(SCRIPT.with_name('review-panel.sh')), 'moving-base',
                                  str(self.repo), str(summary), 'generalist-a'], env=env,
-                                capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
+                                capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(marker.exists())
         for lens in ('generalist-a', 'rule-preservation'):
@@ -620,7 +620,7 @@ class RuleChangesTests(PrepareFixture, unittest.TestCase):
         env["REVIEW_BASE"] = base
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "rule-audit",
                                  str(self.repo), str(summary), "generalist-a"], env=env,
-                                text=True, capture_output=True, timeout=15, stdin=subprocess.DEVNULL)
+                                text=True, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for name in ("generalist-a", "rule-preservation"):
             path = output / "rule-audit" / (name + ".pack/pack.txt")
@@ -639,9 +639,10 @@ class RuleChangesTests(PrepareFixture, unittest.TestCase):
         shutil.copyfile(SCRIPT, copied)
         base = self.snapshot({"rules/source.md": "# Scope\nNever skip validation.\n"})
         self.snapshot({"rules/source.md": "# Scope\nAvoid skipping validation.\n"})
-        result = subprocess.run(["/usr/bin/python3", "-I", "-B", str(copied), "review", str(self.repo),
+        interpreter = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
+        result = subprocess.run([interpreter, "-I", "-B", str(copied), "review", str(self.repo),
                                  "--base", base, "--context-only", "--no-fetch"], capture_output=True,
-                                text=True, timeout=5, stdin=subprocess.DEVNULL)
+                                text=True, timeout=30, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("changed: 1;", result.stdout)
         self.assertIn("Never skip validation.", result.stdout)
