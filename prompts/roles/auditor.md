@@ -40,7 +40,7 @@ External-write authority follows [External writes](../util/external-writes.md).
    deciding lines and the smallest fix, and apply the [finding rules](../util/finding-rules.md).
    Report findings without a severity level; the rating stage rates kept findings after triage.
 4. **Hunt variants.** After confirming a defect, extract its root cause, verify an exact
-   pattern hits the known site, and generalize one element at a time (using Fathom
+   pattern hits the known site, and generalize one element at a time (using code-intelligence MCP
    `code_search` or `audit_sinks` where available; stop when more than half of matches are
    noise). Report sibling instances found in scope.
 

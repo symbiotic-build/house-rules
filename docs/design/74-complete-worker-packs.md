@@ -234,8 +234,8 @@ The implementation adds targeted regressions to
 
 `test_role_prompts_include_only_files_warden_stages` widens its allowed roots to `rules/`
 once Warden's staging change is deployed.
-The operator's decision record identifies that change as
-[warden#238](https://github.com/symbiotic-build/warden/pull/238), merged as `9f1568b`.
+The operator's decision record identifies that staging change as
+merged in commit `9f1568b` (private review-service repository, PR #238).
 This revision has not verified Warden's deployment.
 The guard does not allow arbitrary repository paths.
 The former copy-parity test proposal is deleted because the design adds no copied rule text.

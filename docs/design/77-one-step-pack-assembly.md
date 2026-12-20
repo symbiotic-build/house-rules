@@ -40,7 +40,7 @@ The [role-pack design, issue #74](https://github.com/symbiotic-build/house-rules
 
 `DECISION` The operator's 2026-10-07 record says that lane workers use normal sessions instead of an isolated worker home. The role-pack design owns that session setup. The earlier isolated-home test is not the acceptance model for this design.
 
-`ASSUMPTION` The operator's 2026-10-07 record reports that Warden added staging for `rules/` in commit `9f1568b` for [Warden issue #238](https://github.com/symbiotic-build/warden/issues/238). Warden deployment was not checked in this run. This design does not assume that Warden stages only `prompts/` and `skills/pr-ready/`.
+`ASSUMPTION` The operator's 2026-10-07 record reports that the review service added staging for `rules/` in commit `9f1568b` (private repository, issue #238). Deployment was not checked in this run. This design does not assume that it stages only `prompts/` and `skills/pr-ready/`.
 
 ## Design
 

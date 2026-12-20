@@ -295,6 +295,11 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/util/code-intel-review.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/util/cost-and-design.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
@@ -306,11 +311,6 @@
     },
     {
       "path": "prompts/util/external-writes.md",
-      "kind": "other",
-      "reason": "Agent instruction or prompt reference, not a specification or design document."
-    },
-    {
-      "path": "prompts/util/fathom-review.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
