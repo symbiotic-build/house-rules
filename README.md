@@ -212,4 +212,4 @@ Attribution is in [NOTICE.md](NOTICE.md); the license is [MIT](LICENSE).
 
 ## About
 
-House Rules is built by [Symbiotic Labs](https://symbiotic.build).
+Maintained by [Symbiotic Labs](https://symbiotic.build). Read the story behind why we built it at [jakpan.dev](https://jakpan.dev) and follow updates on X at [@JakPan](https://x.com/JakPan).
