@@ -21,9 +21,18 @@ ROOT = SCRIPT.parents[3]
 
 def repository_markdown():
     """Read candidate Markdown paths without traversing ignored test scratch."""
-    inventory = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                               stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout
-    return [ROOT / os.fsdecode(path) for path in inventory.split(b"\0") if path.endswith(b".md")]
+    if (ROOT / ".git").exists():
+        inventory = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                                   stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout
+        return [ROOT / os.fsdecode(path) for path in inventory.split(b"\0") if path.endswith(b".md")]
+    ignored = {".git", ".tmp", "__pycache__", ".debug-session", "custom", "node_modules", "target", ".venv"}
+    paths = []
+    for current, dirs, files in os.walk(ROOT):
+        dirs[:] = sorted(name for name in dirs if name not in ignored)
+        for name in sorted(files):
+            if name.endswith(".md"):
+                paths.append(Path(current) / name)
+    return paths
 
 def invoke_prompt(arguments, root, data=b""):
     """Exercise the same entry point without starting another interpreter."""

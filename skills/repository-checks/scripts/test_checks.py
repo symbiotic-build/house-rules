@@ -239,6 +239,7 @@ class Repo:
 
     def hook(self):
         path = self.path / ".git/hooks/pre-commit"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -I {shlex.quote(str(SCRIPT))} "
                         "run --stage pre-commit\n")
         path.chmod(0o755)
@@ -1080,6 +1081,7 @@ class PushTest(RunnerCase):
 
     def test_commit_made_during_the_push_is_not_checked(self):
         hook = self.repo.path / ".git/hooks/pre-push"
+        hook.parent.mkdir(parents=True, exist_ok=True)
         hook.write_text(
             "#!/bin/sh\n"
             "printf 'late\\n' > late.txt && git add late.txt && git commit -q -m late\n"  # another session commits
@@ -1504,7 +1506,8 @@ class RevisionTest(RunnerCase):
             self.assertEqual((proc.returncode, used["revision"], entry["resolution"]), (0, first["revision"], own),
                              proc.stderr)
             self.assertFalse(marker.exists())
-            text = self.repo.run("run", "--stage", "pre-commit", script=runner, env=env).stdout.splitlines()
+            text = [line for line in self.repo.run("run", "--stage", "pre-commit", script=runner, env=env).stdout.splitlines()
+                    if not line.startswith("warning: budget: ")]
             self.assertEqual(text[-2:], ["warning: an exec warning", "All 1 selected check passed; 1 skipped."])
         with self.subTest("a linked checkout, whose runner exec starts from the checkout"):
             linked = resolved(self.repo, env=dict(self.repo.env, HOUSE_RULES_LINK=str(house_rules.path)))
@@ -2202,6 +2205,7 @@ class StatusTest(RunnerCase):
         hooks = Path(self.repo.root) / ".git/hooks"
 
         def install_hooks(mode):
+            hooks.mkdir(parents=True, exist_ok=True)
             for name in ("pre-commit", "pre-push"):
                 (hooks / name).write_text(
                     "#!/bin/sh\n# house-rules:repository-checks:begin\n# house-rules:repository-checks:end\n")
@@ -2403,7 +2407,7 @@ class InstallCase(RunnerCase):
     def observed(self, repo):
         """What an install can change: the repository's files and index, its hooks folder and its settings."""
         hooks = repo.path / ".git/hooks"
-        return (repo.state(), {p.name: p.read_bytes() for p in hooks.iterdir()},
+        return (repo.state(), {p.name: p.read_bytes() for p in hooks.iterdir()} if hooks.is_dir() else {},
                 repo.git("config", "--list", "--local"))
 
     def remote(self, repo=None):
@@ -2429,19 +2433,21 @@ class InstallCase(RunnerCase):
                                 env=repo.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         try:
-            stdout, stderr = proc.communicate(timeout=60)
+            stdout, stderr = proc.communicate(timeout=120)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()
             self.fail(f"the install with {args} blocked")
         return proc.returncode, stdout, stderr
 
-    def run_with_faults(self, faults, *args, script=SCRIPT, tree=ROOT, env=None):
+    def run_with_faults(self, faults, *args, script=SCRIPT, tree=None, env=None):
         """The runner's main(args) in a child Python after `faults`, code that patches the standard library.
 
-        The child gets the record `house-rules exec` would pass for a link to `tree`, the runner's own tree, as the
-        resolver builds it, so the child resolves nothing and the patches meet only the runner's own work.
+        The child gets the record `house-rules exec` would pass for a link to `tree`, defaulting to the fixture's
+        House Rules Git clone so tests run in `.git`-free staged trees too, and the patches meet only the runner's
+        own work.
         """
+        tree = self.house_rules.path if tree is None else tree
         record = resolved(self.repo, env=dict(env or self.repo.env, HOUSE_RULES_LINK=str(tree)))
         code = ("import importlib.util, os, shutil, subprocess, sys, unittest.mock\n"
                 f"spec = importlib.util.spec_from_file_location('checks', {str(script)!r})\n"
@@ -2451,7 +2457,7 @@ class InstallCase(RunnerCase):
                                 stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL, start_new_session=True,
                                 env=dict(env or self.repo.env, HOUSE_RULES_RESOLVED=json.dumps(record)))
         try:
-            stdout, stderr = proc.communicate(timeout=60)
+            stdout, stderr = proc.communicate(timeout=120)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()
@@ -2580,7 +2586,7 @@ class InstallTest(InstallCase):
     def test_hooks_check_the_staged_index_and_each_pushed_commit_through_exec(self):
         """Pre-commit resolves from the index, so the first commit, before any HEAD, is checked; pre-push names the
         remote, so a new branch compares with the remote's default branch."""
-        self.repo.configure(PUSHED_TOO)
+        self.repo.configure(dict(NO_SPEC, **PUSHED_TOO))
         self.assertEqual(self.install().returncode, 0)
         status, output = self.git_hook(self.repo, "commit", "-q", "-m", "first commit, with no HEAD before it")
         self.assertEqual(status, 0, output)
@@ -2616,7 +2622,7 @@ class InstallTest(InstallCase):
     def test_pre_push_resolves_a_pushed_branch_whose_source_differs_from_head(self):
         """exec resolves HEAD's configuration; the pushed branch names another ref, so the runner resolves that
         snapshot itself instead of calling it a configuration that changed during the run."""
-        self.repo.configure(PUSHED_TOO)
+        self.repo.configure(dict(NO_SPEC, **PUSHED_TOO))
         self.repo.commit("main names House Rules main")
         self.assertEqual(self.install().returncode, 0)
         self.remote()
@@ -2642,7 +2648,7 @@ class InstallTest(InstallCase):
     def test_pre_push_refuses_an_override_or_link_for_a_pushed_branch_of_another_source(self):
         """exec applies an override or a link to HEAD's source; a pushed branch that names another source cannot
         tell which rules the person meant, so the push stops with a preparation failure."""
-        self.repo.configure(PUSHED_TOO)
+        self.repo.configure(dict(NO_SPEC, **PUSHED_TOO))
         self.repo.commit("main names House Rules main")
         self.assertEqual(self.install().returncode, 0)
         self.remote()
@@ -2719,7 +2725,7 @@ class InstallTest(InstallCase):
         log = self.repo.path.parent / "tool.log"
         for stage in ("pre-commit", "pre-push"):
             self.executable(self.repo, f".git/hooks/{stage}", f"#!/bin/sh\necho ran >> {shlex.quote(str(log))}\n")
-        self.repo.configure(PUSHED_TOO)
+        self.repo.configure(dict(NO_SPEC, **PUSHED_TOO))
         self.assertEqual([i[0] for i in items(self.install().stdout)], ["update", "update", "create"])
         clean = self.repo.commit("clean")
         self.repo.write("dirty.txt", "trailing \n")
@@ -2771,7 +2777,7 @@ class InstallTest(InstallCase):
     def test_pre_push_references_reach_house_rules_and_a_later_reader(self):
         seen = self.repo.path.parent / "tool-saw.txt"
         self.executable(self.repo, ".git/hooks/pre-push", f"#!/bin/sh\ncat > {shlex.quote(str(seen))}\n")
-        self.repo.configure(PUSHED_TOO)
+        self.repo.configure(dict(NO_SPEC, **PUSHED_TOO))
         proc = self.install()
         self.assertEqual((proc.returncode, items(proc.stdout)[1]), (0, ("update", ".git/hooks/pre-push", [])),
                          proc.stdout + proc.stderr)

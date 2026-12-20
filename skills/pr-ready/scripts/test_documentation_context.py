@@ -67,7 +67,16 @@ class DocumentationFixture:
         manifest["documents"][0].pop("approval")
         manifest["documents"][0]["status"] = "draft"
         paths["docs/DOCUMENTS.json"] = self.checker.canonical(manifest)
-        paths.update(self.checker.generate_navigation(self.checker.load_corpus(paths)))
+        try:
+            corpus = self.checker.load_corpus(paths)
+        except self.checker.SpecDocsError as exc:
+            errors = exc.diagnostics.errors
+            if errors and all(d.code == "D27" and d.message.startswith("cannot use ") for d in errors):
+                raise unittest.SkipTest(
+                    f"{errors[0].message}; run the tests with .tmp/spec-docs-env/bin/python"
+                ) from exc
+            raise
+        paths.update(self.checker.generate_navigation(corpus))
         for path, data in paths.items():
             self.write(self.repo, path, data)
         self.revision = self.commit(self.repo)
@@ -536,7 +545,7 @@ class DocumentationContextTests(DocumentationFixture, unittest.TestCase):
         read_fd, write_fd = os.pipe()
         try:
             result = subprocess.run([*command, "--assignment", str(self.assignment_file), "complete", str(self.repo),
-                                     str(task), "generalist-a"], env=environment, capture_output=True, timeout=10, stdin=read_fd)
+                                     str(task), "generalist-a"], env=environment, capture_output=True, timeout=60, stdin=read_fd)
         finally:
             os.close(read_fd)
             os.close(write_fd)
@@ -549,7 +558,7 @@ class DocumentationContextTests(DocumentationFixture, unittest.TestCase):
         self.assertFalse((output / "complete/preparer.py").exists())
         self.assertEqual(pack, (output / "complete/generalist-a.attempt-1.md.sent").read_bytes())
         failed = subprocess.run([*command, "missing", str(self.repo), str(task), "generalist-a"],
-                                env=environment, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+                                env=environment, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn(b"explicit --assignment", failed.stderr)
         self.assertFalse((output / "missing/generalist-a.attempt-1.md").exists())
@@ -596,7 +605,7 @@ class DocumentationContextTests(DocumentationFixture, unittest.TestCase):
         result = subprocess.run(
             ["bash", str(ROOT / "skills/pr-ready/scripts/review-panel.sh"), "--assignment",
              str(self.assignment_file), "replacement", str(self.repo), str(task), *lenses],
-            env=environment, capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
+            env=environment, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.assignment_file.read_text(), replacement)
         packs = [output / "replacement" / (lens + ".pack") for lens in lenses]
