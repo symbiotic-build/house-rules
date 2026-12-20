@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import audit_selectors as a
 import spec_docs as s
-from test_spec_docs import miniature, refresh, ACCEPTANCE, edit
+from spec_docs_test_support import miniature, refresh, ACCEPTANCE, edit
 
 
 class SelectorAuditTests(unittest.TestCase):
