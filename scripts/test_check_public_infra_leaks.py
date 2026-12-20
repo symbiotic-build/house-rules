@@ -155,8 +155,6 @@ class PublicInfraGuardTest(unittest.TestCase):
                              (1, "docs/reports-extra/x.md:1 [provider-hostname]\n"
                               "src/app.py:1 [provider-hostname]\nfindings: 2\n",
                               "excluded-files: 1\n"))
-            self.assertNotIn(host, stdout + stderr)
-            self.assertNotIn("docs/reports/audit.md", stdout + stderr)
             status, stdout, stderr = run_guard("--repo", repo, "--exclude-prefix", "docs/reports/",
                                                "--exclude-prefix", "audits/")
             self.assertEqual(status, 1)
@@ -168,7 +166,8 @@ class PublicInfraGuardTest(unittest.TestCase):
             repo = Path(folder)
             git(repo, "init", "-q")
             host = "synthetic.vps.ovh." + "invalid"
-            for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py"):
+            for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py",
+                             'z"shareable.md'):
                 path = repo / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(host + "\n" + host + "\n")
@@ -179,10 +178,10 @@ class PublicInfraGuardTest(unittest.TestCase):
                              (1, "docs/reports-extra/x.md:1 [provider-hostname]\n"
                               "docs/reports-extra/x.md:2 [provider-hostname]\n"
                               "src/app.py:1 [provider-hostname]\n"
-                              "src/app.py:2 [provider-hostname]\nfindings: 4\n",
+                              "src/app.py:2 [provider-hostname]\n"
+                              'z"shareable.md:1 [provider-hostname]\n'
+                              'z"shareable.md:2 [provider-hostname]\nfindings: 6\n',
                               "excluded-files: 1\n"))
-            self.assertNotIn(host, stdout + stderr)
-            self.assertNotIn("docs/reports/audit.md", stdout + stderr)
 
     def test_exclude_prefix_rejects_other_modes_and_invalid_paths(self):
         with tempfile.TemporaryDirectory() as folder:

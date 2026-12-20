@@ -133,17 +133,29 @@ def file_bytes(path):
 def staged_lines(repo):
     diff = git(repo, "-c", "core.quotePath=false", "diff", "--cached", "--no-ext-diff",
                "--no-color", "--no-renames", "--unified=0")
-    source = "<staged>"
+    source = None
     number = None
     for line in split_lf(diff.decode("utf-8", errors="replace")):
         if line.startswith("diff --git "):
+            source = None
             number = None
-        elif number is None and line.startswith("+++ b/"):
-            source = line[6:]
+        elif number is None and line.startswith("+++ ") and line != "+++ /dev/null":
+            if line.startswith("+++ b/"):
+                source = line[6:]
+            else:
+                quoted = re.fullmatch(r'\+\+\+ "b/((?:[^"\\]|\\(?:[abfnrtv"\\]|[0-7]{3}))*)"', line)
+                if not quoted:
+                    raise ValueError("invalid staged diff")
+                escapes = {b'a': b'\a', b'b': b'\b', b'f': b'\f', b'n': b'\n',
+                           b'r': b'\r', b't': b'\t', b'v': b'\v', b'"': b'"', b'\\': b'\\'}
+                source = re.sub(rb'\\([abfnrtv"\\]|[0-7]{3})',
+                                lambda match: (bytes([int(match[1], 8)]) if len(match[1]) == 3
+                                               else escapes[match[1]]),
+                                quoted.group(1).encode("utf-8")).decode("utf-8", errors="replace")
             number = None
         elif line.startswith("@@ "):
             hunk = HUNK.match(line)
-            if not hunk:
+            if not hunk or source is None:
                 raise ValueError("invalid staged diff")
             number = int(hunk.group(1))
         elif number is not None and line.startswith("+"):
