@@ -239,6 +239,9 @@
 - Allow installers and binaries only when pinned by version and checksum.
 - Never remove or downgrade security or architecture boundaries as workarounds.
 - Never put credentials in cloud-AI prompts, tracked files, reports, or routine logs.
+- Never put host or server IP addresses, cloud or VPS provider hostnames, or internal server configuration paths in public issues, pull requests, comments, commit messages, or repository files.
+- Use generic placeholders such as `<control-host>`, `<provider>`, and `<control-config-path>`, or RFC 5737 documentation IP addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) in public text.
+- Run `scripts/check_public_infra_leaks.py` in CI or pre-commit on public repositories to block these leaks.
 - Prefer the platform keychain or an established secret manager.
 - Inject credentials at runtime.
 - Use explicitly configured, owner-only local secret files that Git never tracks when tools require files.
