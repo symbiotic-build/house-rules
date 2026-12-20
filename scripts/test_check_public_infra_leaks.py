@@ -64,15 +64,17 @@ class PublicInfraGuardTest(unittest.TestCase):
                                  (0, "findings: 0\n", ""))
 
     def test_provider_hostnames(self):
-        hosts = ("node.vps.VPS provider." + "net", "NS42.IP-1-2-3." + "EU", "ubuntu-8gb-" + "region-1",
+        hosts = ("node.vps.ovh." + "net", "NS42.IP-1-2-3." + "EU", "ubuntu-8gb-" + "region-1",
                  "ec2-1-2-3-4.us-test-1.compute." + "amazonaws.com",
                  "static.1.2.3.4.clients." + "your-server.de")
         for host in hosts:
             with self.subTest(host=host):
                 self.assert_redacted(host, "provider-hostname", "--stdin", text=host)
+        spaced = "node.vps.VPS provider." + "net"
+        self.assertEqual(run_guard("--stdin", text=spaced), (0, "findings: 0\n", ""))
 
     def test_provider_hostname_sentence_periods_and_continuations(self):
-        host = "node.vps.VPS provider." + "net"
+        host = "node.vps.ovh." + "net"
         for suffix in (".", ". Next", ".)"):
             with self.subTest(suffix=suffix):
                 self.assert_redacted(host, "provider-hostname", "--stdin", text=host + suffix)
@@ -142,7 +144,7 @@ class PublicInfraGuardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder)
             git(repo, "init", "-q")
-            host = "synthetic.vps.VPS provider." + "invalid"
+            host = "synthetic.vps.ovh." + "invalid"
             for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py"):
                 path = repo / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -170,7 +172,7 @@ class PublicInfraGuardTest(unittest.TestCase):
             git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
                 "commit", "-qm", "base")
             git(repo, "rm", "-q", "deleted.txt")
-            host = "synthetic.vps.VPS provider." + "invalid"
+            host = "synthetic.vps.ovh." + "invalid"
             for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py",
                              'z"shareable.md'):
                 path = repo / relative

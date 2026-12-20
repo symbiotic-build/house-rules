@@ -21,7 +21,7 @@ ALLOWED_IP_NETWORKS = tuple(ipaddress.IPv4Network(network) for network in (
 HOST_BOUNDARY = r"(?<![A-Za-z0-9_.-])"
 HOST_END = r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9_.-])"
 HOSTNAMES = tuple(re.compile(HOST_BOUNDARY + pattern + HOST_END, re.IGNORECASE) for pattern in (
-    r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vps\.VPS provider\.[a-z]{2,}",
+    r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vps\.ovh\.[a-z]{2,}",
     r"ns[0-9]+\.ip-[0-9]+-[0-9]+-[0-9]+\.eu",
     r"ubuntu-[0-9]+gb-[a-z0-9-]+",
     r"ec2-(?:[0-9]+-){3}[0-9]+\.[a-z0-9-]+\.compute\.amazonaws\.com",
