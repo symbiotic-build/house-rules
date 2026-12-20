@@ -390,6 +390,11 @@
       "reason": "Shared operating rule owner, not a specification or design document."
     },
     {
+      "path": "rules/opsec.md",
+      "kind": "other",
+      "reason": "Shared operating rule owner, not a specification or design document."
+    },
+    {
       "path": "rules/outcome.md",
       "kind": "other",
       "reason": "Shared operating rule owner, not a specification or design document."
