@@ -12,7 +12,9 @@ import sys
 
 
 ALLOW_PRAGMA = "infra-leak-guard: allow"
-IPV4 = re.compile(r"(?<![A-Za-z0-9_.-])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![A-Za-z0-9_-]|\.[A-Za-z0-9_.-])")
+IPV4 = re.compile(
+    r"(?:(?<![A-Za-z0-9_.-])|(?<=(?<!\\)\\[nrt]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![A-Za-z0-9_-]|\.[A-Za-z0-9_.-])"
+)
 ALLOWED_IP_NETWORKS = tuple(ipaddress.IPv4Network(network) for network in (
     "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "10.0.0.0/8",
     "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
@@ -21,7 +23,7 @@ ALLOWED_IP_NETWORKS = tuple(ipaddress.IPv4Network(network) for network in (
 HOST_BOUNDARY = r"(?<![A-Za-z0-9_.-])"
 HOST_END = r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9_.-])"
 HOSTNAMES = tuple(re.compile(HOST_BOUNDARY + pattern + HOST_END, re.IGNORECASE) for pattern in (
-    r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vps\.VPS provider\.[a-z]{2,}",
+    r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vps\.ovh\.[a-z]{2,}",
     r"ns[0-9]+\.ip-[0-9]+-[0-9]+-[0-9]+\.eu",
     r"ubuntu-[0-9]+gb-[a-z0-9-]+",
     r"ec2-(?:[0-9]+-){3}[0-9]+\.[a-z0-9-]+\.compute\.amazonaws\.com",
