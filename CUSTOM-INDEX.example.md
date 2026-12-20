@@ -1,8 +1,10 @@
 # Machine-local capability index
 
-Copy this file to `custom/INDEX.md` during installation. The destination is
-gitignored and belongs to one machine; never put credentials, tokens, private
-enrollment material, or copied account configuration in it.
+Copy this file to `custom/INDEX.md` during installation (see [CUSTOM.md](CUSTOM.md) for the
+full `custom/` overlay contract covering `custom/INDEX.md`, `custom/skills/`,
+`custom/rules/`, and `custom/upstream-watch/`). The destination is gitignored and belongs to
+one machine; never put credentials, tokens, private enrollment material, or copied account
+configuration in it.
 
 ## Host
 

@@ -9,6 +9,8 @@ and established project stacks override its defaults.
 ## What's included
 
 - [INDEX.md](INDEX.md): the index for shared rule files and task-specific skills.
+- [CUSTOM.md](CUSTOM.md): the gitignored `custom/` overlay contract (`custom/INDEX.md`, `custom/skills/`, `custom/rules/`, `custom/upstream-watch/`).
+- [plugins/README.md](plugins/README.md): declarative Level-2 plugin wrappers for Antigravity (`agy`), Claude Code, and Codex, assembled from the shared Markdown core.
 - [PREFERENCES.md](PREFERENCES.md): Rust for durable native/systems work, TypeScript on
   Node for ordinary backends and scripts, static Svelte for browser UIs, and domain-specific
   alternatives where appropriate. Choose only the components needed.
@@ -36,6 +38,11 @@ supported location. Where the product supports it, a session hook
 and the machine-local index into every session. Models, permissions,
 plugins, and MCP connections stay in native settings; external integrations remain owned
 by their products.
+
+For native Level-2 plugin wrappers (`agy`, Claude Code, Codex) and `custom/` overlay
+composition, see [plugins/README.md](plugins/README.md) and [CUSTOM.md](CUSTOM.md). Legacy
+`scripts/sync.py` and `scripts/session_context.py` continue working in parallel during
+migration.
 
 To update, run `python3 ~/house-rules/scripts/sync.py`. [scripts/sync.py](scripts/sync.py)
 fast-forwards a clean default-branch checkout. It then reports installation drift in each

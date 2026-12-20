@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Unit tests for Level-2 plugin assembly and custom/ overlay composition."""
+
+import io
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assemble_plugins
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class AssemblePluginsTest(unittest.TestCase):
+    def _build_fixture(self, root):
+        for rel in ("INDEX.md", "PREFERENCES.md", "STRUCTURE.md", "LICENSE"):
+            (root / rel).write_text(f"# {rel}\n", encoding="utf-8")
+        (root / "rules").mkdir()
+        (root / "rules" / "core.md").write_text("# Core\n", encoding="utf-8")
+        (root / "prompts" / "skills").mkdir(parents=True)
+        (root / "prompts" / "skills" / "code-canon.md").write_text("# Code canon\n", encoding="utf-8")
+        for skill in ("alpha", "beta"):
+            skill_dir = root / "skills" / skill
+            skill_dir.mkdir(parents=True)
+            (skill_dir / "SKILL.md").write_text(
+                f"---\nname: {skill}\ndescription: {skill} public\n---\n# {skill}\n",
+                encoding="utf-8",
+            )
+        shutil.copytree(REPO_ROOT / "plugins", root / "plugins")
+
+        custom = root / "custom"
+        (custom / "rules").mkdir(parents=True)
+        (custom / "INDEX.md").write_text("# Custom index\n", encoding="utf-8")
+        (custom / "rules" / "local.md").write_text("# Local rule\n", encoding="utf-8")
+        for skill, desc in (("beta", "beta overridden"), ("gamma", "gamma custom")):
+            skill_dir = custom / "skills" / skill
+            skill_dir.mkdir(parents=True)
+            (skill_dir / "SKILL.md").write_text(
+                f"---\nname: {skill}\ndescription: {desc}\n---\n# {skill}\n",
+                encoding="utf-8",
+            )
+
+    def test_assembles_all_targets_with_custom_override_and_no_placeholders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "out"
+            root.mkdir()
+            self._build_fixture(root)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = assemble_plugins.main([
+                    "--source-root", str(root),
+                    "--house-rules-root", str(root),
+                    "--python", "/usr/bin/python3",
+                    "--target", "all",
+                    "--out", str(out),
+                    "--include-custom",
+                    "--json",
+                ])
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertEqual([item["target"] for item in payload["results"]],
+                             ["agy", "claude-code", "codex"])
+            for item in payload["results"]:
+                self.assertEqual(item["skills"], ["alpha", "beta", "gamma"])
+
+            # Custom skill overrides public same-named skill cleanly.
+            for bundle_skills in (out / "agy" / "skills", out / "claude-code" / "skills"):
+                beta_text = (bundle_skills / "beta" / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn("beta overridden", beta_text)
+                self.assertTrue((bundle_skills / "gamma" / "SKILL.md").is_file())
+
+            # Templates render placeholders and preserve valid JSON.
+            agy_rules = (out / "agy" / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertNotIn("<HOUSE_RULES_ROOT>", agy_rules)
+            self.assertNotIn("<CUSTOM_INDEX>", agy_rules)
+            self.assertIn(str(root / "custom" / "INDEX.md"), agy_rules)
+            self.assertTrue((out / "agy" / "prompts" / "skills" / "code-canon.md").is_file())
+            self.assertTrue((out / "claude-code" / "prompts" / "skills" / "code-canon.md").is_file())
+            self.assertTrue((out / "claude-code" / "rules" / "custom-INDEX.md").is_file())
+            self.assertTrue((out / "claude-code" / "rules" / "custom" / "local.md").is_file())
+
+            for hooks_path in (
+                out / "agy" / "hooks.json",
+                out / "claude-code" / "hooks" / "hooks.json",
+                out / "codex" / "hooks.json",
+            ):
+                raw = hooks_path.read_text(encoding="utf-8")
+                self.assertNotIn("<PYTHON>", raw)
+                self.assertNotIn("<HOUSE_RULES_ROOT>", raw)
+                json.loads(raw)
+
+    def test_custom_root_override_and_quoted_paths_render_valid_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'repo "quoted"'
+            custom = Path(tmp) / "external-custom"
+            out = Path(tmp) / "out"
+            root.mkdir()
+            self._build_fixture(root)
+            (custom / "skills" / "ext").mkdir(parents=True)
+            (custom / "skills" / "ext" / "SKILL.md").write_text("---\nname: ext\ndescription: ext\n---\n", encoding="utf-8")
+            (custom / "INDEX.md").write_text("# External\n", encoding="utf-8")
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = assemble_plugins.main([
+                    "--source-root", str(root),
+                    "--house-rules-root", str(root),
+                    "--python", '/usr/bin/python3 "x"',
+                    "--target", "all",
+                    "--out", str(out),
+                    "--include-custom",
+                    "--custom-root", str(custom),
+                    "--json",
+                ])
+            self.assertEqual(rc, 0)
+            agy_rules = (out / "agy" / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn(str(custom / "INDEX.md"), agy_rules)
+            self.assertTrue((out / "agy" / "skills" / "ext" / "SKILL.md").is_file())
+            for hooks_path in (
+                out / "claude-code" / "hooks" / "hooks.json",
+                out / "codex" / "hooks.json",
+            ):
+                parsed = json.loads(hooks_path.read_text(encoding="utf-8"))
+                self.assertIn("hooks", parsed)
+
+    def test_codex_skill_linker_preserves_third_party_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "out"
+            agents_skills = Path(tmp) / "agents-skills"
+            root.mkdir()
+            self._build_fixture(root)
+
+            # Pre-populate a mismatched-name House Rules link and an unrelated symlink.
+            agents_skills.mkdir()
+            (agents_skills / "alpha").symlink_to(root / "skills" / "beta")
+            other_target = Path(tmp) / "external-skill"
+            other_target.mkdir()
+            (agents_skills / "gamma").symlink_to(other_target)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = assemble_plugins.main([
+                    "--source-root", str(root),
+                    "--target", "codex",
+                    "--out", str(out),
+                    "--include-custom",
+                    "--link-codex-skills", str(agents_skills),
+                    "--json",
+                ])
+            self.assertEqual(rc, 0)
+            link_res = json.loads(buf.getvalue())["results"][0]["link_result"]
+            self.assertEqual(link_res["linked"], ["beta"])
+            self.assertEqual([s["name"] for s in link_res["skipped"]], ["alpha", "gamma"])
+            self.assertEqual((agents_skills / "alpha").resolve(), (root / "skills" / "beta").resolve())
+            self.assertEqual((agents_skills / "beta").resolve(),
+                             (root / "custom" / "skills" / "beta").resolve())
+
+    def test_codex_skill_linker_recognizes_symlinked_house_rules_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real_root = Path(tmp) / "real-repo"
+            link_root = Path(tmp) / "house-rules-main"
+            out = Path(tmp) / "out"
+            agents_skills = Path(tmp) / "agents-skills"
+            real_root.mkdir()
+            self._build_fixture(real_root)
+            link_root.symlink_to(real_root)
+
+            agents_skills.mkdir()
+            (agents_skills / "alpha").symlink_to(link_root / "skills" / "alpha")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = assemble_plugins.main([
+                    "--source-root", str(real_root),
+                    "--house-rules-root", str(link_root),
+                    "--target", "codex",
+                    "--out", str(out),
+                    "--link-codex-skills", str(agents_skills),
+                    "--dry-run",
+                    "--json",
+                ])
+            self.assertEqual(rc, 0)
+            link_res = json.loads(buf.getvalue())["results"][0]["link_result"]
+            self.assertEqual(link_res["linked"], ["alpha", "beta"])
+            self.assertEqual(link_res["skipped"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
