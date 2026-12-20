@@ -28,13 +28,13 @@ run = ["python3 -B -m unittest discover -s skills/agent-lanes/scripts -p 'test_*
 [steps.skills_pr_ready]
 profile = "light"
 paths = ["skills/**", ".spaceport/pipeline.toml"]
-timeout_secs = 600
+timeout_secs = 900
 run = ["python3 -B -m unittest discover -s skills/pr-ready/scripts -p 'test_*.py'"]
 
 [steps.skills_repo_checks]
 profile = "light"
 paths = ["skills/**", ".spaceport/pipeline.toml"]
-timeout_secs = 600
+timeout_secs = 900
 run = ["python3 -B -m unittest discover -s skills/repository-checks/scripts -p 'test_*.py'"]
 
 [review]

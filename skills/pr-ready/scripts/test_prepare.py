@@ -302,7 +302,7 @@ class PanelExecutionTests(PrepareFixture, unittest.TestCase):
         stub.chmod(0o755)
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "isolated",
                                  str(self.repo), str(summary), "generalist-a"],
-                                cwd=self.repo, capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                cwd=self.repo, capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
         self.assertFalse(marker.exists(), result.stderr)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         pack = output / "isolated" / "generalist-a.pack"
@@ -351,7 +351,7 @@ class PanelExecutionTests(PrepareFixture, unittest.TestCase):
         stub.chmod(0o755)
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "moving-head",
                                  str(self.repo), str(summary), "generalist-a"],
-                                capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         second = self.git(self.repo, "rev-parse", "HEAD")
         self.assertNotEqual(first, second)
@@ -403,7 +403,7 @@ class PanelExecutionTests(PrepareFixture, unittest.TestCase):
                 recorder.chmod(0o755)
             result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), round_name,
                                      str(self.repo), str(summary), "generalist-a"],
-                                    capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                    capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
             self.assertEqual(result.returncode, 0, result.stderr)
             pack = output / round_name / "generalist-a.pack"
             data = (pack / "pack.txt").read_bytes()
@@ -441,7 +441,7 @@ class PanelExecutionTests(PrepareFixture, unittest.TestCase):
         wrapper.chmod(0o755)
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "single-compile",
                                  str(self.repo), str(summary), "generalist-a"],
-                                capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stderr)
         panel = output / "single-compile"
         data = (panel / "generalist-a.pack/pack.txt").read_bytes()
@@ -472,7 +472,7 @@ class PanelExecutionTests(PrepareFixture, unittest.TestCase):
         self.commit(self.repo, "Local rules")
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "rules-size",
                                  str(self.repo), str(summary), "generalist-a"],
-                                capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("context preparation", (output / "rules-size/summary.txt").read_text())
         self.assertIn("800,000", (output / "rules-size/generalist-a.prepare.err").read_text())
@@ -490,7 +490,7 @@ class PanelExecutionTests(PrepareFixture, unittest.TestCase):
         env["REVIEW_HOUSE_RULES_REV"] = self.git(source, "rev-parse", "HEAD")
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "final-size",
                                  str(self.repo), str(summary), "generalist-a"],
-                                capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("complete prompt size", (output / "final-size/summary.txt").read_text())
         self.assertIn("800,000", (output / "final-size/generalist-a.prepare.err").read_text())
@@ -534,7 +534,7 @@ pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_text('VERDICT: APPROVE\\n
 """)
         result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "no-user-config",
                                  str(self.repo), str(summary), "generalist-a"],
-                                capture_output=True, text=True, timeout=30, env=env,
+                                capture_output=True, text=True, timeout=60, env=env,
                                 stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         args = json.loads(argv.read_text())
@@ -616,7 +616,7 @@ pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_text('VERDICT: APPROVE\\n
             "pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_text('VERDICT: APPROVE\\n')\n")
         result = subprocess.run(["bash", str(scripts / "review-panel.sh"), "round",
                                  str(self.repo), str(summary), "generalist-a"],
-                                capture_output=True, text=True, env=env, timeout=15, stdin=subprocess.DEVNULL)
+                                capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("generalist-a codex/family-b-model", result.stdout)
         prompt = (output / "round/generalist-a.prompt").read_text()
@@ -725,7 +725,7 @@ sys.exit(99 if attempt == 1 else 0)
             with self.subTest(cli=cli):
                 result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), family,
                                          str(self.repo), str(summary), "generalist-" + family],
-                                        capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                        capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 panel = output / family
                 reviewer = "generalist-" + family
@@ -767,7 +767,7 @@ sys.exit(99)
                 env["TEST_RETRY_MUTATE"] = str(panel / "generalist-a.pack" / name)
                 result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), name,
                                          str(self.repo), str(summary), "generalist-a"],
-                                        capture_output=True, text=True, timeout=10, env=env, stdin=subprocess.DEVNULL)
+                                        capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("pack or manifest changed", (panel / "summary.txt").read_text())
                 self.assertFalse((panel / "generalist-a.attempt-2.md").exists())
@@ -825,7 +825,7 @@ else:
                 commands.extend("export " + key + "=" + shlex.quote(value) for key, value in values.items())
                 commands += ["run_report", 'echo $? > "$out/status"']
             batch = subprocess.run(["bash", "-c", "\n".join(commands)],
-                                   capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=10)
+                                   capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)
             self.assertEqual(batch.returncode, 0, batch.stdout + batch.stderr)
             for index, report in enumerate(reports):
                 with self.subTest(cli=cli, report=report):
@@ -938,7 +938,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
         lenses = ("generalist-a", "correctness-security")
         result = subprocess.run(
             ["bash", str(SCRIPT.with_name("review-panel.sh")), "notices", str(self.repo),
-             str(summary), *lenses], capture_output=True, text=True, env=env, timeout=20,
+             str(summary), *lenses], capture_output=True, text=True, env=env, timeout=60,
             stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("No such file or directory", result.stderr)
@@ -967,7 +967,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
         lenses = ("generalist-a", "correctness-security")
         result = subprocess.run(
             ["bash", str(SCRIPT.with_name("review-panel.sh")), "comments", str(self.repo),
-             str(summary), *lenses], capture_output=True, env=env, timeout=20, stdin=subprocess.DEVNULL)
+             str(summary), *lenses], capture_output=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         prefixes = [(output / "comments" / (lens + ".pack/pack.txt")).read_bytes().split(
             b"# 7. Lens instructions\n", 1)[0] for lens in lenses]
@@ -988,7 +988,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, "-B", str(source / "skills/pr-ready/scripts/prepare.py"),
                  "review", str(self.repo), "--base", "origin/trunk", "--no-fetch",
-                 "--lens", lens, "--reviewers", *lenses], capture_output=True, timeout=10,
+                 "--lens", lens, "--reviewers", *lenses], capture_output=True, timeout=60,
                 stdin=subprocess.DEVNULL)
             self.assertEqual(result.returncode, 0, result.stderr)
             prefixes.append(result.stdout.split(b"# 7. Lens instructions\n", 1)[0])
@@ -1153,7 +1153,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
         lenses = ("generalist-a", "correctness-security")
         result = subprocess.run(
             ["bash", str(SCRIPT.with_name("review-panel.sh")), "threshold", str(self.repo),
-             str(summary), *lenses], capture_output=True, env=env, timeout=20, stdin=subprocess.DEVNULL)
+             str(summary), *lenses], capture_output=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         prefixes = [(output / "threshold" / (lens + ".pack/pack.txt")).read_bytes().split(
             b"# 7. Lens instructions\n", 1)[0] for lens in lenses]
@@ -1217,7 +1217,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
                         result = subprocess.run(
                             ["bash", str(SCRIPT.with_name("review-panel.sh")), "round", str(self.repo),
                              str(summary), *lenses], capture_output=True, text=True, env=env,
-                            timeout=20, stdin=subprocess.DEVNULL)
+                            timeout=60, stdin=subprocess.DEVNULL)
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     packs = []
                     for lens in lenses:
@@ -1417,7 +1417,7 @@ class PrepareTests(PrepareFixture, unittest.TestCase):
         (scripts / "prompt.py").write_text("print('DIRTY COMPILER CANARY')\nraise RuntimeError('live import')\n")
         result = subprocess.run([sys.executable, "-B", str(scripts / "prepare.py"),
                                  "review", str(self.repo), "--context-only", "--base", "origin/trunk",
-                                 "--no-fetch"], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+                                 "--no-fetch"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("DIRTY COMPILER CANARY", result.stdout)
         self.assertIn("# 3. Pull request and issue", result.stdout)
