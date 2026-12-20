@@ -172,6 +172,31 @@ class PublicInfraGuardTest(unittest.TestCase):
             self.assertEqual(stderr, "excluded-files: 2\n")
             self.assertNotIn("audits/history.md", stdout + stderr)
 
+    def test_tree_mode_without_git_skips_generated_dirs_and_respects_exclusions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for relative in (".git/config", "target/debug.txt", "node_modules/pkg/index.js",
+                             ".venv/lib.py", "docs/reports/audit.md",
+                             "docs/reports-extra/x.md", "src/app.py"):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(PUBLIC_IP + "\n")
+            (root / "linked_dir").symlink_to(root / "src")
+            (root / "linked_secret").symlink_to(Path(PUBLIC_IP))
+            status, stdout, stderr = run_guard("--tree", root, "--exclude-prefix", "docs/reports/")
+            self.assertEqual((status, stdout, stderr),
+                             (1, "docs/reports-extra/x.md:1 [ipv4]\n"
+                              "linked_secret:1 [ipv4]\n"
+                              "src/app.py:1 [ipv4]\nfindings: 3\n",
+                              "excluded-files: 1\n"))
+            self.assertNotIn(PUBLIC_IP, stdout + stderr)
+            missing = root / ("missing-" + PUBLIC_IP)
+            status, stdout, stderr = run_guard("--tree", missing)
+            self.assertEqual(status, 2)
+            self.assertNotIn(PUBLIC_IP, stdout + stderr)
+            status, stdout, stderr = run_guard("--tree", root / "src/app.py")
+            self.assertEqual(status, 2)
+
     def test_git_staged_excludes_only_matching_report_directory(self):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder)
