@@ -12,7 +12,9 @@ import sys
 
 
 ALLOW_PRAGMA = "infra-leak-guard: allow"
-IPV4 = re.compile(r"(?<![A-Za-z0-9_.-])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![A-Za-z0-9_-]|\.[A-Za-z0-9_.-])")
+IPV4 = re.compile(
+    r"(?:(?<![A-Za-z0-9_.-])|(?<=(?<!\\)\\[nrt]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![A-Za-z0-9_-]|\.[A-Za-z0-9_.-])"
+)
 ALLOWED_IP_NETWORKS = tuple(ipaddress.IPv4Network(network) for network in (
     "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "10.0.0.0/8",
     "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",

@@ -63,6 +63,15 @@ class PublicInfraGuardTest(unittest.TestCase):
                 self.assertEqual(run_guard("--stdin", text=PUBLIC_IP + suffix),
                                  (0, "findings: 0\n", ""))
 
+    def test_ipv4_after_escaped_whitespace(self):
+        for prefix in (r"foo\n", r"foo\r\n", r"foo\r", r"foo\t", r"\n"):
+            with self.subTest(prefix=prefix):
+                self.assert_redacted(PUBLIC_IP, "ipv4", "--stdin", text=prefix + PUBLIC_IP)
+        for prefix in (r"foo\\n", "foo", "foon"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(run_guard("--stdin", text=prefix + PUBLIC_IP),
+                                 (0, "findings: 0\n", ""))
+
     def test_provider_hostnames(self):
         hosts = ("node.vps.ovh." + "net", "NS42.IP-1-2-3." + "EU", "ubuntu-8gb-" + "region-1",
                  "ec2-1-2-3-4.us-test-1.compute." + "amazonaws.com",
