@@ -285,7 +285,7 @@ These checks are implementation acceptance criteria, not completed results of th
 
 **Text checks:** run the targeted tests from §4.6 during local implementation.
 Continuous integration runs the complete declared suite on the pushed implementation.
-The local document-revision gate is [scripts/test_sync.py](../../scripts/test_sync.py).
+The local document-revision gate is [scripts/test_sync_core.py](../../scripts/test_sync_core.py) and [scripts/test_sync_hooks.py](../../scripts/test_sync_hooks.py).
 
 **Lane canary:** run one implementer, three reviewers, one triager, one fixer and one checker on a small seeded change in normal Codex sessions.
 Use the named-commit compiler from the one-step assembly design.
