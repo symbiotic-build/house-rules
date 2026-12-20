@@ -43,6 +43,10 @@ def split_lf(text):
     return [line[:-1] if line.endswith("\r") else line for line in lines]
 
 
+def excluded_path(relative, prefixes):
+    return any(relative == prefix or relative.startswith(prefix + "/") for prefix in prefixes)
+
+
 def extra_patterns(path):
     if not path:
         return (), (), ()
@@ -158,10 +162,18 @@ def main(argv=None):
     modes.add_argument("--commit-msg", type=Path)
     modes.add_argument("--git-staged", action="store_true")
     parser.add_argument("--extra-patterns", type=Path)
+    parser.add_argument("--exclude-prefix", action="append", default=[])
     args = parser.parse_args(argv)
+    if args.exclude_prefix and (args.stdin or args.files or args.commit_msg):
+        parser.error("invalid exclusion mode")
+    prefixes = tuple(prefix.removesuffix("/") for prefix in args.exclude_prefix)
+    if any(not prefix or prefix.startswith("/") or ".." in prefix.split("/")
+           or "" in prefix.split("/") for prefix in prefixes):
+        parser.error("invalid exclusion prefix")
     try:
         paths, literals, regexes = extra_patterns(args.extra_patterns or os.environ.get("INFRA_LEAK_EXTRA_PATTERNS"))
         findings = []
+        excluded = set()
         if args.stdin:
             findings = scan("<stdin>", sys.stdin.buffer.read(), paths, literals, regexes)
         elif args.commit_msg:
@@ -171,6 +183,9 @@ def main(argv=None):
                 findings.extend(scan(str(path), file_bytes(path), paths, literals, regexes))
         elif args.git_staged:
             for source, number, line in staged_lines(Path.cwd()):
+                if excluded_path(source, prefixes):
+                    excluded.add(source)
+                    continue
                 label = safe_source(source, paths, literals, regexes)
                 findings.extend(f"{label}:{number} [{rule}]" for rule in matches(line, paths, literals, regexes))
         else:
@@ -179,10 +194,15 @@ def main(argv=None):
                 if not raw_path:
                     continue
                 relative = os.fsdecode(raw_path)
+                if excluded_path(relative, prefixes):
+                    excluded.add(relative)
+                    continue
                 findings.extend(scan(relative, file_bytes(repo / relative), paths, literals, regexes))
     except (OSError, UnicodeError, ValueError, re.error):
         print("error: unable to scan input or pattern configuration", file=sys.stderr)
         return 2
+    if excluded:
+        print(f"excluded-files: {len(excluded)}", file=sys.stderr)
     for finding in findings:
         print(finding)
     print(f"findings: {len(findings)}")

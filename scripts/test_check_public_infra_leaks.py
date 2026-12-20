@@ -24,7 +24,8 @@ def run_guard(*args, text=None, cwd=ROOT, env=None):
 
 
 def git(repo, *args):
-    result = subprocess.run(["git", "-C", str(repo), *args], stdin=subprocess.DEVNULL,
+    result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(repo), *args],
+                            stdin=subprocess.DEVNULL,
                             capture_output=True, text=True)
     if result.returncode:
         raise AssertionError("fixture git operation failed")
@@ -136,6 +137,67 @@ class PublicInfraGuardTest(unittest.TestCase):
             (repo / "tracked.txt").write_bytes(b"binary\0" + PUBLIC_IP.encode())
             self.assertEqual(run_guard("--repo", repo)[0], 0)
             self.assertEqual(run_guard(cwd=repo)[0], 0)
+
+    def test_repo_excludes_only_matching_report_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+            git(repo, "init", "-q")
+            host = "synthetic.vps.ovh." + "invalid"
+            for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py"):
+                path = repo / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(host + "\n")
+            (repo / "audits").mkdir()
+            (repo / "audits/history.md").write_text("synthetic record\n")
+            git(repo, "add", ".")
+            status, stdout, stderr = run_guard("--repo", repo, "--exclude-prefix", "docs/reports/")
+            self.assertEqual((status, stdout, stderr),
+                             (1, "docs/reports-extra/x.md:1 [provider-hostname]\n"
+                              "src/app.py:1 [provider-hostname]\nfindings: 2\n",
+                              "excluded-files: 1\n"))
+            self.assertNotIn(host, stdout + stderr)
+            self.assertNotIn("docs/reports/audit.md", stdout + stderr)
+            status, stdout, stderr = run_guard("--repo", repo, "--exclude-prefix", "docs/reports/",
+                                               "--exclude-prefix", "audits/")
+            self.assertEqual(status, 1)
+            self.assertEqual(stderr, "excluded-files: 2\n")
+            self.assertNotIn("audits/history.md", stdout + stderr)
+
+    def test_git_staged_excludes_only_matching_report_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+            git(repo, "init", "-q")
+            host = "synthetic.vps.ovh." + "invalid"
+            for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py"):
+                path = repo / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(host + "\n" + host + "\n")
+            git(repo, "add", ".")
+            status, stdout, stderr = run_guard("--git-staged", "--exclude-prefix", "docs/reports",
+                                               cwd=repo)
+            self.assertEqual((status, stdout, stderr),
+                             (1, "docs/reports-extra/x.md:1 [provider-hostname]\n"
+                              "docs/reports-extra/x.md:2 [provider-hostname]\n"
+                              "src/app.py:1 [provider-hostname]\n"
+                              "src/app.py:2 [provider-hostname]\nfindings: 4\n",
+                              "excluded-files: 1\n"))
+            self.assertNotIn(host, stdout + stderr)
+            self.assertNotIn("docs/reports/audit.md", stdout + stderr)
+
+    def test_exclude_prefix_rejects_other_modes_and_invalid_paths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "message.txt"
+            path.write_text("safe\n")
+            for mode in (("--stdin",), ("--files", path), ("--commit-msg", path)):
+                with self.subTest(mode=mode):
+                    status, stdout, stderr = run_guard(*mode, "--exclude-prefix", "docs/reports/")
+                    self.assertEqual((status, stdout, stderr),
+                                     (2, "", "error: invalid arguments\n"))
+            for prefix in ("", "/docs/reports/", "docs/../reports/"):
+                with self.subTest(prefix=prefix):
+                    status, stdout, stderr = run_guard("--repo", ".", "--exclude-prefix", prefix)
+                    self.assertEqual((status, stdout, stderr),
+                                     (2, "", "error: invalid arguments\n"))
 
     def test_git_staged_scans_only_added_lines(self):
         with tempfile.TemporaryDirectory() as folder:
