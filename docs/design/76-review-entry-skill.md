@@ -354,7 +354,7 @@ Any failed canary blocks implementation merge until the failure is understood an
 
 The implementation runs targeted changed tests in
 [skills/pr-ready/scripts/test_prompt.py](../../skills/pr-ready/scripts/test_prompt.py)
-and `python3 scripts/test_sync.py`.
+and `python3 -m unittest discover -s scripts -p 'test_sync*.py'`.
 Continuous integration owns the complete suite on push.
 The implementation compares packs built from the implementation base and candidate commits.
 The comparison uses both normal-session and Warden compilation modes supplied by the earlier designs.

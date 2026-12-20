@@ -12,7 +12,7 @@ import sys
 import sysconfig
 import unittest
 
-from test_prepare import PrepareFixture, SCRIPT, prepare
+from prepare_test_support import PrepareFixture, SCRIPT, prepare
 
 
 class RuleChangesTests(PrepareFixture, unittest.TestCase):
