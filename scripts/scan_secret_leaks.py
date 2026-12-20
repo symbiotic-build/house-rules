@@ -508,17 +508,22 @@ def main(argv: list[str] | None = None) -> int:
             except ValueError:
                 base_tree = git(repo, "hash-object", "-t", "tree", "/dev/null").decode("ascii").strip()
             diff = git(
-                repo, "-c", "core.quotePath=false", "diff", base_tree, tree,
-                "--diff-filter=d", "--no-ext-diff", "--no-color", "--no-renames", "--unified=0",
+                repo, "-c", "core.quotePath=false", "-c", "diff.noprefix=false",
+                "-c", "diff.mnemonicPrefix=false", "diff", base_tree, tree,
+                "--diff-filter=d", "--no-ext-diff", "--no-textconv", "--text",
+                "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/",
+                "--unified=0",
             ).decode("utf-8", errors="replace")
             findings = scan_git_added(repo, diff, tree, exact_pairs)
             if git(repo, "write-tree").decode("ascii").strip() != tree:
                 raise ValueError("index changed during scan")
         elif args.diff is not None:
             diff = git(
-                Path.cwd(), "-c", "core.quotePath=false", "diff",
-                f"{args.diff}...HEAD", "--diff-filter=d", "--no-ext-diff",
-                "--no-color", "--no-renames", "--unified=0",
+                Path.cwd(), "-c", "core.quotePath=false", "-c", "diff.noprefix=false",
+                "-c", "diff.mnemonicPrefix=false", "diff",
+                f"{args.diff}...HEAD", "--diff-filter=d", "--no-ext-diff", "--no-textconv",
+                "--text", "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/",
+                "--unified=0",
             ).decode("utf-8", errors="replace")
             findings = scan_git_added(Path.cwd(), diff, "HEAD", exact_pairs)
         elif args.repo is not None:

@@ -321,6 +321,10 @@ class TestScanSecretLeaks(unittest.TestCase):
             git_at(repo, "config", "user.name", "Synthetic")
             git_at(repo, "config", "user.email", "synthetic@example.invalid")
             git_at(repo, "config", "core.hooksPath", "/dev/null")
+            git_at(repo, "config", "diff.noprefix", "true")
+            git_at(repo, "config", "diff.mybin.binary", "true")
+            (repo / ".gitattributes").write_text("*.txt diff=mybin\n")
+            git_at(repo, "add", ".gitattributes")
             file = repo / "my file.txt"
             file.write_text("safe\nsafe\n" + "padding\n" * 5 + "safe\n")
             git_at(repo, "add", file.name)
