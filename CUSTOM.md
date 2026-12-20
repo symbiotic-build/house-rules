@@ -19,6 +19,8 @@ Compose public House Rules with machine-local skills and policies.
 
 **Non-goals:** Changing host controls or repository-specific rules.
 
+**Declared gaps:** evidence, decisions, alternatives, questions, rollout, work-packages, acceptance, acceptance-evidence
+
 ## Document map
 
 Use this map to choose the next explanation to read.
@@ -71,9 +73,11 @@ When multiple layers apply in the same session, precedence is highest first:
 [Plugin assembly](plugins/README.md) includes custom skills only with
 `--include-custom`. Claude Code and Codex hooks load the policy index from
 `house_rules.config_home()/custom/INDEX.md` when present, otherwise from
-`<house-rules-root>/custom/INDEX.md`. Assembly requires the global index when
-the selected overlay has policies, so pinned Git-archive revisions cannot lose them.
-Create or link `~/.config/house-rules/custom/INDEX.md`, or run `house-rules install`.
+`custom/INDEX.md` in the resolver-selected House Rules tree. Assembly requires
+the global index when the selected overlay has policies, so pinned Git-archive
+revisions cannot lose them. Make the complete overlay (index, rules, and skills)
+available at `~/.config/house-rules/custom`, or run `<checkout>/scripts/house_rules.py install`
+from the overlay checkout.
 
 An external `--custom-root` may supply skills; policy files must live in the
 global custom directory. The runtime fallback serves existing installations

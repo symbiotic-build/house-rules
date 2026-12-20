@@ -1401,6 +1401,16 @@
       "audience": "House Rules maintainers and plugin installers.",
       "scope": "Custom overlay layout, precedence, policy delivery and public/private boundary.",
       "non_goals": "Changing host controls or repository-specific rules.",
+      "gaps": [
+        "evidence",
+        "decisions",
+        "alternatives",
+        "questions",
+        "rollout",
+        "work-packages",
+        "acceptance",
+        "acceptance-evidence"
+      ],
       "navigation": {
         "path": "CUSTOM.md",
         "region": "custom-overlay"
@@ -1411,21 +1421,13 @@
           "path": "CUSTOM.md",
           "anchor": "custom-overlay",
           "roles": [
-            "evidence",
-            "constraints",
             "tour",
             "mechanism",
+            "constraints",
             "ownership",
             "integration",
             "requirements",
-            "decisions",
-            "alternatives",
-            "questions",
-            "rollout",
-            "work-packages",
-            "reference",
-            "acceptance",
-            "acceptance-evidence"
+            "reference"
           ],
           "summary": "Read the overlay layout, precedence, policy delivery and hygiene boundary.",
           "prerequisites": [],

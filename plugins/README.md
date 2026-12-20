@@ -33,6 +33,6 @@ agy plugin validate .tmp/plugins/agy --strict --json
 claude plugin validate .tmp/plugins/claude-code
 ```
 
-`--include-custom` adds custom skills. Claude Code copies policy files from `house_rules.config_home()/custom`. Hooks can fall back to `<house-rules-root>/custom/INDEX.md`, but policy-bearing Claude Code and Codex overlays require the global index so pinned revisions retain policies. Create/link `~/.config/house-rules/custom/INDEX.md` or run `house-rules install`. Antigravity uses its selected custom root for skills and policy paths.
+`--include-custom` adds custom skills. Claude Code copies policy files from `house_rules.config_home()/custom`. Hooks can fall back to `custom/INDEX.md` in the resolver-selected tree, but policy-bearing Claude Code and Codex overlays require the global index so pinned revisions retain policies. Make the complete overlay (index, rules, and skills) available at `~/.config/house-rules/custom`, or run `<checkout>/scripts/house_rules.py install` from the overlay checkout. Antigravity uses its selected custom root for skills and policy paths.
 
 For Codex skill links, append `--link-codex-skills ~/.agents/skills --dry-run` to preview. The bundle under `--out` is still assembled. Remove `--dry-run` to apply the link changes.

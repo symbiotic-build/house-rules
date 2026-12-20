@@ -5,7 +5,7 @@ This adapter connects Codex CLI homes (`$CODEX_HOME` / `~/.codex*`) and `~/.agen
 - **Skills (`~/.agents/skills/`):** symlinks each `skills/<name>` and `custom/skills/<name>` directory (`custom/` wins on name conflict), skipping any unrelated entry not owned by House Rules.
 - **Hooks (`~/.codex*/hooks.json`):** assembly generates `hooks.json` with `SessionStart` and optional `PreToolUse` through the shared hook generators. `BUILD_HOOK=off` omits `PreToolUse`; `BUILD_HOOK_LOG` sets its log path.
 
-With `--include-custom`, skills come from the selected custom root. Hooks may fall back to `<house-rules-root>/custom/INDEX.md`, but a policy-bearing overlay requires `house_rules.config_home()/custom/INDEX.md` and policies in that global directory. Create/link `~/.config/house-rules/custom/INDEX.md` or run `house-rules install` before assembly.
+With `--include-custom`, skills come from the selected custom root. Hooks may fall back to `custom/INDEX.md` in the resolver-selected tree, but a policy-bearing overlay requires `house_rules.config_home()/custom/INDEX.md` and policies in that global directory. Make the complete overlay (index, rules, and skills) available at `~/.config/house-rules/custom`, or run `<checkout>/scripts/house_rules.py install` from the overlay checkout before assembly.
 
 ## Assemble / Preview Links
 

@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import sys
 import tempfile
@@ -239,8 +240,13 @@ class AssemblePluginsTest(unittest.TestCase):
                 self.assertIn(f"--log {tmp}/build.log", hooks["PreToolUse"][0]["hooks"][0]["command"])
                 self.assertIn("scripts/checks/build_hook.py", hooks["PreToolUse"][0]["hooks"][0]["command"])
                 self.assertNotIn("exec --hook", hooks["PreToolUse"][0]["hooks"][0]["command"])
-            (root / "custom" / "sync.env").write_text("BUILD_HOOK=off\n")
             with patch.object(assemble_plugins.shutil, "which", return_value=None):
+                assemble_plugins.main(["--source-root", str(root), "--python", "/usr/bin/python3",
+                                       "--out", str(out), "--target", "claude-code"])
+                pre_cmd = json.loads((out / "claude-code" / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+                self.assertEqual(shlex.split(pre_cmd)[:2], ["/usr/bin/python3", "-I"])
+                self.assertTrue(shlex.split(pre_cmd)[2].endswith("scripts/checks/build_hook.py"))
+                (root / "custom" / "sync.env").write_text("BUILD_HOOK=off\n")
                 assemble_plugins.main(["--source-root", str(root), "--out", str(out),
                                        "--target", "all"])
             for hook in (out / "claude-code" / "hooks" / "hooks.json", out / "codex" / "hooks.json"):
@@ -277,16 +283,21 @@ class AssemblePluginsTest(unittest.TestCase):
             root.mkdir()
             self._build_fixture(root)
             for target in ("claude-code", "codex"):
-                with self.assertRaisesRegex(ValueError, "create/link"):
+                with self.assertRaisesRegex(ValueError, "make the complete overlay available"):
                     assemble_plugins.main(["--source-root", str(root), "--target", target,
                                            "--out", str(out), "--include-custom"])
             external = Path(tmp) / "external"
-            (external / "skills").mkdir(parents=True)
-            with self.assertRaisesRegex(ValueError, "create/link"):
-                assemble_plugins.main(["--source-root", str(root), "--target", "codex",
-                                       "--out", str(out), "--include-custom", "--custom-root", str(external)])
+            (external / "skills" / "ext").mkdir(parents=True)
+            (external / "skills" / "ext" / "SKILL.md").write_text("---\nname: ext\ndescription: ext\n---\n")
+            assemble_plugins.main(["--source-root", str(root), "--target", "codex",
+                                   "--out", str(out), "--include-custom", "--custom-root", str(external)])
+            self.assertTrue((out / "codex" / "skills-manifest.json").is_file())
             global_custom = Path(self.config.name) / "house-rules" / "custom"
-            global_custom.mkdir(parents=True)
+            (global_custom / "rules").mkdir(parents=True)
+            (global_custom / "rules" / "local.md").write_text("# Incomplete\n")
+            with self.assertRaisesRegex(ValueError, "make the complete overlay available"):
+                assemble_plugins.main(["--source-root", str(root), "--target", "claude-code",
+                                       "--out", str(out), "--include-custom"])
             (global_custom / "INDEX.md").write_text("# Global\n")
             assemble_plugins.main(["--source-root", str(root), "--target", "claude-code",
                                    "--out", str(out), "--include-custom"])
@@ -305,8 +316,8 @@ class AssemblePluginsTest(unittest.TestCase):
             for name in ("beta", "gamma"):
                 (external / "skills" / name / "SKILL.md").write_text(f"# {name}\n")
             base = ["--source-root", str(root), "--target", "codex", "--out", str(out),
-                    "--link-codex-skills", str(links), "--custom-root", str(external)]
-            assemble_plugins.main([*base, "--include-custom"])
+                    "--link-codex-skills", str(links)]
+            assemble_plugins.main([*base, "--custom-root", str(external), "--include-custom"])
             receipt = Path(self.config.name) / "house-rules" / "codex-plugin-links.json"
             before = receipt.read_text()
             buf = io.StringIO()

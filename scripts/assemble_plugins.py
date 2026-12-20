@@ -124,11 +124,10 @@ def generated_hooks(product, python_executable, house_rules_root, command):
         entries["PreToolUse"] = [session_context.build_hook(
             product, python_executable, house_rules_root, log=log)]
     if command is None:
-        for event in entries.values():
-            for entry in event:
-                for handler in entry["hooks"]:
-                    handler["command"] = shlex.join([
-                        str(python_executable), "-I", *shlex.split(handler["command"])])
+        for entry in entries["SessionStart"]:
+            for handler in entry["hooks"]:
+                handler["command"] = shlex.join([
+                    str(python_executable), "-I", *shlex.split(handler["command"])])
     return json.dumps({"hooks": entries}, indent=2) + "\n"
 
 
@@ -141,8 +140,8 @@ def check_policy_root(custom_root, machine_root):
     if (custom_root / "INDEX.md").is_file() or any((custom_root / "rules").glob("*.md")):
         if not (machine_root / "INDEX.md").is_file() or custom_root.resolve() != machine_root.resolve():
             raise ValueError(f"custom policy root {custom_root} cannot be delivered by generated hooks; "
-                             f"create/link {machine_root / 'INDEX.md'} or run house-rules install, "
-                             f"and keep policies in {machine_root}")
+                             f"make the complete overlay available at {machine_root} or run "
+                             f"<checkout>/scripts/house_rules.py install from the overlay checkout")
 
 
 def assemble_agy(source_root, out_dir, *, python_executable, house_rules_root,
@@ -306,7 +305,9 @@ def parse_args(argv=None):
                         help="Include custom/skills and custom/rules overlay if present")
     parser.add_argument("--custom-root", type=Path,
                         help="Custom overlay: defaults to <house-rules-root>/custom for agy; "
-                             "Claude Code/Codex policies use house_rules.config_home()/custom")
+                             "for claude-code and codex, defaults to house_rules.config_home()/custom "
+                             "when INDEX.md exists there, else <house-rules-root>/custom "
+                             "(policies require the global index)")
     parser.add_argument("--link-codex-skills", type=Path,
                         help="Optional ~/.agents/skills destination to symlink discovered skills")
     parser.add_argument("--dry-run", action="store_true",
@@ -347,9 +348,10 @@ def main(argv=None):
         raise ValueError("--command needs an executable absolute path to house-rules")
     if args.include_custom and any(target in selected for target in ("claude-code", "codex")):
         configured_root = house_rules.config_home() / "custom"
-        check_policy_root(machine_root, configured_root)
-        if custom_root is not None:
-            check_policy_root(custom_root, configured_root)
+        effective_overlay = custom_root if custom_root is not None else machine_root
+        check_policy_root(effective_overlay, configured_root)
+        if "claude-code" in selected:
+            check_policy_root(configured_root, configured_root)
     results = []
     if "agy" in selected:
         results.append(assemble_agy(
