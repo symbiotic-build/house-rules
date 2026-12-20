@@ -74,7 +74,7 @@ JWT_RE = re.compile(
     r"(?<![A-Za-z0-9_-])(eyJ[A-Za-z0-9_-]{8,})\.(eyJ[A-Za-z0-9_-]{8,})\.([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_-])"
 )
 ASSIGN_RE = re.compile(
-    r"(?i)(?:^|[\s;,])(?:export\s+)?((?:[A-Z][A-Z0-9_]*_)?(?:API_KEY|SECRET_KEY|ACCESS_KEY|CLIENT_SECRET|"
+    r"(?i)(?:^|[\s;,])(?:export\s+)?((?:[A-Z][A-Z0-9_]*)?(?:API_KEY|SECRET_KEY|ACCESS_KEY|CLIENT_SECRET|"
     r"PRIVATE_KEY|AUTH_TOKEN|BOT_TOKEN|WEBHOOK_SECRET|SIGNING_KEY|MASTER_KEY|MNEMONIC|PASSWORD))"
     r"\s*[:=]\s*([\"']?)([^\s\"'#,;]{16,})\2"
 )
@@ -281,6 +281,7 @@ def iter_diff_added_lines(diff_text: str):
             source = None
             lineno = None
         elif lineno is None and line.startswith("+++ ") and line != "+++ /dev/null":
+            line = line.split("\t", 1)[0]
             if line.startswith("+++ b/"):
                 source = line[6:]
             else:
@@ -309,18 +310,17 @@ def iter_diff_added_lines(diff_text: str):
             lineno += 1
 
 
-def scan_git_added(repo: Path, diff: str, staged: bool, exact_pairs: list[tuple[str, str]]) -> list[str]:
+def scan_git_added(repo: Path, diff: str, rev_ref: str, exact_pairs: list[tuple[str, str]]) -> list[str]:
     added: dict[str, set[int]] = {}
     for source, lineno, _ in iter_diff_added_lines(diff):
         if not should_skip_path(source):
             added.setdefault(source, set()).add(lineno)
     findings: list[str] = []
     for source, numbers in added.items():
-        entry = (git(repo, "ls-files", "--stage", "--", source) if staged
-                 else git(repo, "ls-tree", "HEAD", "--", source))
+        entry = git(repo, "ls-tree", rev_ref, "--", source)
         if not entry or entry.split(b" ", 1)[0] not in (b"100644", b"100755"):
             continue  # Deleted paths, submodules, and symlinks have no regular snapshot.
-        blob = git(repo, "show", f":{source}" if staged else f"HEAD:{source}")
+        blob = git(repo, "show", f"{rev_ref}:{source}")
         if b"\0" in blob[:8192]:
             continue
         lines = split_lf(blob.decode("utf-8", errors="replace"))
@@ -377,13 +377,17 @@ def scan_traces(
 
     trace_files: list[Path] = []
     for root in roots:
-        if not root.exists():
-            incomplete = True
-            continue
-        if root.is_file():
-            trace_files.append(root)
-            continue
-        if not root.is_dir():
+        try:
+            if not root.exists():
+                incomplete = True
+                continue
+            if root.is_file():
+                trace_files.append(root)
+                continue
+            if not root.is_dir():
+                incomplete = True
+                continue
+        except OSError:
             incomplete = True
             continue
         def walk_error(error: OSError) -> None:
@@ -427,7 +431,9 @@ def scan_traces(
                     if not raw:
                         break
                     if not raw.endswith(b"\n"):
-                        break
+                        if state_path is not None:
+                            incomplete = True
+                            break
                     line_start, current_line = pos, line_no
                     pos += len(raw)
                     line_no += 1
@@ -446,7 +452,11 @@ def scan_traces(
                         for rule in match_line(line, exact_pairs):
                             findings.append(f"{label}:{current_line} [{rule}]")
                 if pending:
-                    pos, line_no, _ = pending
+                    if state_path is None:
+                        for rule in match_line(pending[2], exact_pairs):
+                            findings.append(f"{label}:{pending[1]} [{rule}]")
+                    else:
+                        pos, line_no, _ = pending
             new_state[key] = {"inode": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "offset": pos, "line": line_no}
         except OSError:
             incomplete = True
@@ -491,18 +501,26 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError("invalid file input")
                 findings.extend(scan_bytes(str(fp), fp.read_bytes(), exact_pairs))
         elif args.git_staged:
+            repo = Path.cwd()
+            tree = git(repo, "write-tree").decode("ascii").strip()
+            try:
+                base_tree = git(repo, "rev-parse", "--verify", "HEAD^{tree}").decode("ascii").strip()
+            except ValueError:
+                base_tree = git(repo, "hash-object", "-t", "tree", "/dev/null").decode("ascii").strip()
             diff = git(
-                Path.cwd(), "-c", "core.quotePath=false", "diff", "--cached",
+                repo, "-c", "core.quotePath=false", "diff", base_tree, tree,
                 "--diff-filter=d", "--no-ext-diff", "--no-color", "--no-renames", "--unified=0",
             ).decode("utf-8", errors="replace")
-            findings = scan_git_added(Path.cwd(), diff, True, exact_pairs)
+            findings = scan_git_added(repo, diff, tree, exact_pairs)
+            if git(repo, "write-tree").decode("ascii").strip() != tree:
+                raise ValueError("index changed during scan")
         elif args.diff is not None:
             diff = git(
                 Path.cwd(), "-c", "core.quotePath=false", "diff",
                 f"{args.diff}...HEAD", "--diff-filter=d", "--no-ext-diff",
                 "--no-color", "--no-renames", "--unified=0",
             ).decode("utf-8", errors="replace")
-            findings = scan_git_added(Path.cwd(), diff, False, exact_pairs)
+            findings = scan_git_added(Path.cwd(), diff, "HEAD", exact_pairs)
         elif args.repo is not None:
             repo = args.repo
             for raw_path in git(repo, "ls-files", "-z").split(b"\0"):
@@ -525,11 +543,11 @@ def main(argv: list[str] | None = None) -> int:
             print(finding)
         if args.traces:
             sys.stdout.flush()
-            if args.state:
-                save_trace_state(args.state, trace_state)
             if incomplete:
                 print("error: incomplete trace scan", file=sys.stderr)
                 return 2
+            if args.state:
+                save_trace_state(args.state, trace_state)
         else:
             print(f"findings: {len(findings)}")
     except (OSError, UnicodeError, ValueError, re.error):

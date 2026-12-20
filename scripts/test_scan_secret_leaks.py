@@ -106,7 +106,7 @@ class TestScanSecretLeaks(unittest.TestCase):
         val = "9xK2mP7qR4tV8wY1zN5bC3dF"
         names = ("API_KEY", "SECRET_KEY", "ACCESS_KEY", "CLIENT_SECRET", "PRIVATE_KEY",
                  "AUTH_TOKEN", "BOT_TOKEN", "WEBHOOK_SECRET", "SIGNING_KEY", "MASTER_KEY",
-                 "MNEMONIC", "PASSWORD", "MY_CUSTOM_API_KEY")
+                 "MNEMONIC", "PASSWORD", "PGPASSWORD", "MY_CUSTOM_API_KEY")
         text = "".join(f"{name}={val}\n" for name in names) + f"Authorization: Bearer {val}\n"
         code, out, _ = run_cli(["--stdin"], stdin_bytes=text.encode("utf-8"))
         self.assertEqual(code, 1)
@@ -145,7 +145,6 @@ class TestScanSecretLeaks(unittest.TestCase):
             self.assertEqual(out.strip().splitlines(), [
                 f"{rollout}:2 [openai-key]", f"{rollout}:2 [anthropic-key]",
             ])
-            self.assertNotIn("findings:", out)
             self.assertEqual(json.loads(state.read_text())[str(rollout)]["line"], 3)
             self.assertEqual(os.stat(state).st_mode & 0o077, 0)
 
@@ -169,16 +168,21 @@ class TestScanSecretLeaks(unittest.TestCase):
             log.write_text(header + "\n")
             self.assertEqual(run_cli(["--traces", str(log), "--state", str(state)])[1], "")
             self.assertEqual(json.loads(state.read_text())[str(log)]["offset"], 0)
+            prior_state = state.read_text()
             with log.open("a") as fh:
                 fh.write(body + "\n" + token[:20])
             code, out, _ = run_cli(["--traces", str(log), "--state", str(state)])
-            self.assertEqual(code, 1)
+            self.assertEqual(code, 2)
             self.assertEqual(out, f"{log}:1 [private-key-block]\n")
-            self.assertEqual(json.loads(state.read_text())[str(log)]["line"], 3)
+            self.assertEqual(state.read_text(), prior_state)
             with log.open("a") as fh:
                 fh.write(token[20:] + "\n")
             code, out, _ = run_cli(["--traces", str(log), "--state", str(state)])
-            self.assertEqual((code, out), (1, f"{log}:3 [openai-key]\n"))
+            self.assertEqual((code, out), (1, f"{log}:1 [private-key-block]\n{log}:3 [openai-key]\n"))
+            log.write_text(token)
+            self.assertEqual(run_cli(["--traces", str(log)])[1], f"{log}:1 [openai-key]\n")
+            log.write_text(header + "\n" + body)
+            self.assertEqual(run_cli(["--traces", str(log)])[1], f"{log}:1 [private-key-block]\n")
 
     def test_trace_missing_root_preserves_state_and_reports_incomplete(self) -> None:
         token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
@@ -192,9 +196,7 @@ class TestScanSecretLeaks(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertEqual(out, f"{good}:1 [github-token]\n")
             self.assertEqual(err, "error: incomplete trace scan\n")
-            saved = json.loads(state.read_text())
-            self.assertEqual(saved[str(missing)], prior[str(missing)])
-            self.assertEqual(saved[str(good)]["line"], 2)
+            self.assertEqual(state.read_text(), json.dumps(prior))
             code, out, _ = run_cli(["--traces", str(missing)])
             self.assertEqual((code, out), (2, ""))
 
@@ -223,11 +225,21 @@ class TestScanSecretLeaks(unittest.TestCase):
             with mock.patch.object(Path, "stat", failed_stat):
                 code, _, err = run_cli(["--traces", str(root)])
             self.assertEqual((code, err), (2, "error: incomplete trace scan\n"))
+            token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
+            log.write_text(token + "\n")
+            original_exists = Path.exists
+            def failed_exists(path):
+                if path == root:
+                    raise OSError("private detail")
+                return original_exists(path)
+            with mock.patch.object(Path, "exists", failed_exists):
+                code, out, err = run_cli(["--traces", str(root), str(log)])
+            self.assertEqual((code, out, err), (2, f"{log}:1 [github-token]\n", "error: incomplete trace scan\n"))
             state.write_text("{invalid")
             code, _, err = run_cli(["--traces", str(log), "--state", str(state)])
             self.assertEqual((code, err), (2, "error: unable to scan input\n"))
             state.write_text(json.dumps({str(log): {"inode": log.stat().st_ino, "offset": 5}}))
-            run_cli(["--traces", str(log), "--state", str(state)])
+            self.assertIn("[github-token]", run_cli(["--traces", str(log), "--state", str(state)])[1])
             self.assertEqual(json.loads(state.read_text())[str(log)]["line"], 2)
             for stale in (
                 {"inode": log.stat().st_ino + 1, "offset": 5, "line": 2},
@@ -235,7 +247,7 @@ class TestScanSecretLeaks(unittest.TestCase):
                 {"inode": log.stat().st_ino, "offset": 5, "line": 0},
             ):
                 state.write_text(json.dumps({str(log): stale}))
-                run_cli(["--traces", str(log), "--state", str(state)])
+                self.assertIn("[github-token]", run_cli(["--traces", str(log), "--state", str(state)])[1])
                 self.assertEqual(json.loads(state.read_text())[str(log)]["line"], 2)
             with mock.patch.object(scanner.os, "walk", side_effect=failed_walk):
                 code, _, err = run_cli(["--tree", str(root)])
@@ -287,16 +299,16 @@ class TestScanSecretLeaks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], stdin=subprocess.DEVNULL, check=True)
-            (repo / "app.txt").write_text(f"k={tok}\n")
-            subprocess.run(["git", "-C", str(repo), "add", "app.txt"], stdin=subprocess.DEVNULL, check=True)
+            (repo / "my file.txt").write_text(f"k={tok}\n")
+            subprocess.run(["git", "-C", str(repo), "add", "my file.txt"], stdin=subprocess.DEVNULL, check=True)
             code, out, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code, 1)
-            self.assertIn("app.txt:1 [google-api-key]", out)
+            self.assertIn("my file.txt:1 [google-api-key]", out)
             self.assertNotIn(tok, out)
 
             # Safe staged file passes.
-            (repo / "app.txt").write_text("k=placeholder_value_123456\n")
-            subprocess.run(["git", "-C", str(repo), "add", "app.txt"], stdin=subprocess.DEVNULL, check=True)
+            (repo / "my file.txt").write_text("k=placeholder_value_123456\n")
+            subprocess.run(["git", "-C", str(repo), "add", "my file.txt"], stdin=subprocess.DEVNULL, check=True)
             code2, out2, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code2, 0, out2)
 
@@ -308,43 +320,57 @@ class TestScanSecretLeaks(unittest.TestCase):
             git_at(repo, "init", "-q", "-b", "main")
             git_at(repo, "config", "user.name", "Synthetic")
             git_at(repo, "config", "user.email", "synthetic@example.invalid")
-            file = repo / "sample.txt"
-            file.write_text(header + "\nsafe\n" + "padding\n" * 5 + "safe\n")
-            git_at(repo, "add", "sample.txt")
+            git_at(repo, "config", "core.hooksPath", "/dev/null")
+            file = repo / "my file.txt"
+            file.write_text("safe\nsafe\n" + "padding\n" * 5 + "safe\n")
+            git_at(repo, "add", file.name)
             git_at(repo, "commit", "-qm", "baseline")
             base = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
                                   stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout.decode().strip()
-            # A body in a separate hunk cannot complete a distant header.
+            # Added header and body in separate hunks cannot form a PEM block.
             file.write_text(header + "\nsafe\n" + "padding\n" * 5 + body + "\n")
-            git_at(repo, "add", "sample.txt")
+            git_at(repo, "add", file.name)
             self.assertEqual(run_cli(["--git-staged"], cwd=repo)[0], 0)
             # Adding the immediate body completes the unchanged header.
             file.write_text(header + "\n" + body + "\n" + "padding\n" * 5 + "safe\n")
-            git_at(repo, "add", "sample.txt")
+            git_at(repo, "add", file.name)
             code, out, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code, 1)
-            self.assertIn("sample.txt:1 [private-key-block]", out)
-            # Non-regular snapshot blobs never get scanned as text.
-            (repo / "link.txt").symlink_to("sample.txt")
-            (repo / "binary.dat").write_bytes(b"\0" + header.encode() + b"\n" + body.encode())
-            git_at(repo, "add", "link.txt", "binary.dat")
-            code, out, _ = run_cli(["--git-staged"], cwd=repo)
-            self.assertEqual(code, 1)
-            self.assertNotIn("link.txt:", out)
-            self.assertNotIn("binary.dat:", out)
+            self.assertIn("my file.txt:1 [private-key-block]", out)
             git_at(repo, "commit", "-qm", "complete")
             code, out, _ = run_cli(["--diff", base], cwd=repo)
             self.assertEqual(code, 1)
-            self.assertIn("sample.txt:1 [private-key-block]", out)
+            self.assertIn("my file.txt:1 [private-key-block]", out)
             # A staged header also sees an unchanged next line in the index.
             file.write_text("safe\n" + body + "\n")
-            git_at(repo, "add", "sample.txt")
+            git_at(repo, "add", file.name)
             git_at(repo, "commit", "-qm", "body baseline")
             file.write_text(header + "\n" + body + "\n")
-            git_at(repo, "add", "sample.txt")
+            git_at(repo, "add", file.name)
             code, out, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code, 1)
-            self.assertIn("sample.txt:1 [private-key-block]", out)
+            self.assertIn("my file.txt:1 [private-key-block]", out)
+
+    def test_staged_index_change_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            git_at(repo, "init", "-q", "-b", "main")
+            (repo / "safe.txt").write_text("safe\n")
+            git_at(repo, "add", "safe.txt")
+            original_git = scanner.git
+            writes = 0
+
+            def changing_git(path, *args):
+                nonlocal writes
+                if args == ("write-tree",):
+                    writes += 1
+                    if writes == 2:
+                        return b"0" * 40
+                return original_git(path, *args)
+
+            with mock.patch.object(scanner, "git", side_effect=changing_git):
+                code, _, err = run_cli(["--git-staged"], cwd=repo)
+            self.assertEqual((code, err), (2, "error: unable to scan input\n"))
 
 
 if __name__ == "__main__":

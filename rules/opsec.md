@@ -41,12 +41,15 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
 
 ## Self-hosted file sharing and encrypted communications
 
-- Use gated self-hosted file sharing by default for internal reports, logs,
-  datasets, bundles, and deliverables. Apply access gates, expiration, and
-  download limits appropriate to the contents.
-- Obtain an explicit operator decision before any sensitive-data egress other
-  than credentials, as required by [core rules](core.md#security). Do not
-  silently allow or categorically ban sensitive-data egress other than credentials.
+- Use a private-by-default, end-to-end encrypted self-hosted service for internal
+  reports, logs, datasets, bundles, and deliverables. Gate each share with an
+  explicit password, one-time code, or passkey; set an expiration TTL and cap
+  downloads for sensitive drops.
+- Obtain an explicit operator decision before sensitive-data egress other than
+  credentials, as required by [core rules](core.md#security). When a gated
+  self-hosted link is available, do not upload internal artifacts or logs to
+  third-party drives, public links, pastebins, or chat attachments unless that
+  decision explicitly permits the channel.
 - Send raw credentials or recovery material only through verified end-to-end
   encrypted channels (such as Signal, verified Matrix E2EE, or encrypted blobs
   on the self-hosted file service with decryption material sent on a separate
@@ -73,7 +76,8 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
 - Run `python3 -B ~/house-rules/scripts/scan_secret_leaks.py --git-staged`
   from the target project checkout in pre-commit hooks. Substitute your
   configured House Rules checkout path if it differs from `~/house-rules`.
-- Before sharing, scan the exact unpacked publication inputs with `--tree .`
+- Before uploading artifacts or sharing bundles, scan the exact unpacked
+  publication inputs with `--tree .`
   or `--files`. The scanner excludes build/cache directories, template env
   filenames, and binary/media suffixes. Explicit archive inputs are rejected
   with exit code `2`; unpack and scan their contents.
@@ -89,8 +93,9 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
   only). Quarantine confirmed hits in `0700` storage. Immediately before
   rotating or revoking a credential, state the exact asset and effect and
   obtain explicit confirmation for that action
-  ([core rules](core.md#protected-operator-assets)). Delete raw records only
-  with explicit approval that identifies the exact target records.
+  ([core rules](core.md#protected-operator-assets)). Complete and confirm
+  rotation or revocation before deleting raw records. Delete only with separate
+  explicit approval that identifies the exact target records.
 
 ## Quick audit checklist
 
@@ -98,7 +103,9 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
 - Secret files `0600` inside `0700` dirs; ignored and untracked in Git; no
   secret copies in handoff/worktree/debug directories or build contexts.
 - `check_public_infra_leaks.py` and `scan_secret_leaks.py` exit `0` on staged
-  diffs, commit messages, outgoing PR/issue text, and shared bundles.
+  diffs, commit messages, outgoing PR/issue text, and exact unpacked publication inputs.
 - Control hosts default-deny with zero wildcard allow rules and hardened SSH.
-- Shares use gated self-hosted file sharing; secrets cross E2EE channels only.
+- Verify the default gated self-hosted sharing channel, or honor an explicit
+  operator decision for another channel permitted by [core rules](core.md#security).
+  Secrets cross end-to-end encrypted channels only.
 - Agent traces kept `0700`/`0600` locally and scanned with crash-safe offsets.
