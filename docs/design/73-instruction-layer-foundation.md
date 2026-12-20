@@ -131,7 +131,7 @@ Historical citations name their pinned commit and retain that commit's filename.
 
 - [<HOUSE_RULES_ROOT>/skills/pr-ready/scripts/test_prompt.py](../../skills/pr-ready/scripts/test_prompt.py) reads the renamed index.
   Its existing pins continue to verify the unchanged purpose, precedence, rule inventory, skill triggers and reset-loading sentence.
-- [<HOUSE_RULES_ROOT>/scripts/test_sync.py](../../scripts/test_sync.py) uses `<fixture root>/INDEX.md` and the unchanged seven-rule inventory.
+- [<HOUSE_RULES_ROOT>/scripts/test_sync_core.py](../../scripts/test_sync_core.py) uses `<fixture root>/INDEX.md` and the unchanged seven-rule inventory.
   Tests cover stale old index pointers, the renamed index without an old-index fallback, and missing always-loaded files.
 - Tests pin the existing global block wording, House Rules' portable pointer, and the managed-repository three-line loader.
   Tests also pin the unchanged sentences around the index rename in PREFERENCES.md and prompts/util/transcript-gaps.md.

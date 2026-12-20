@@ -289,7 +289,7 @@ The existing files are:
 - [skills/agent-lanes/SKILL.md](../../skills/agent-lanes/SKILL.md): dispatch guidance and description.
 - [INSTALL-AGENTS.md](../../INSTALL-AGENTS.md): specialist-home installation instructions.
 - [scripts/sync.py](../../scripts/sync.py): specialist-home parsing and verification.
-- [scripts/test_sync.py](../../scripts/test_sync.py): specialist-home regression tests.
+- [scripts/test_sync_core.py](../../scripts/test_sync_core.py): specialist-home regression tests.
 - [.github/workflows/checks.yml](../../.github/workflows/checks.yml): launcher test invocation.
 
 The proposed new files are `skills/agent-lanes/scripts/specialist.py` and `skills/agent-lanes/scripts/test_specialist.py`.
@@ -339,7 +339,7 @@ The launcher tests cover explicit MCP configuration forwarding only for a qualif
 The launcher tests distinguish required skill text in a pack from forbidden discovered skills.
 The launcher tests check refusal of read-only roles without qualified host or tool write prevention, including a prompt-only Kimi configuration.
 
-[scripts/test_sync.py](../../scripts/test_sync.py) gains tests for specialist-key parsing, conflicting home registrations, specialist-home findings and exclusion from normal installation checks.
+[scripts/test_sync_core.py](../../scripts/test_sync_core.py) gains tests for specialist-key parsing, conflicting home registrations, specialist-home findings and exclusion from normal installation checks.
 The proposed text test checks the agent-lanes profile heading and skill-identification guidance.
 The prompt-building design owns tests for shared-rule omission and Git-object-only assembly.
 
