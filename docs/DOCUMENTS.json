@@ -18,8 +18,7 @@
     },
     {
       "path": "CUSTOM.md",
-      "kind": "other",
-      "reason": "Maintained custom overlay contract and operator guide; it is not a design or specification corpus."
+      "kind": "design"
     },
     {
       "path": "INDEX.md",
@@ -1388,6 +1387,47 @@
             "acceptance-evidence"
           ],
           "summary": "See the planned demonstrations for each requirement.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        }
+      ],
+      "scenarios": []
+    },
+    {
+      "id": "custom-overlay",
+      "title": "Custom overlay contract",
+      "status": "draft",
+      "purpose": "Compose public House Rules with machine-local skills and policies.",
+      "audience": "House Rules maintainers and plugin installers.",
+      "scope": "Custom overlay layout, precedence, policy delivery and public/private boundary.",
+      "non_goals": "Changing host controls or repository-specific rules.",
+      "navigation": {
+        "path": "CUSTOM.md",
+        "region": "custom-overlay"
+      },
+      "sections": [
+        {
+          "id": "custom-overlay",
+          "path": "CUSTOM.md",
+          "anchor": "custom-overlay",
+          "roles": [
+            "evidence",
+            "constraints",
+            "tour",
+            "mechanism",
+            "ownership",
+            "integration",
+            "requirements",
+            "decisions",
+            "alternatives",
+            "questions",
+            "rollout",
+            "work-packages",
+            "reference",
+            "acceptance",
+            "acceptance-evidence"
+          ],
+          "summary": "Read the overlay layout, precedence, policy delivery and hygiene boundary.",
           "prerequisites": [],
           "explanatory_dependencies": []
         }

@@ -13,8 +13,8 @@ plugin bundles or skill links when installing or validating locally.
 | Target | Wrapper files | Native install / validation path |
 |---|---|---|
 | Antigravity (`agy`) | `plugins/agy/plugin.json`, `rules/AGENTS.md`, `hooks.json`, `README.md` | Materialize `skills/` (plus `custom/skills/` when enabled) and run `agy plugin validate <bundle> --strict` |
-| Claude Code | `plugins/claude-code/.claude-plugin/plugin.json`, `hooks/hooks.json`, `README.md` | Materialize `skills/`, `rules/`, and `LICENSE`, then run `claude plugin validate <bundle>` |
-| Codex | `plugins/codex/hooks.json`, `README.md` | Thin skill linker for `~/.agents/skills/` (`skills/*` + `custom/skills/*`) and `~/.codex*/hooks.json` |
+| Claude Code | `plugins/claude-code/.claude-plugin/plugin.json`, `README.md` | Materialize `skills/`, `rules/`, `LICENSE`, and generated `hooks/hooks.json`, then run `claude plugin validate <bundle>` |
+| Codex | `plugins/codex/README.md` | Thin skill linker for `~/.agents/skills/` (`skills/*` + `custom/skills/*`) and generated `hooks.json` |
 
 ## Parallel Operation During Migration
 
@@ -33,6 +33,6 @@ agy plugin validate .tmp/plugins/agy --strict --json
 claude plugin validate .tmp/plugins/claude-code
 ```
 
-`--include-custom` adds custom skills. Claude Code also copies the effective machine policy index and rules. Hooks select `house_rules.config_home()/custom/INDEX.md` when it exists, otherwise `<house-rules-root>/custom/INDEX.md`; external policy roots cannot be delivered by those hooks. Antigravity uses its selected custom root for both skills and policy paths.
+`--include-custom` adds custom skills. Claude Code copies policy files from `house_rules.config_home()/custom`. Hooks can fall back to `<house-rules-root>/custom/INDEX.md`, but policy-bearing Claude Code and Codex overlays require the global index so pinned revisions retain policies. Create/link `~/.config/house-rules/custom/INDEX.md` or run `house-rules install`. Antigravity uses its selected custom root for skills and policy paths.
 
 For Codex skill links, append `--link-codex-skills ~/.agents/skills --dry-run` to preview. The bundle under `--out` is still assembled. Remove `--dry-run` to apply the link changes.

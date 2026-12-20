@@ -103,11 +103,11 @@ def copy_prompts_tree(source_root, bundle):
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
 
 
-def copy_governing_docs(source_root, bundle):
+def copy_governing_docs(source_root, bundle, *, copy_rules=True):
     for name in DOCS:
         if (source_root / name).is_file():
             shutil.copy2(source_root / name, bundle / name)
-    for directory in ("rules", "docs"):
+    for directory in (("rules", "docs") if copy_rules else ("docs",)):
         src = source_root / directory
         if src.is_dir():
             shutil.copytree(src, bundle / directory, dirs_exist_ok=True,
@@ -122,7 +122,7 @@ def generated_hooks(product, python_executable, house_rules_root, command):
         product, python_executable, house_rules_root, house_rules=hook_command)]}
     if on:
         entries["PreToolUse"] = [session_context.build_hook(
-            product, python_executable, house_rules_root, house_rules=hook_command, log=log)]
+            product, python_executable, house_rules_root, log=log)]
     if command is None:
         for event in entries.values():
             for entry in event:
@@ -138,11 +138,11 @@ def machine_overlay(house_rules_root):
 
 
 def check_policy_root(custom_root, machine_root):
-    if custom_root and custom_root.resolve() != machine_root.resolve() and (
-            (custom_root / "INDEX.md").is_file() or
-            any((custom_root / "rules").glob("*.md"))):
-        raise ValueError(f"custom policy root {custom_root} cannot be delivered by generated hooks; "
-                         f"use {machine_root} or omit policy files")
+    if (custom_root / "INDEX.md").is_file() or any((custom_root / "rules").glob("*.md")):
+        if not (machine_root / "INDEX.md").is_file() or custom_root.resolve() != machine_root.resolve():
+            raise ValueError(f"custom policy root {custom_root} cannot be delivered by generated hooks; "
+                             f"create/link {machine_root / 'INDEX.md'} or run house-rules install, "
+                             f"and keep policies in {machine_root}")
 
 
 def assemble_agy(source_root, out_dir, *, python_executable, house_rules_root,
@@ -152,11 +152,10 @@ def assemble_agy(source_root, out_dir, *, python_executable, house_rules_root,
     if bundle.exists():
         shutil.rmtree(bundle)
     (bundle / "rules").mkdir(parents=True)
-    copy_governing_docs(source_root, bundle)
-    for rule in (bundle / "rules").glob("*.md"):
-        if rule.name != "AGENTS.md":
-            rule.write_text("---\ntrigger: manual\n---\n" + rule.read_text(encoding="utf-8"),
-                            encoding="utf-8")
+    copy_governing_docs(source_root, bundle, copy_rules=False)
+    for rule in (source_root / "rules").glob("*.md"):
+        (bundle / "rules" / rule.name).write_text(
+            "---\ntrigger: manual\n---\n" + rule.read_text(encoding="utf-8"), encoding="utf-8")
     shutil.copy2(template_dir / "plugin.json", bundle / "plugin.json")
     shutil.copy2(template_dir / "README.md", bundle / "README.md")
     (bundle / "hooks.json").write_text(
@@ -199,7 +198,7 @@ def assemble_claude_code(source_root, out_dir, *, python_executable, house_rules
         encoding="utf-8",
     )
     if include_custom:
-        copy_custom_rules(source_root, bundle / "rules", custom_root=machine_overlay(house_rules_root))
+        copy_custom_rules(source_root, bundle / "rules", custom_root=house_rules.config_home() / "custom")
     skills = discover_skills(source_root, include_custom=include_custom, custom_root=custom_root)
     materialize_skills(skills, bundle / "skills")
     return {"target": "claude-code", "bundle": str(bundle), "skills": sorted(skills)}
@@ -279,9 +278,16 @@ def assemble_codex(source_root, out_dir, *, python_executable, house_rules_root,
             overlay_root / "skills",
             house_rules_root / "custom" / "skills",
         ]
+        receipt = house_rules.config_home() / "codex-plugin-links.json"
+        records = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
+        allowed_roots.extend(Path(root) for root in records.get(str(Path(codex_skills_dir).resolve()), []))
         report["link_result"] = link_codex_skills(
             skills, codex_skills_dir, allowed_roots, dry_run=dry_run
         )
+        if not dry_run:
+            records[str(Path(codex_skills_dir).resolve())] = [str((overlay_root / "skills").resolve())]
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+            receipt.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     return report
 
 
@@ -299,7 +305,8 @@ def parse_args(argv=None):
     parser.add_argument("--include-custom", action="store_true",
                         help="Include custom/skills and custom/rules overlay if present")
     parser.add_argument("--custom-root", type=Path,
-                        help="Override custom/ overlay directory (defaults to <source-root>/custom)")
+                        help="Custom overlay: defaults to <house-rules-root>/custom for agy; "
+                             "Claude Code/Codex policies use house_rules.config_home()/custom")
     parser.add_argument("--link-codex-skills", type=Path,
                         help="Optional ~/.agents/skills destination to symlink discovered skills")
     parser.add_argument("--dry-run", action="store_true",
@@ -318,14 +325,17 @@ def main(argv=None):
     selected = TARGETS if args.target == "all" else (args.target,)
     overlay_root = custom_root or house_rules_root / "custom"
     machine_root = machine_overlay(house_rules_root)
-    if out_dir.resolve() == source_root:
-        raise ValueError(f"output path {out_dir.resolve()} overlaps assembly input {source_root}")
+    runtime_root = house_rules_root.resolve()
+    if out_dir.resolve() in (source_root, runtime_root):
+        raise ValueError(f"output path {out_dir.resolve()} overlaps assembly input checkout")
     inputs = [path.resolve() for path in (overlay_root, machine_root,
-              *(source_root / name for name in ("plugins", "skills", "prompts", "rules", "docs")))]
+              *(source_root / name for name in ("plugins", "skills", "prompts", "rules", "docs")),
+              *(house_rules_root / name for name in ("plugins", "skills", "prompts", "rules", "docs", "custom")))]
     for target in selected:
         bundle = (out_dir / target).resolve()
-        if bundle == source_root or bundle in source_root.parents:
-            raise ValueError(f"bundle path {bundle} overlaps assembly input {source_root}")
+        if any(bundle == root or bundle in root.parents
+               for root in (source_root, runtime_root, Path(os.path.abspath(house_rules_root)))):
+            raise ValueError(f"bundle path {bundle} overlaps assembly input checkout")
         for source in inputs:
             if bundle == source or bundle in source.parents or source in bundle.parents:
                 raise ValueError(f"bundle path {bundle} overlaps assembly input {source}")
@@ -336,7 +346,10 @@ def main(argv=None):
                          not command.is_file() or not os.access(command, os.X_OK)):
         raise ValueError("--command needs an executable absolute path to house-rules")
     if args.include_custom and any(target in selected for target in ("claude-code", "codex")):
-        check_policy_root(custom_root, machine_root)
+        configured_root = house_rules.config_home() / "custom"
+        check_policy_root(machine_root, configured_root)
+        if custom_root is not None:
+            check_policy_root(custom_root, configured_root)
     results = []
     if "agy" in selected:
         results.append(assemble_agy(
@@ -364,7 +377,9 @@ def main(argv=None):
             print(f"{item['target']}: {item['bundle']} ({len(item['skills'])} skills)")
             if "link_result" in item:
                 link_res = item["link_result"]
-                print(f"  link={len(link_res['planned_link'])} unlink={len(link_res['planned_unlink'])} "
+                labels = ("planned_link", "planned_unlink") if link_res["dry_run"] else ("linked", "unlinked")
+                print(f"  {'dry-run: ' if link_res['dry_run'] else ''}{labels[0]}={len(link_res['planned_link'])} "
+                      f"{labels[1]}={len(link_res['planned_unlink'])} "
                       f"unchanged={len(link_res['unchanged'])} skipped={len(link_res['skipped'])}")
     return 0
 

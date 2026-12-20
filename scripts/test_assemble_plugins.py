@@ -64,6 +64,8 @@ class AssemblePluginsTest(unittest.TestCase):
             out = Path(tmp) / "out"
             root.mkdir()
             self._build_fixture(root)
+            machine = Path(self.config.name) / "house-rules" / "custom"
+            shutil.copytree(root / "custom", machine)
             for unsafe in (root, root / "plugins", root / "skills", root / "custom"):
                 with self.assertRaisesRegex(ValueError, "overlaps assembly input"):
                     assemble_plugins.main(["--source-root", str(root), "--out", str(unsafe), "--target", "agy"])
@@ -115,8 +117,7 @@ class AssemblePluginsTest(unittest.TestCase):
                 self.assertNotIn("<PYTHON>", raw)
                 self.assertNotIn("<HOUSE_RULES_ROOT>", raw)
                 json.loads(raw)
-            machine = Path(self.config.name) / "house-rules" / "custom"
-            (machine / "rules").mkdir(parents=True)
+            (machine / "rules").mkdir(parents=True, exist_ok=True)
             (machine / "INDEX.md").write_text("# Machine\n")
             (machine / "rules" / "machine.md").write_text("# Machine rule\n")
             assemble_plugins.main(["--source-root", str(root), "--out", str(out),
@@ -169,6 +170,8 @@ class AssemblePluginsTest(unittest.TestCase):
             self.assertTrue(stale.is_symlink())
 
             buf = io.StringIO()
+            machine = Path(self.config.name) / "house-rules" / "custom"
+            shutil.copytree(root / "custom", machine)
             with redirect_stdout(buf):
                 rc = assemble_plugins.main([
                     "--source-root", str(root),
@@ -184,7 +187,7 @@ class AssemblePluginsTest(unittest.TestCase):
             self.assertEqual([s["name"] for s in link_res["skipped"]], ["alpha", "gamma"])
             self.assertEqual((agents_skills / "alpha").resolve(), (root / "skills" / "beta").resolve())
             self.assertEqual((agents_skills / "beta").resolve(),
-                             (root / "custom" / "skills" / "beta").resolve())
+                             (machine / "skills" / "beta").resolve())
             self.assertFalse(stale.is_symlink())
 
     def test_codex_skill_linker_recognizes_symlinked_house_rules_root(self):
@@ -234,6 +237,8 @@ class AssemblePluginsTest(unittest.TestCase):
                 self.assertIn(f"{command} exec --hook scripts/session_context.py",
                               hooks["SessionStart"][0]["hooks"][0]["command"])
                 self.assertIn(f"--log {tmp}/build.log", hooks["PreToolUse"][0]["hooks"][0]["command"])
+                self.assertIn("scripts/checks/build_hook.py", hooks["PreToolUse"][0]["hooks"][0]["command"])
+                self.assertNotIn("exec --hook", hooks["PreToolUse"][0]["hooks"][0]["command"])
             (root / "custom" / "sync.env").write_text("BUILD_HOOK=off\n")
             with patch.object(assemble_plugins.shutil, "which", return_value=None):
                 assemble_plugins.main(["--source-root", str(root), "--out", str(out),
@@ -245,6 +250,75 @@ class AssemblePluginsTest(unittest.TestCase):
                 self.assertIn("scripts/house_rules.py exec --hook scripts/session_context.py",
                               hooks["SessionStart"][0]["hooks"][0]["command"])
             self.assertNotIn("custom/INDEX.md", (out / "agy" / "rules" / "AGENTS.md").read_text())
+
+    def test_runtime_checkout_guard_and_read_only_agy_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, runtime = Path(tmp) / "source", Path(tmp) / "runtime"
+            root.mkdir()
+            runtime.mkdir()
+            self._build_fixture(root)
+            (runtime / "skills").mkdir()
+            (runtime / "custom").mkdir()
+            for out in (runtime, runtime / "skills", runtime / "custom"):
+                with self.assertRaisesRegex(ValueError, "overlaps assembly input"):
+                    assemble_plugins.main(["--source-root", str(root), "--house-rules-root", str(runtime),
+                                           "--target", "agy", "--out", str(out)])
+            rule = root / "rules" / "core.md"
+            rule.chmod(0o444)
+            out = root / ".tmp" / "plugins"
+            assemble_plugins.main(["--source-root", str(root), "--house-rules-root", str(runtime),
+                                   "--target", "agy", "--out", str(out)])
+            self.assertTrue((out / "agy" / "rules" / "core.md").read_text().startswith("---\ntrigger: manual\n---\n"))
+            rule.chmod(0o644)
+
+    def test_policy_overlay_requires_global_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, out = Path(tmp) / "repo", Path(tmp) / "out"
+            root.mkdir()
+            self._build_fixture(root)
+            for target in ("claude-code", "codex"):
+                with self.assertRaisesRegex(ValueError, "create/link"):
+                    assemble_plugins.main(["--source-root", str(root), "--target", target,
+                                           "--out", str(out), "--include-custom"])
+            external = Path(tmp) / "external"
+            (external / "skills").mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "create/link"):
+                assemble_plugins.main(["--source-root", str(root), "--target", "codex",
+                                       "--out", str(out), "--include-custom", "--custom-root", str(external)])
+            global_custom = Path(self.config.name) / "house-rules" / "custom"
+            global_custom.mkdir(parents=True)
+            (global_custom / "INDEX.md").write_text("# Global\n")
+            assemble_plugins.main(["--source-root", str(root), "--target", "claude-code",
+                                   "--out", str(out), "--include-custom"])
+            self.assertEqual((out / "claude-code" / "rules" / "custom-INDEX.md").read_text(), "# Global\n")
+
+    def test_codex_reconciles_deselected_external_overlay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, external, out, links = (Path(tmp) / name for name in ("repo", "external", "out", "links"))
+            root.mkdir()
+            self._build_fixture(root)
+            global_custom = Path(self.config.name) / "house-rules" / "custom"
+            global_custom.mkdir(parents=True)
+            (global_custom / "INDEX.md").write_text("# Global\n")
+            (external / "skills" / "beta").mkdir(parents=True)
+            (external / "skills" / "gamma").mkdir()
+            for name in ("beta", "gamma"):
+                (external / "skills" / name / "SKILL.md").write_text(f"# {name}\n")
+            base = ["--source-root", str(root), "--target", "codex", "--out", str(out),
+                    "--link-codex-skills", str(links), "--custom-root", str(external)]
+            assemble_plugins.main([*base, "--include-custom"])
+            receipt = Path(self.config.name) / "house-rules" / "codex-plugin-links.json"
+            before = receipt.read_text()
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                assemble_plugins.main([*base, "--dry-run"])
+            self.assertIn("dry-run: planned_link=1 planned_unlink=1", buf.getvalue())
+            self.assertEqual(receipt.read_text(), before)
+            self.assertTrue((links / "gamma").is_symlink())
+            with redirect_stdout(buf):
+                assemble_plugins.main(base)
+            self.assertFalse((links / "gamma").is_symlink())
+            self.assertEqual((links / "beta").resolve(), (root / "skills" / "beta").resolve())
 
 
 if __name__ == "__main__":

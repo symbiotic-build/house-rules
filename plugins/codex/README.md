@@ -3,9 +3,9 @@
 This adapter connects Codex CLI homes (`$CODEX_HOME` / `~/.codex*`) and `~/.agents/skills/` to the neutral House Rules core and optional `custom/` overlay without duplicating files or overwriting third-party skills.
 
 - **Skills (`~/.agents/skills/`):** symlinks each `skills/<name>` and `custom/skills/<name>` directory (`custom/` wins on name conflict), skipping any unrelated entry not owned by House Rules.
-- **Hooks (`~/.codex*/hooks.json`):** assembly generates `SessionStart` and optional `PreToolUse` through the shared hook generators. `BUILD_HOOK=off` omits `PreToolUse`; `BUILD_HOOK_LOG` sets its log path.
+- **Hooks (`~/.codex*/hooks.json`):** assembly generates `hooks.json` with `SessionStart` and optional `PreToolUse` through the shared hook generators. `BUILD_HOOK=off` omits `PreToolUse`; `BUILD_HOOK_LOG` sets its log path.
 
-With `--include-custom`, skills come from the selected custom root. The policy index comes from `house_rules.config_home()/custom/INDEX.md` when present, otherwise `<house-rules-root>/custom/INDEX.md`. An external `--custom-root` with policy files is refused because the hooks cannot load them.
+With `--include-custom`, skills come from the selected custom root. Hooks may fall back to `<house-rules-root>/custom/INDEX.md`, but a policy-bearing overlay requires `house_rules.config_home()/custom/INDEX.md` and policies in that global directory. Create/link `~/.config/house-rules/custom/INDEX.md` or run `house-rules install` before assembly.
 
 ## Assemble / Preview Links
 
@@ -21,3 +21,4 @@ python3 scripts/assemble_plugins.py --target codex --out .tmp/plugins --include-
 ```
 
 `--dry-run` still assembles `--out`; it previews skill links and stale House Rules link removal without changing the skill destination.
+Applied runs record owned skill roots in `house_rules.config_home()/codex-plugin-links.json` so deselecting an external overlay removes stale links and restores same-name public skills. `--custom-root <prev>` without `--include-custom` also reconciles links from a previous external root.
