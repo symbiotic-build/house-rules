@@ -128,3 +128,8 @@ runner receives batch, whole prompt, optional decisions path and rules checkout 
 arguments; choose its native model invocation locally, and save reports only in the
 state directory. Configure scheduler failure reporting locally. A failed comparison
 leaves its batch available for a manual rerun. Keep installed schedules untracked.
+
+For periodic rule evolution, pair this extraction with a full-corpus review of recurring
+agent failure modes across recent logs and any pinned upstream watch diffs. Treat every
+candidate rule as a proposal gated on observed failures or benchmark evidence rather than
+speculation.

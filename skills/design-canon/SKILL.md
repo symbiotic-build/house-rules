@@ -102,6 +102,9 @@ model stack in an unrelated application.
 - Prefer local models for private processing where hardware allows (e.g. MLX/Ollama on
   Apple Silicon), with hardware-adaptive local/cloud routing and local redaction before
   any cloud egress. Egress itself follows rules/core.md §Security.
+- **Misuse-resistant defaults.** Make the secure usage the default or only path in APIs
+  and configuration schemas; reject dangerous option combinations at load time instead of
+  relying on documentation warnings.
 
 ## Spec-first UX
 

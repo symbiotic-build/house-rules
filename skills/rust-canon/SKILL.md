@@ -18,6 +18,7 @@ Rules.
 - Feature gates for optional subsystems (`sqlite`, `http`, `cli`, `experimental-*`).
 - Minimal dependencies — hand-roll small things before importing heavy deps. Household set: serde, serde_json,
   thiserror, anyhow, chrono, clap (derive), tokio, reqwest, rusqlite, axum, tracing.
+- For large top-level app or UI crates rebuilt frequently under `--release`, set `[profile.release.package.<app>] codegen-units = 256` so incremental release LLVM codegen stays parallel; reserve lower CGUs for a dedicated release or benchmark profile only when measurements justify the compile time.
 
 ## Code rules
 
@@ -51,6 +52,12 @@ Zero warnings is the bar. The repo's architecture guard scripts, if any, run aft
 structural changes. Env-mutating tests use `#[serial(env)]`; test data follows
 rules/core.md §Security. Fixtures are date-relative (no fixture rot).
 
+## WASM and FFI builds
+
+- Separate fast local iteration (`--dev` / `--fast`, incremental build without `wasm-opt`) from ship builds (`--release` / `--ship`, with `wasm-opt -O2`), and log per-phase timings (`cargo`, `wasm-bindgen`, `wasm-opt`) so the real bottleneck stays visible.
+- Publish each WASM build as one complete generation (`.wasm`, `.js`, and binding outputs staged together under a generation directory and switched via a generation manifest or atomic symlink swap into `dist/`) so live dev servers select all matching files from one complete generation rather than mixing outputs across builds.
+- Do not set `strip = true` or `strip = "symbols"` in Cargo profiles consumed by `wasm-bindgen`: stripping drops the WASM `target_features` custom section before `wasm-bindgen` reads it. Let `wasm-opt` strip after `wasm-bindgen`.
+
 ## Config layering (default for Rust products)
 
 ```
@@ -76,6 +83,10 @@ Apply this section only to components that actually use models; do not add a mod
 - Local inference and cloud egress: skill `design-canon` §Security & sovereignty.
 - Inspect the configured credential provider without displaying values; credential
   storage and diagnostic capture follow rules/core.md §Security.
+
+## Security
+
+Rust-specific security checks (`// SAFETY:` soundness invariants, `Send`/`Sync` and locks across `.await`, panic-DoS and unbounded allocations, `cargo-fuzz` for untrusted parsers, and `Zeroize` / `ZeroizeOnDrop` for secrets) live in [Rust canon](../../prompts/skills/rust-canon.md).
 
 ## Storage
 

@@ -19,9 +19,14 @@ Audit statically in your own sandbox. Do not edit files. Do not build, test or r
 code there: your sandbox reaches the model provider. Read and search only.
 External-write authority follows [External writes](../util/external-writes.md).
 
-1. **Read the open ranges.** Read each open file range with your read and search tools, a
-   bounded range at a time. Follow the dependencies the task part names and any file whose
-   lines decide the unit's result. Stop reading before the time budget the task part states,
+1. **Read the open ranges.** Use symbol, call-site and pattern searches to prioritize
+   deciding code, then continue reading every assigned open file range in bounded chunks
+   of at most about 200 lines per read until the wave's time budget ends (never read a
+   whole large file in one call). Follow the dependencies the task part names and any file
+   whose lines decide the unit's result. For non-code files (fixtures, generated archives,
+   binary or data files, changelogs), record search results or short bounded ranges instead
+   of full reads. Batch independent reads and searches in the same turn to use few turns.
+   Stop reading before the time budget the task part states,
    and report what you checked; an unfinished file continues in the next auditor's turn.
    When the task part supplies `relations`, check that each dependent still holds under the
    unit's outputs. Check each shared state against its other writers for ordering, locking
@@ -34,6 +39,10 @@ External-write authority follows [External writes](../util/external-writes.md).
 3. **Report findings.** Report each defect you can trace in the code. Give its location, the
    deciding lines and the smallest fix, and apply the [finding rules](../util/finding-rules.md).
    Report findings without a severity level; the rating stage rates kept findings after triage.
+4. **Hunt variants.** After confirming a defect, extract its root cause, verify an exact
+   pattern hits the known site, and generalize one element at a time (using Fathom
+   `code_search` or `audit_sinks` where available; stop when more than half of matches are
+   noise). Report sibling instances found in scope.
 
 End your final message with the output block the task part specifies, and nothing after it.
 

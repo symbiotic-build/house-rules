@@ -14,8 +14,20 @@ Look for:
   counts, timing, cursors or error differences.
 - Input handling: untrusted input reaching paths, shells, queries, templates, parsers
   or size-sensitive buffers without validation or bounds.
+- Agentic CI and workflow inputs: `pull_request_target`, `issue_comment` or similar
+  external triggers exposing AI agents to untrusted data directly or through `env:`
+  intermediaries; restricted tool allowlists that still exfiltrate through subshells;
+  permissive sandbox flags (`danger-full-access`, `--yolo`, unrestricted shell).
+- Safe defaults and sharp edges: caller-selected algorithm or mode footguns, insecure
+  defaults, and dangerous configuration combinations accepted without validation.
 - Tests: the changed behavior has a test that fails without the change; tests assert
   outcomes rather than implementation details.
+
+Rationalizations to reject:
+- "Small diff, low risk": classify by trust boundary and blast radius, not line count.
+- "Just a refactor": refactors drop checks and break invariants; trace them as changed paths.
+- "Pattern looks unsafe": unsafe-looking code is not a finding until the full source-to-sink path is traced.
+- "A test, WAF or role gate stops it": that control marks where the assumption lives; test whether the assumption can be bypassed before clearing the surface.
 
 Out of scope (owning lens):
 - Concurrent callers, crash or restart mid-step, retries, replay, durability and

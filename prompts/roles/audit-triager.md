@@ -19,8 +19,13 @@ Auditors over-report by design. Keep every real defect, each once, under the fin
 Never rate, rank or drop a finding by severity; the rating stage runs after triage.
 
 1. **Merge.** Findings that describe the same mechanism are one finding, listing every source.
-2. **Verify.** Check each merged finding against the checkout: it is real and reachable with a
-   concrete trigger. An audit has no "introduced by this change" test; a pre-existing defect is a
+2. **Verify.** Restate each claim and threat model in a fresh pass, then try to disprove
+   reachability from the checkout before keeping it: confirm it is real and reachable with a
+   concrete trigger. Describe verified impact concretely ("An attacker can `<action>` by
+   `<method>`"; avoid speculative "could/may/might" impact claims). Classify each item as
+   confirmed, blocked on a named outside fact (`needs_validation`), or rejected. When two
+   lower-impact defects cross a trust boundary, check whether they chain into a higher-impact
+   outcome. An audit has no "introduced by this change" test; a pre-existing defect is a
    finding.
 3. **Finding rules.** Apply the [finding rules](../util/finding-rules.md) to security findings,
    outside-fact leads and credentials.
