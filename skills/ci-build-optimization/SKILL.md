@@ -104,13 +104,13 @@ builds alongside a shared content-addressed store:
 
 ### Persistent MIR index caching
 
-For automated PR review, check rounds, and whole-repo audits using a compiler-MIR indexer:
+For automated PR review, check rounds, and whole-repo audits using a compiler-MIR indexer that supports persistent snapshot caching and `--source-only` fallback (follow the configured indexer's documentation for its cache env var and index command):
 
-- **Share per-crate & sysroot caches across rounds:** Set the indexer's cache env var to a
+- **Share per-crate & sysroot caches across rounds:** Point the indexer's documented cache env var at a
   persistent host cache directory so `crates/` (`.mirpack` units) and `sysroot/`
   (`.rlib` archives) survive ephemeral PR worktree cleanup and accelerate incremental
   check rounds.
-- **Isolate immutable snapshots per repo & commit:** Write index outputs into
+- **Isolate immutable snapshots per repo & commit:** Write the indexer's snapshot command outputs into
   `<cache>/snapshots/<repo>/<head_sha>/`. Leave shared host cache maintenance to its
   owner; automatically prune only reproducible current-run `target/` and `captures/`
   scratch confirmed unused by any running process or planned step, and run

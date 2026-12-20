@@ -39,7 +39,7 @@ Without the text, the cause stays a guess between a missing permission and a wro
 
 ## Example repository
 
-### 3\. Merge PR #42, the writing-rules change?
+### 3\. Merge [#42](https://github.com/example-org/example-repo/pull/42), the writing-rules change?
 `FACT` An earlier cleanup removed several writing rules without an operator decision; it puts them back. `FACT` It changes only the operator-writing skill and the rules changelog.\
 Agents on this machine use the rules from their next session; CI workers get them only after their House Rules pins move.
 

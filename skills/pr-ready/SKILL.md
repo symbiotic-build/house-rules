@@ -65,7 +65,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   or the CI workflow when none are declared) in CI's build profile. Rust: skill `rust-canon` §Gates.
   When using Rust Forge locally, seed fresh worktrees with `forge worktree seed` and keep
   `FORGE_STORE_VERIFY=1`, while letting release/final CI gates verify LLVM parity (`ci-build-optimization`).
-  Where automated reviews pre-index compiler MIR, persist the indexer cache directory across rounds and
+  Where automated reviews use a compiler-MIR indexer that supports persistent caching and `--source-only` fallback, persist its documented cache directory across rounds and
   fall back cleanly to `--source-only` if MIR indexing is unavailable.
 - Apply the local test scope in [Local builds](../../prompts/skills/local-builds.md).
   Widen targeted checks to dependents when a shared type, trait, schema or public contract
