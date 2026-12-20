@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "<PYTHON> -I <HOUSE_RULES_ROOT>/scripts/checks/build_hook.py codex",
+            "command": "<HOUSE_RULES_COMMAND> exec --hook scripts/checks/build_hook.py codex",
             "timeout": 10
           }
         ]
@@ -17,14 +17,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "<PYTHON> -I <HOUSE_RULES_ROOT>/scripts/session_context.py codex",
+            "command": "<HOUSE_RULES_COMMAND> exec --hook scripts/session_context.py codex",
             "timeout": 10,
             "statusMessage": "Loading House Rules",
             "additionalContextLimit": 0
           },
           {
             "type": "command",
-            "command": "<PYTHON> -I <HOUSE_RULES_ROOT>/scripts/session_context.py approved codex",
+            "command": "<HOUSE_RULES_COMMAND> exec --hook scripts/session_context.py approved codex",
             "timeout": 10,
             "statusMessage": "Listing approved work"
           }

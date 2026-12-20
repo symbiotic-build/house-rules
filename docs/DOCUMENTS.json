@@ -19,7 +19,7 @@
     {
       "path": "CUSTOM.md",
       "kind": "other",
-      "reason": "Repository guide, loader, policy or attribution, not a specification or design document."
+      "reason": "Maintained custom overlay contract and operator guide; it is not a design or specification corpus."
     },
     {
       "path": "INDEX.md",

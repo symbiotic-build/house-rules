@@ -7,28 +7,23 @@ every installed agent harness compose both layers cleanly.
 
 ## Layout
 
-```text
-<house-rules>/
-├── INDEX.md                 # Public shared index (tracked)
-├── rules/                   # Public shared rules (tracked)
-├── skills/                  # Public shared skills (tracked)
-└── custom/                  # Gitignored local/org overlay (never committed)
-    ├── INDEX.md             # Machine-local capability index (copy from CUSTOM-INDEX.example.md)
-    ├── skills/
-    │   └── <name>/SKILL.md  # Local/org skills with no external lifecycle owner
-    ├── rules/
-    │   └── <name>.md        # Local/org policies and private rules (referenced from custom/INDEX.md)
-    └── upstream-watch/      # Local upstream source watchlists and diff snapshots
-```
+The tracked core has [INDEX.md](INDEX.md), [rules/](rules/), and [skills/](skills/).
+The gitignored `custom/` directory holds `INDEX.md` (start from
+[CUSTOM-INDEX.example.md](CUSTOM-INDEX.example.md)), `skills/<name>/SKILL.md`,
+`rules/<name>.md`, and optional `upstream-watch/` notes.
 
 ## Responsibilities
 
-| Path | Owner | Purpose | Tracked in Git? |
-|---|---|---|---|
-| `custom/INDEX.md` | Machine / operator | Local capability inventory, active worker/model pointers, installed receipts, and links to `custom/rules/` | No (gitignored) |
-| `custom/skills/<name>/SKILL.md` | Machine / org | Local skills using standard `SKILL.md` frontmatter (`name`, `description`); additive alongside `skills/` and overrides a same-named public skill when materialized | No (gitignored) |
-| `custom/rules/*.md` | Machine / org | Local or organization policies (private model routing, internal workflow rules, operator decisions) | No (gitignored) |
-| `custom/upstream-watch/` | Machine / operator | Watchlists (such as `sources.json`) and local diff notes against external repositories | No (gitignored) |
+`custom/INDEX.md` lists local capabilities, worker and model pointers, receipts,
+and policy links. `custom/skills/<name>/SKILL.md` uses the public `name` and
+`description` frontmatter. An enabled custom skill replaces a same-named public
+skill during assembly. `custom/rules/<name>.md` holds local policy.
+`custom/upstream-watch/` holds optional local watchlists and diff notes.
+
+## Public names
+
+Custom skill and rule names use lower kebab case, subject first. Skill entry files
+use `SKILL.md`; policy files use `.md`. The machine index is exactly `INDEX.md`.
 
 ## Precedence and Composition
 
@@ -40,10 +35,12 @@ precedence first):
 3. **Local `custom/` overlay & explicit operator choices:** `custom/INDEX.md`, `custom/rules/`, `custom/skills/`, and session instructions.
 4. **Public House Rules core:** `INDEX.md`, `rules/`, `skills/`, `PREFERENCES.md`, and `STRUCTURE.md`.
 
-A local skill under `custom/skills/<name>/` uses the same directory shape as
-`skills/<name>/`. When plugin bundles or skill links are assembled (see
-[plugins/README.md](plugins/README.md)), `custom/skills/` entries are included alongside
-public `skills/`, and a same-named `custom/skills/<name>/` entry takes precedence.
+[Plugin assembly](plugins/README.md) includes custom skills only with
+`--include-custom`. Claude Code and Codex hooks load the policy index from
+`house_rules.config_home()/custom/INDEX.md` when present, otherwise from
+`<house-rules-root>/custom/INDEX.md`. An external `--custom-root` may supply
+skills, but policy files there are refused because hooks cannot deliver them.
+Antigravity uses one overlay root for its skills and rendered policy paths.
 
 ## Public/Private Hygiene Boundary
 

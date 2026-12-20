@@ -32,3 +32,7 @@ python3 scripts/assemble_plugins.py --target all --out .tmp/plugins --include-cu
 agy plugin validate .tmp/plugins/agy --strict --json
 claude plugin validate .tmp/plugins/claude-code
 ```
+
+`--include-custom` adds custom skills. Claude Code also copies the effective machine policy index and rules. Hooks select `house_rules.config_home()/custom/INDEX.md` when it exists, otherwise `<house-rules-root>/custom/INDEX.md`; external policy roots cannot be delivered by those hooks. Antigravity uses its selected custom root for both skills and policy paths.
+
+For Codex skill links, append `--link-codex-skills ~/.agents/skills --dry-run` to preview. The bundle under `--out` is still assembled. Remove `--dry-run` to apply the link changes.
