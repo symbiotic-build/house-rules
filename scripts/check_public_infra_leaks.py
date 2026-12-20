@@ -31,6 +31,7 @@ HOSTNAMES = tuple(re.compile(HOST_BOUNDARY + pattern + HOST_END, re.IGNORECASE) 
 ))
 PATH_END = r"(?=$|[/\s\]})>,;:'\"!?`]|\.(?=$|[\s\]})>,;:'\"!?`]))"
 HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@")
+TREE_SKIP_DIRS = frozenset({".git", "target", "node_modules", ".venv"})
 
 
 class SafeParser(argparse.ArgumentParser):
@@ -167,10 +168,37 @@ def staged_lines(repo):
             number += 1
 
 
+def tree_entries(root):
+    if not root.is_dir():
+        raise ValueError("tree root must be a directory")
+
+    def on_error(error):
+        raise error
+
+    entries = []
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False, onerror=on_error):
+        current = Path(dirpath)
+        kept = []
+        for name in sorted(dirnames):
+            if name in TREE_SKIP_DIRS:
+                continue
+            candidate = current / name
+            if candidate.is_symlink():
+                entries.append(((candidate.relative_to(root)).as_posix(), candidate))
+            else:
+                kept.append(name)
+        dirnames[:] = kept
+        for name in sorted(filenames):
+            candidate = current / name
+            entries.append((candidate.relative_to(root).as_posix(), candidate))
+    return sorted(entries, key=lambda item: item[0])
+
+
 def main(argv=None):
     parser = SafeParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--repo", type=Path)
+    modes.add_argument("--tree", type=Path)
     modes.add_argument("--files", type=Path, nargs="+")
     modes.add_argument("--stdin", action="store_true")
     modes.add_argument("--commit-msg", type=Path)
@@ -202,6 +230,12 @@ def main(argv=None):
                     continue
                 label = safe_source(source, paths, literals, regexes)
                 findings.extend(f"{label}:{number} [{rule}]" for rule in matches(line, paths, literals, regexes))
+        elif args.tree is not None:
+            for relative, path in tree_entries(args.tree):
+                if excluded_path(relative, prefixes):
+                    excluded.add(relative)
+                    continue
+                findings.extend(scan(relative, file_bytes(path), paths, literals, regexes))
         else:
             repo = args.repo or Path.cwd()
             for raw_path in git(repo, "ls-files", "-z").split(b"\0"):
