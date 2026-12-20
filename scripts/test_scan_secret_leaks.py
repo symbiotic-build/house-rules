@@ -146,9 +146,9 @@ class TestScanSecretLeaks(unittest.TestCase):
         tok = "AIza" + "SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456"
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], stdin=subprocess.DEVNULL, check=True)
             (repo / "app.txt").write_text(f"k={tok}\n")
-            subprocess.run(["git", "-C", str(repo), "add", "app.txt"], check=True)
+            subprocess.run(["git", "-C", str(repo), "add", "app.txt"], stdin=subprocess.DEVNULL, check=True)
             code, out, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code, 1)
             self.assertIn("app.txt:1 [google-api-key]", out)
@@ -156,7 +156,7 @@ class TestScanSecretLeaks(unittest.TestCase):
 
             # Safe staged file passes.
             (repo / "app.txt").write_text("k=placeholder_value_123456\n")
-            subprocess.run(["git", "-C", str(repo), "add", "app.txt"], check=True)
+            subprocess.run(["git", "-C", str(repo), "add", "app.txt"], stdin=subprocess.DEVNULL, check=True)
             code2, out2, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code2, 0, out2)
 
