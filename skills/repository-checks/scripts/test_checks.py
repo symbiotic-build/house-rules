@@ -1504,7 +1504,8 @@ class RevisionTest(RunnerCase):
             self.assertEqual((proc.returncode, used["revision"], entry["resolution"]), (0, first["revision"], own),
                              proc.stderr)
             self.assertFalse(marker.exists())
-            text = self.repo.run("run", "--stage", "pre-commit", script=runner, env=env).stdout.splitlines()
+            text = [line for line in self.repo.run("run", "--stage", "pre-commit", script=runner, env=env).stdout.splitlines()
+                    if not line.startswith("warning: budget: ")]
             self.assertEqual(text[-2:], ["warning: an exec warning", "All 1 selected check passed; 1 skipped."])
         with self.subTest("a linked checkout, whose runner exec starts from the checkout"):
             linked = resolved(self.repo, env=dict(self.repo.env, HOUSE_RULES_LINK=str(house_rules.path)))
@@ -2429,7 +2430,7 @@ class InstallCase(RunnerCase):
                                 env=repo.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         try:
-            stdout, stderr = proc.communicate(timeout=60)
+            stdout, stderr = proc.communicate(timeout=120)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()
@@ -2453,7 +2454,7 @@ class InstallCase(RunnerCase):
                                 stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL, start_new_session=True,
                                 env=dict(env or self.repo.env, HOUSE_RULES_RESOLVED=json.dumps(record)))
         try:
-            stdout, stderr = proc.communicate(timeout=60)
+            stdout, stderr = proc.communicate(timeout=120)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()

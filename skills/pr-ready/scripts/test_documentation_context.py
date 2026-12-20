@@ -58,15 +58,6 @@ class DocumentationFixture:
         sys.modules[spec.name] = self.checker
         self.addCleanup(sys.modules.pop, spec.name, None)
         spec.loader.exec_module(self.checker)
-        try:
-            self.checker.validate_runtime()
-        except self.checker.SpecDocsError as exc:
-            errors = exc.diagnostics.errors
-            if errors and all(d.code == "D27" and d.message.startswith("cannot use ") for d in errors):
-                raise unittest.SkipTest(
-                    f"{errors[0].message}; run the tests with .tmp/spec-docs-env/bin/python"
-                ) from exc
-            raise
         fixtures = TOOL_ROOT / "scripts/fixtures/miniature"
         paths = {"docs/" + name: (fixtures / name).read_bytes() for name in ("ENTITIES.json", "DOCUMENTS.json")}
         paths.update({"docs/example/" + name: (fixtures / name).read_bytes()
@@ -76,7 +67,16 @@ class DocumentationFixture:
         manifest["documents"][0].pop("approval")
         manifest["documents"][0]["status"] = "draft"
         paths["docs/DOCUMENTS.json"] = self.checker.canonical(manifest)
-        paths.update(self.checker.generate_navigation(self.checker.load_corpus(paths)))
+        try:
+            corpus = self.checker.load_corpus(paths)
+        except self.checker.SpecDocsError as exc:
+            errors = exc.diagnostics.errors
+            if errors and all(d.code == "D27" and d.message.startswith("cannot use ") for d in errors):
+                raise unittest.SkipTest(
+                    f"{errors[0].message}; run the tests with .tmp/spec-docs-env/bin/python"
+                ) from exc
+            raise
+        paths.update(self.checker.generate_navigation(corpus))
         for path, data in paths.items():
             self.write(self.repo, path, data)
         self.revision = self.commit(self.repo)
