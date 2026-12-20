@@ -165,6 +165,11 @@ class PublicInfraGuardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder)
             git(repo, "init", "-q")
+            (repo / "deleted.txt").write_text("removed line\n")
+            git(repo, "add", "deleted.txt")
+            git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+                "commit", "-qm", "base")
+            git(repo, "rm", "-q", "deleted.txt")
             host = "synthetic.vps.ovh." + "invalid"
             for relative in ("docs/reports/audit.md", "docs/reports-extra/x.md", "src/app.py",
                              'z"shareable.md'):

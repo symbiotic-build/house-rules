@@ -131,8 +131,8 @@ def file_bytes(path):
 
 
 def staged_lines(repo):
-    diff = git(repo, "-c", "core.quotePath=false", "diff", "--cached", "--no-ext-diff",
-               "--no-color", "--no-renames", "--unified=0")
+    diff = git(repo, "-c", "core.quotePath=false", "diff", "--cached", "--diff-filter=d",
+               "--no-ext-diff", "--no-color", "--no-renames", "--unified=0")
     source = None
     number = None
     for line in split_lf(diff.decode("utf-8", errors="replace")):
