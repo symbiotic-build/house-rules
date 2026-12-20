@@ -25,7 +25,6 @@ when supplied. Paths outside the repository, section references and cycles fail 
 
 The default compile includes [writing rules](../rules/writing.md),
 [Git rules](../rules/git.md) and [priority labels](../rules/priority-labels.md).
-The read-only auditor role omits Git rules and priority labels.
 Warden uses this complete pack without reading a live House Rules checkout.
 Warden reviewers use a read-only pull-request copy, contact only the model provider and run no builds or tests.
 Continuous integration runs builds and tests. The Warden service posts reviews.

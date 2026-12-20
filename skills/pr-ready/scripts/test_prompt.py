@@ -278,7 +278,6 @@ class CompleteWorkerPackTest(unittest.TestCase):
 
     def test_both_loading_paths_preserve_roles_and_every_review_lens(self):
         for role in sorted((ROOT / "prompts/roles").glob("*.md")):
-            owners = self.shared[:1] if role.stem == "auditor" else self.shared
             for session in (False, True):
                 args = ("--session",) if session else ()
                 entry = str(role.relative_to(ROOT))
@@ -291,10 +290,9 @@ class CompleteWorkerPackTest(unittest.TestCase):
                                       if line and not line.startswith("@rule "))
                     self.assertIn(first_text, result.stdout)
                     for owner in self.shared:
-                        count = int(not session and owner in owners)
-                        self.assertEqual(used.stdout.splitlines().count(owner), count)
+                        self.assertEqual(used.stdout.splitlines().count(owner), 0 if session else 1)
                         self.assertEqual(result.stdout.count((ROOT / owner).read_text()),
-                                         count)
+                                         0 if session else 1)
                     self.assertNotIn("rules/session-writing.md", used.stdout)
                     self.assertNotIn("skills/agent-lanes/", used.stdout)
         for lens in sorted((ROOT / "prompts/lenses").glob("*.md")):

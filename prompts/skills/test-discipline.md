@@ -59,16 +59,14 @@ normal rounds as Concrete Waste first (subject to the triage round-budget conver
 ### Every test
 
 - **Behavior at the boundary users use:** the command, public function, file format,
-  rendered page or protocol. Never assert internal caches, pointer identity, call
-  counts, arbitrary tuning constants or internal data shapes; never add test-only
-  wrappers to preserve stale signatures. Direct unit tests on pure geometric, layout,
-  clipping, virtualization or math kernels whose end-to-end boundary is rendered pixels
-  are allowed when they guard an invariant that browser screenshots catch only coarsely
-  or slowly. Persisted state includes the stored structures the system relies on after a
-  restart, such as index entries or column-family contents; assert them when no public
-  result can show the defect. *Check:* every assertion names output, a pure kernel's
-  mathematical or layout invariant, persisted state or a protocol message — never cache
-  hits, pointer identity or call counts.
+  rendered page or protocol. Never assert private helpers, internal caches, pointer
+  identity, internal call counts, arbitrary tuning constants or internal data shapes;
+  never add test-only wrappers to preserve stale signatures. Persisted state includes the
+  stored structures the system relies on after a restart, such as index entries or
+  column-family contents; assert them when no public result can show the defect. *Check:*
+  every assertion names output, persisted state, a protocol message or a contract-specified
+  observable native-operation work bound — never private helpers, cache hits, pointer
+  identity or internal call counts.
 - **Expected values from the spec, issue or stated intent,** written before running the
   code. Never paste current output in as the expectation; a test that records current
   behavior before a refactor says so in its name. *Check:* each expected value traces to
@@ -117,8 +115,10 @@ normal rounds as Concrete Waste first (subject to the triage round-budget conver
 - **Deterministic and independent:** any order, in parallel, no fixed sleeps; wait on a
   completion signal. Never reset or mutate shared process-global counters from a parallel
   unit test, and never assert wall-clock microsecond or millisecond latency ceilings in
-  unit tests — assert deterministic work or culling bounds in unit tests and measure
-  wall-clock latency in benchmarks. Fix a flaky test or quarantine it with an owner and
+  unit tests — assert deterministic work or culling bounds at the boundary (including
+  observable native-operation counts when a spec or contract specifies a work bound,
+  without asserting private helper calls) and measure wall-clock latency in benchmarks.
+  Fix a flaky test or quarantine it with an owner and
   a date; never retry it silently. *Check:* the suite passes shuffled and in parallel.
 - **Fast:** single tests finish in seconds. Share expensive read-only setup per file;
   cost matches what the test proves. Overall limits are runaway guards only.
