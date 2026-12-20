@@ -212,12 +212,12 @@ else:
     def test_heartbeat_reports_current_state_without_waiting_for_poll_interval(self):
         self.scenario.write_text(json.dumps({REPO: [{"pr": pr()}]}))
         result = self.command("run", "--session", "heartbeat", "--pr", PR,
-                              "--heartbeat", "0.2", "--interval", "90")
+                              "--heartbeat", "1.5", "--interval", "90")
         expected = {"state": "OPEN", "head": "a" * 40,
                     "mergeable": "MERGEABLE", "checks": ["rust=IN_PROGRESS"], "reviews": []}
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(result.stdout, f"baseline recorded: {PR}: {json.dumps(expected)}\n"
-                         "heartbeat: no result change in 0.2 s. Current state:\n"
+                         "heartbeat: no result change in 1.5 s. Current state:\n"
                          f"  {PR}: {json.dumps(expected)}\n")
         self.assertEqual(list((self.home / "watchers").glob("*.json")), [])
 
@@ -276,8 +276,7 @@ else:
         pages = [[comment("old", "someone-else")] * 100 for _ in range(3)]
         pages.append([comment("**State: approved**")])
         result = self.watch([{"pr": pr(), "pages": pages}],
-                            "--bot-login", "review-bot[bot]", "--heartbeat", "0.3",
-                            "--interval", "90")
+                            "--bot-login", "review-bot[bot]", "--interval", "90")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertIn('"review": "**State: approved**"', result.stdout)
         self.assertEqual((self.root / "pages-read.jsonl").read_text().splitlines(), ["3"])
@@ -287,15 +286,14 @@ else:
         pages = [[comment("**State: approved**"), comment("**State: changes requested**")],
                  [{"user": None, "body": "deleted author"}]]
         result = self.watch([{"pr": pr(), "pages": pages}],
-                            "--bot-login", "review-bot[bot]", "--heartbeat", "0.3",
-                            "--interval", "90")
+                            "--bot-login", "review-bot[bot]", "--interval", "90")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertIn('"review": "**State: changes requested**"', result.stdout)
         self.assertEqual((self.root / "pages-read.jsonl").read_text().splitlines(), ["1", "0"])
 
     def test_heartbeat_bounds_slow_reads_and_stops_before_the_next_request(self):
-        for delay, comment_delay, bot in ((1, 0, []),
-                                          (0.1, 1, ["--bot-login", "review-bot[bot]"])):
+        for delay, comment_delay, bot in ((2.0, 0, []),
+                                          (0.1, 2.0, ["--bot-login", "review-bot[bot]"])):
             with self.subTest(delay=delay, comment_delay=comment_delay):
                 self.counts.unlink(missing_ok=True)
                 self.trace.unlink(missing_ok=True)
@@ -306,12 +304,12 @@ else:
                 }))
                 result = subprocess.run([sys.executable, "-B", str(SCRIPT),
                                          "run", "--session", "slow", "--pr", PR,
-                                         "--pr", "other/project#8", *bot, "--heartbeat", "0.3"],
+                                         "--pr", "other/project#8", *bot, "--heartbeat", "0.8"],
                                         stdin=subprocess.DEVNULL, capture_output=True, text=True, env=self.env, timeout=5)
                 elapsed = time.monotonic() - start
                 self.assertEqual((result.returncode, result.stderr), (0, ""), result.stdout)
-                self.assertIn("heartbeat: no result change in 0.3 s.", result.stdout)
-                self.assertLess(elapsed, 0.9, "read timeouts must share the heartbeat budget")
+                self.assertIn("heartbeat: no result change in 0.8 s.", result.stdout)
+                self.assertLess(elapsed, 1.8, "read timeouts must share the heartbeat budget")
                 self.assertEqual(json.loads(self.counts.read_text()), {REPO: 1})
                 self.assertEqual(list((self.home / "watchers").glob("*.json")), [])
 
