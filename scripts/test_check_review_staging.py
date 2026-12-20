@@ -137,7 +137,8 @@ class ReviewStagingTest(unittest.TestCase):
                                   stdin=read_fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   start_new_session=True) as child:
                 try:
-                    output, errors = child.communicate(timeout=10)
+                    # Staging runs many subprocesses sequentially; CI load can exceed 10 seconds.
+                    output, errors = child.communicate(timeout=60)
                 except subprocess.TimeoutExpired:
                     os.killpg(child.pid, signal.SIGKILL)
                     output, errors = child.communicate()
