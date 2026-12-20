@@ -2436,12 +2436,14 @@ class InstallCase(RunnerCase):
             self.fail(f"the install with {args} blocked")
         return proc.returncode, stdout, stderr
 
-    def run_with_faults(self, faults, *args, script=SCRIPT, tree=ROOT, env=None):
+    def run_with_faults(self, faults, *args, script=SCRIPT, tree=None, env=None):
         """The runner's main(args) in a child Python after `faults`, code that patches the standard library.
 
-        The child gets the record `house-rules exec` would pass for a link to `tree`, the runner's own tree, as the
-        resolver builds it, so the child resolves nothing and the patches meet only the runner's own work.
+        The child gets the record `house-rules exec` would pass for a link to `tree`, defaulting to the fixture's
+        House Rules Git clone so tests run in `.git`-free staged trees too, and the patches meet only the runner's
+        own work.
         """
+        tree = self.house_rules.path if tree is None else tree
         record = resolved(self.repo, env=dict(env or self.repo.env, HOUSE_RULES_LINK=str(tree)))
         code = ("import importlib.util, os, shutil, subprocess, sys, unittest.mock\n"
                 f"spec = importlib.util.spec_from_file_location('checks', {str(script)!r})\n"

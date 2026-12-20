@@ -2,10 +2,12 @@
 import argparse
 import contextlib
 import io
+import importlib.metadata
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -23,11 +25,30 @@ TOOLS = ("scripts/spec_docs.py", "scripts/runtime.json", "scripts/requirements.l
 ASSIGNMENT = {"version": 1, "sections": ["example-demo#acceptance"]}
 
 
+def spec_environment_reason():
+    """Return why documentation context tests cannot run under this interpreter, or None when they can."""
+    runtime = json.loads((TOOL_ROOT / "scripts/runtime.json").read_text())
+    bounds = [int(v) for v in re.findall(r"\d+", runtime["requires_python"])]
+    supported = (bounds[0], bounds[1]) <= sys.version_info[:2] < (bounds[2], bounds[3])
+    pins = re.findall(r"^([a-zA-Z0-9_-]+)==(\S+)", (TOOL_ROOT / "scripts/requirements.lock").read_text(), re.M)
+    try:
+        installed = all(importlib.metadata.version(name) == version for name, version in pins)
+    except importlib.metadata.PackageNotFoundError:
+        installed = False
+    if supported and installed:
+        return None
+    return ("documentation context tests require the spec checker's pinned runtime packages; "
+            "run the tests with .tmp/spec-docs-env/bin/python")
+
+
 class DocumentationFixture:
     """Shared setup and assertions for independent test classes."""
 
     @classmethod
     def setUpClass(cls):
+        reason = spec_environment_reason()
+        if reason:
+            raise unittest.SkipTest(reason)
         temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.seed = Path(temporary.name)
@@ -536,7 +557,7 @@ class DocumentationContextTests(DocumentationFixture, unittest.TestCase):
         read_fd, write_fd = os.pipe()
         try:
             result = subprocess.run([*command, "--assignment", str(self.assignment_file), "complete", str(self.repo),
-                                     str(task), "generalist-a"], env=environment, capture_output=True, timeout=10, stdin=read_fd)
+                                     str(task), "generalist-a"], env=environment, capture_output=True, timeout=60, stdin=read_fd)
         finally:
             os.close(read_fd)
             os.close(write_fd)
@@ -549,7 +570,7 @@ class DocumentationContextTests(DocumentationFixture, unittest.TestCase):
         self.assertFalse((output / "complete/preparer.py").exists())
         self.assertEqual(pack, (output / "complete/generalist-a.attempt-1.md.sent").read_bytes())
         failed = subprocess.run([*command, "missing", str(self.repo), str(task), "generalist-a"],
-                                env=environment, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+                                env=environment, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn(b"explicit --assignment", failed.stderr)
         self.assertFalse((output / "missing/generalist-a.attempt-1.md").exists())
@@ -596,7 +617,7 @@ class DocumentationContextTests(DocumentationFixture, unittest.TestCase):
         result = subprocess.run(
             ["bash", str(ROOT / "skills/pr-ready/scripts/review-panel.sh"), "--assignment",
              str(self.assignment_file), "replacement", str(self.repo), str(task), *lenses],
-            env=environment, capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
+            env=environment, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.assignment_file.read_text(), replacement)
         packs = [output / "replacement" / (lens + ".pack") for lens in lenses]

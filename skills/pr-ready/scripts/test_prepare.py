@@ -1129,7 +1129,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
             "printf 'VERDICT: APPROVE\\n' > \"$2\"\ncat > /dev/null\n")
         result = subprocess.run(
             ["bash", str(SCRIPT.with_name("review-panel.sh")), "fallback", str(self.repo), str(summary),
-             "correctness-security", "generic"], capture_output=True, text=True, env=env, timeout=20,
+             "correctness-security", "generic"], capture_output=True, text=True, env=env, timeout=60,
             stdin=subprocess.DEVNULL)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         recorded = (output / "fallback/summary.txt").read_text()

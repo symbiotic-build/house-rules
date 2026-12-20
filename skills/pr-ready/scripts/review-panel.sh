@@ -212,6 +212,16 @@ for reviewer, family, cli in members:
 sys.exit(status)
 PYTHON
 
+sha256_inputs() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$@"
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$@"
+  else
+    python3 -I -B -c 'import hashlib, pathlib, sys; [print(f"{hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()}  {p}") for p in sys.argv[1:]]' "$@"
+  fi
+}
+
 run_one() {
   local r=$1
   local fam sandbox settings cfg cli model tier effort prompt=$out/$r.prompt t0 cli_status=0 verdict
@@ -237,9 +247,9 @@ run_one() {
   # Transient provider errors (capacity, overload, rate limits) are retried twice, 60 s apart;
   # any other failure fails the reviewer at once.
   local attempt logs input_hashes current_hashes
-  input_hashes=$(shasum -a 256 "$out/$r.pack/pack.txt" "$out/$r.pack/manifest.json") || return 1
+  input_hashes=$(sha256_inputs "$out/$r.pack/pack.txt" "$out/$r.pack/manifest.json") || return 1
   for attempt in 1 2 3; do
-    current_hashes=$(shasum -a 256 "$out/$r.pack/pack.txt" "$out/$r.pack/manifest.json") || return 1
+    current_hashes=$(sha256_inputs "$out/$r.pack/pack.txt" "$out/$r.pack/manifest.json") || return 1
     if [ "$current_hashes" != "$input_hashes" ]; then
       echo "$r failed: pack or manifest changed before attempt $attempt; attempts=$((attempt - 1))" >> "$out/summary.txt"
       return 1
