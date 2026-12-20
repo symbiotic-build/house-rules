@@ -92,8 +92,10 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   `operator-writing` §GitHub text. A review-round commit states each fixed finding as
   before → now and cites no file outside the repository.
 - On public repositories, scan exact outgoing PR titles/bodies, issue text and comments with
-  `python3 -B scripts/check_public_infra_leaks.py --stdin`, and commit messages with
-  `python3 -B scripts/check_public_infra_leaks.py --commit-msg <file>` before publishing.
+  `python3 -B ~/house-rules/scripts/check_public_infra_leaks.py --stdin`, and commit messages with
+  `python3 -B ~/house-rules/scripts/check_public_infra_leaks.py --commit-msg <file>` before publishing.
+  Run from the target project checkout; substitute your configured House Rules checkout path
+  if it differs from `~/house-rules`.
   Supply deployment-specific paths, hostnames and
   IPv6 prefixes through `--extra-patterns` or `INFRA_LEAK_EXTRA_PATTERNS`.
   `.github/workflows/checks.yml` (`--repo .`) covers tracked checkout files only, not these messages.

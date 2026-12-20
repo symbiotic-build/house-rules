@@ -89,7 +89,9 @@ class PublicInfraGuardTest(unittest.TestCase):
                             root + "/\n/var/lib/example-control\n"):
                 config.write_text(content)
                 for value in (root, root + "/", root + "/config", root + ".",
-                              root + ". Next", "/var/lib/example-control/config"):
+                              root + ". Next", "/var/lib/example-control/config",
+                              "See `" + root + "` for details.",
+                              "See `" + root + ".` for details."):
                     with self.subTest(content=content, value=value):
                         self.assert_redacted(value, "internal-path", "--stdin", "--extra-patterns", config,
                                              text=value)

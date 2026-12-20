@@ -27,7 +27,7 @@ HOSTNAMES = tuple(re.compile(HOST_BOUNDARY + pattern + HOST_END, re.IGNORECASE) 
     r"ec2-(?:[0-9]+-){3}[0-9]+\.[a-z0-9-]+\.compute\.amazonaws\.com",
     r"static(?:\.[0-9]+){4}\.clients\.your-server\.de",
 ))
-PATH_END = r"(?=$|[/\s\]})>,;:'\"!?]|\.(?=$|[\s\]})>,;:'\"!?]))"
+PATH_END = r"(?=$|[/\s\]})>,;:'\"!?`]|\.(?=$|[\s\]})>,;:'\"!?`]))"
 HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@")
 
 
