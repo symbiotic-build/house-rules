@@ -50,8 +50,17 @@ class PublicInfraGuardTest(unittest.TestCase):
         self.assertEqual((status, stdout, stderr), (0, "findings: 0\n", ""))
 
     def test_invalid_octet_and_five_part_identifier(self):
-        status, stdout, stderr = run_guard("--stdin", text="999.1.2.3\n1.2.3.4.5\n")
+        status, stdout, stderr = run_guard("--stdin", text="999.1.2.3\n1.2.3.4.5\n1.2.3.4.5.\n")
         self.assertEqual((status, stdout, stderr), (0, "findings: 0\n", ""))
+
+    def test_ipv4_sentence_periods_and_continuations(self):
+        for suffix in (".", ". Next", ".)"):
+            with self.subTest(suffix=suffix):
+                self.assert_redacted(PUBLIC_IP, "ipv4", "--stdin", text=PUBLIC_IP + suffix)
+        for suffix in (".5", ".5.", "-more", "_more", "word"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(run_guard("--stdin", text=PUBLIC_IP + suffix),
+                                 (0, "findings: 0\n", ""))
 
     def test_provider_hostnames(self):
         hosts = ("node.vps.ovh." + "net", "NS42.IP-1-2-3." + "EU", "ubuntu-8gb-" + "region-1",
@@ -61,14 +70,41 @@ class PublicInfraGuardTest(unittest.TestCase):
             with self.subTest(host=host):
                 self.assert_redacted(host, "provider-hostname", "--stdin", text=host)
 
+    def test_provider_hostname_sentence_periods_and_continuations(self):
+        host = "node.vps.ovh." + "net"
+        for suffix in (".", ". Next", ".)"):
+            with self.subTest(suffix=suffix):
+                self.assert_redacted(host, "provider-hostname", "--stdin", text=host + suffix)
+        for value in (host + ".example", host + "-more", host + "_more",
+                      "ubuntu-8gb-region-1.example.com"):
+            with self.subTest(value=value):
+                self.assertEqual(run_guard("--stdin", text=value), (0, "findings: 0\n", ""))
+
     def test_internal_paths_and_boundaries(self):
-        paths = ("/etc/" + "spaceport", "/etc/" + "symbiotic-model/subdir",
-                 "/var/lib/" + "spaceport/config", "/var/lib/" + "symbiotic-ci")
-        for path in paths:
-            with self.subTest(path=path):
-                self.assert_redacted(path, "internal-path", "--stdin", text=path)
-        status, stdout, stderr = run_guard("--stdin", text="word/etc/spaceportish\n/etc/spaceportish\n")
-        self.assertEqual((status, stdout, stderr), (0, "findings: 0\n", ""))
+        root = "/etc/example-service"
+        self.assertEqual(run_guard("--stdin", text=root), (0, "findings: 0\n", ""))
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "patterns"
+            for content in (json.dumps({"paths": [root + "/", "/var/lib/example-control"]}),
+                            root + "/\n/var/lib/example-control\n"):
+                config.write_text(content)
+                for value in (root, root + "/", root + "/config", root + ".",
+                              root + ". Next", "/var/lib/example-control/config"):
+                    with self.subTest(content=content, value=value):
+                        self.assert_redacted(value, "internal-path", "--stdin", "--extra-patterns", config,
+                                             text=value)
+                for value in (root + "-docs", root + "ish", root + ".bak", "word" + root):
+                    with self.subTest(content=content, value=value):
+                        self.assertEqual(run_guard("--stdin", "--extra-patterns", config, text=value),
+                                         (0, "findings: 0\n", ""))
+            for content in (json.dumps({"paths": ["/"]}), "/\n", json.dumps({"paths": ["//"]}),
+                            json.dumps({"paths": ["relative"]}), json.dumps({"paths": [""]}),
+                            json.dumps({"literals": [""]}), json.dumps({"regexes": [""]})):
+                config.write_text(content)
+                self.assertEqual(run_guard("--stdin", "--extra-patterns", config, text="safe")[0], 2)
+            config.write_text(json.dumps({"paths": [root]}))
+            self.assert_redacted(root, "internal-path", "--stdin", text=root,
+                                 env={"INFRA_LEAK_EXTRA_PATTERNS": str(config)})
 
     def test_allow_pragma_is_line_scoped(self):
         status, stdout, stderr = run_guard("--stdin", text=(PUBLIC_IP + " infra-leak-guard: allow\n"
@@ -104,18 +140,37 @@ class PublicInfraGuardTest(unittest.TestCase):
             repo = Path(folder)
             git(repo, "init", "-q")
             path = repo / "example.txt"
-            path.write_text("safe\n")
+            path.write_text(PUBLIC_IP + "\n")
             git(repo, "add", "example.txt")
             git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
                 "commit", "-qm", "base")
-            path.write_text("safe\n" + PUBLIC_IP + "\n")
+            path.write_text(PUBLIC_IP + "\n" + PUBLIC_IP + "\n")
             git(repo, "add", "example.txt")
-            self.assert_redacted(PUBLIC_IP, "ipv4", "--git-staged", cwd=repo)
-            path.write_text("safe\n")
+            status, stdout, stderr = run_guard("--git-staged", cwd=repo)
+            self.assertEqual((status, stdout, stderr), (1, "example.txt:2 [ipv4]\nfindings: 1\n", ""))
+            path.write_text(PUBLIC_IP + "\n")
             self.assertEqual(run_guard("--git-staged", cwd=repo)[0], 1)
-            path.write_text("safe\n++ b/" + PUBLIC_IP + "\n")
+            path.write_text(PUBLIC_IP + "\n++ b/" + PUBLIC_IP + "\n")
             git(repo, "add", "example.txt")
             self.assert_redacted(PUBLIC_IP, "ipv4", "--git-staged", cwd=repo)
+
+    def test_unicode_separator_preserves_physical_lines(self):
+        content = "safe\u2028" + PUBLIC_IP + "\n" + PUBLIC_IP + "\n"
+        status, stdout, stderr = run_guard("--stdin", text=content)
+        self.assertEqual((status, stdout, stderr),
+                         (1, "<stdin>:1 [ipv4]\n<stdin>:2 [ipv4]\nfindings: 2\n", ""))
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+            git(repo, "init", "-q")
+            path = repo / "example.txt"
+            path.write_text(content)
+            git(repo, "add", "example.txt")
+            status, stdout, stderr = run_guard("--repo", repo)
+            self.assertEqual((status, stdout, stderr),
+                             (1, "example.txt:1 [ipv4]\nexample.txt:2 [ipv4]\nfindings: 2\n", ""))
+            status, stdout, stderr = run_guard("--git-staged", cwd=repo)
+            self.assertEqual((status, stdout, stderr),
+                             (1, "example.txt:1 [ipv4]\nexample.txt:2 [ipv4]\nfindings: 2\n", ""))
 
     def test_extra_patterns_plain_json_and_environment(self):
         secret = "private-" + "fleet.example.invalid"
@@ -153,11 +208,6 @@ class PublicInfraGuardTest(unittest.TestCase):
             path = Path(folder) / (PUBLIC_IP + " infra-leak-guard: allow")
             path.write_text(PUBLIC_IP)
             self.assert_redacted(PUBLIC_IP, "ipv4", "--files", path)
-
-    def test_this_checkout_is_clean(self):
-        status, stdout, stderr = run_guard("--repo", ROOT)
-        self.assertEqual((status, stdout, stderr), (0, "findings: 0\n", ""))
-
 
 if __name__ == "__main__":
     unittest.main()

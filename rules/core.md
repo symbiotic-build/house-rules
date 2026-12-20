@@ -239,9 +239,13 @@
 - Allow installers and binaries only when pinned by version and checksum.
 - Never remove or downgrade security or architecture boundaries as workarounds.
 - Never put credentials in cloud-AI prompts, tracked files, reports, or routine logs.
-- Never put host or server IP addresses, cloud or VPS provider hostnames, or internal server configuration paths in public issues, pull requests, comments, commit messages, or repository files.
-- Use generic placeholders such as `<control-host>`, `<provider>`, and `<control-config-path>`, or RFC 5737 documentation IP addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) in public text.
-- Run `scripts/check_public_infra_leaks.py` in CI or pre-commit on public repositories to block these leaks.
+- Never put IPv4 or IPv6 host/server addresses, cloud or VPS provider hostnames, or internal server configuration paths in public issues, pull requests, comments, commit messages, or repository files.
+- Publication and scanning exclude synthetic examples and these IPv4 ranges: RFC 5737 documentation (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), RFC 1918 private (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8), link-local (169.254.0.0/16), RFC 6598 shared (100.64.0.0/10), unspecified (0.0.0.0/8), and multicast/reserved (224.0.0.0/4, 240.0.0.0/4).
+- Use generic placeholders such as `<control-host>`, `<provider>`, and `<control-config-path>` in public text.
+- On public repositories, run `python3 -B scripts/check_public_infra_leaks.py --stdin` on exact outgoing PR titles/bodies, issue text and comments, and `python3 -B scripts/check_public_infra_leaks.py --commit-msg <file>` on commit messages before publishing. Supply deployment-specific paths, hostnames and IPv6 prefixes with `--extra-patterns` or `INFRA_LEAK_EXTRA_PATTERNS`.
+- Built-in automated scanning covers IPv4 addresses and known provider hostnames only. Publishers must manually avoid raw public IPv6 host addresses.
+- `.github/workflows/checks.yml` runs `--repo .` on tracked files in the checkout only; it does not scan outgoing PR/issue/comment text or commit messages.
+- Scanner-only `infra-leak-guard: allow` applies to intentional test fixtures or documentation examples inside scanned files/text. It never authorizes publishing real infrastructure identifiers.
 - Prefer the platform keychain or an established secret manager.
 - Inject credentials at runtime.
 - Use explicitly configured, owner-only local secret files that Git never tracks when tools require files.

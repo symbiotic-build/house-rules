@@ -266,7 +266,14 @@ gh issue list -R OWNER/REPO --state open --label waits-on-operator
 ```
 
 Bodies are drafted in `.tmp/` (`STRUCTURE.md`); `--body-file -` reads standard input
-instead. `gh project item-add` returns the item ID, adding the issue first if it is not on
+instead. On public repositories, run `python3 -B scripts/check_public_infra_leaks.py --stdin`
+on exact outgoing PR titles/bodies, issue text and comments, and
+`python3 -B scripts/check_public_infra_leaks.py --commit-msg <file>` on commit messages
+before publishing. Pass `--extra-patterns` or set `INFRA_LEAK_EXTRA_PATTERNS`
+for deployment-specific paths, hostnames and IPv6 prefixes. `.github/workflows/checks.yml`
+(`--repo .`) checks tracked checkout files only, not these messages.
+
+`gh project item-add` returns the item ID, adding the issue first if it is not on
 the project yet. Never use `gh issue comment --edit-last` or `--delete-last` on a mirrored
 record.
 
