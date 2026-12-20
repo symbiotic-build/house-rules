@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scan_secret_leaks as scanner  # noqa: E402
@@ -23,8 +24,9 @@ def fake_jwt() -> str:
     return f"{hdr}.{pld}.{sig}"
 
 
-def run_cli(argv: list[str], cwd: Path | None = None, stdin_bytes: bytes | None = None) -> tuple[int, str, str]:
-    stdout, stderr = io.StringIO(), io.StringIO()
+def run_cli(argv: list[str], cwd: Path | None = None, stdin_bytes: bytes | None = None,
+            stdout_stream: io.StringIO | None = None) -> tuple[int, str, str]:
+    stdout, stderr = stdout_stream or io.StringIO(), io.StringIO()
     old_cwd = Path.cwd()
     old_stdin = sys.stdin
     try:
@@ -38,6 +40,11 @@ def run_cli(argv: list[str], cwd: Path | None = None, stdin_bytes: bytes | None 
     finally:
         os.chdir(old_cwd)
         sys.stdin = old_stdin
+
+
+def git_at(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
 
 class TestScanSecretLeaks(unittest.TestCase):
@@ -81,6 +88,8 @@ class TestScanSecretLeaks(unittest.TestCase):
                     "PROXY_PASSWORD=self._proxy_password",
                     "DB_PASSWORD=parsed.auth_password",
                     "API_KEY=client_secret_from_env",
+                    "    pub api_key: Option<Zeroizing<String>>,",
+                    "    api_key: CredentialBoundary,",
                 ]) + "\n"
             )
             code, out, _ = run_cli(["--tree", str(root)])
@@ -95,10 +104,14 @@ class TestScanSecretLeaks(unittest.TestCase):
 
     def test_high_entropy_assignment_and_auth_header(self) -> None:
         val = "9xK2mP7qR4tV8wY1zN5bC3dF"
-        text = f"MY_CUSTOM_API_KEY={val}\nAuthorization: Bearer {val}\n"
+        names = ("API_KEY", "SECRET_KEY", "ACCESS_KEY", "CLIENT_SECRET", "PRIVATE_KEY",
+                 "AUTH_TOKEN", "BOT_TOKEN", "WEBHOOK_SECRET", "SIGNING_KEY", "MASTER_KEY",
+                 "MNEMONIC", "PASSWORD", "MY_CUSTOM_API_KEY")
+        text = "".join(f"{name}={val}\n" for name in names) + f"Authorization: Bearer {val}\n"
         code, out, _ = run_cli(["--stdin"], stdin_bytes=text.encode("utf-8"))
         self.assertEqual(code, 1)
-        self.assertIn("[credential-assignment]", out)
+        for index in range(1, len(names) + 1):
+            self.assertIn(f"<stdin>:{index} [credential-assignment]", out)
         self.assertIn("[auth-header-secret]", out)
         self.assertNotIn(val, out)
 
@@ -129,18 +142,145 @@ class TestScanSecretLeaks(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("[anthropic-key]", out)
             self.assertNotIn(tok, out)
+            self.assertEqual(out.strip().splitlines(), [
+                f"{rollout}:2 [openai-key]", f"{rollout}:2 [anthropic-key]",
+            ])
+            self.assertNotIn("findings:", out)
+            self.assertEqual(json.loads(state.read_text())[str(rollout)]["line"], 3)
             self.assertEqual(os.stat(state).st_mode & 0o077, 0)
 
             # Second run from saved offset finds nothing new.
             code2, out2, _ = run_cli(["--traces", str(trace_dir), "--state", str(state)])
             self.assertEqual(code2, 0, out2)
+            self.assertEqual(out2, "")
 
             # Truncated/rewritten rollout triggers warning + rescan instead of crash.
             rollout.write_text('{"rewritten": "' + tok + '"}\n')
             code3, out3, err3 = run_cli(["--traces", str(trace_dir), "--state", str(state)])
             self.assertEqual(code3, 1)
-            self.assertIn("warnings: 1", err3)
             self.assertNotIn(tok, out3)
+
+    def test_trace_pem_and_incomplete_lines_resume(self) -> None:
+        header = "-----BEGIN " + "PRIVATE KEY-----"
+        body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSj"
+        token = "sk-" + "proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4"
+        with tempfile.TemporaryDirectory() as td:
+            log, state = Path(td) / "trace.log", Path(td) / "state.json"
+            log.write_text(header + "\n")
+            self.assertEqual(run_cli(["--traces", str(log), "--state", str(state)])[1], "")
+            self.assertEqual(json.loads(state.read_text())[str(log)]["offset"], 0)
+            with log.open("a") as fh:
+                fh.write(body + "\n" + token[:20])
+            code, out, _ = run_cli(["--traces", str(log), "--state", str(state)])
+            self.assertEqual(code, 1)
+            self.assertEqual(out, f"{log}:1 [private-key-block]\n")
+            self.assertEqual(json.loads(state.read_text())[str(log)]["line"], 3)
+            with log.open("a") as fh:
+                fh.write(token[20:] + "\n")
+            code, out, _ = run_cli(["--traces", str(log), "--state", str(state)])
+            self.assertEqual((code, out), (1, f"{log}:3 [openai-key]\n"))
+
+    def test_trace_missing_root_preserves_state_and_reports_incomplete(self) -> None:
+        token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            good, missing, state = root / "good.log", root / "missing.log", root / "state.json"
+            good.write_text(token + "\n")
+            prior = {str(missing): {"inode": 7, "size": 10, "mtime_ns": 1, "offset": 4, "line": 2}}
+            state.write_text(json.dumps(prior))
+            code, out, err = run_cli(["--traces", str(good), str(missing), "--state", str(state)])
+            self.assertEqual(code, 2)
+            self.assertEqual(out, f"{good}:1 [github-token]\n")
+            self.assertEqual(err, "error: incomplete trace scan\n")
+            saved = json.loads(state.read_text())
+            self.assertEqual(saved[str(missing)], prior[str(missing)])
+            self.assertEqual(saved[str(good)]["line"], 2)
+            code, out, _ = run_cli(["--traces", str(missing)])
+            self.assertEqual((code, out), (2, ""))
+
+    def test_trace_walk_read_and_state_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, state = root / "trace.log", root / "state.json"
+            log.write_text("safe\n")
+            def failed_walk(*args, **kwargs):
+                kwargs["onerror"](OSError("private detail"))
+                return iter(())
+
+            with mock.patch.object(scanner.os, "walk", side_effect=failed_walk):
+                code, _, err = run_cli(["--traces", str(root)])
+            self.assertEqual(code, 2)
+            self.assertEqual(err, "error: incomplete trace scan\n")
+            with mock.patch.object(Path, "open", side_effect=OSError("private detail")):
+                code, _, err = run_cli(["--traces", str(log)])
+            self.assertEqual(code, 2)
+            self.assertEqual(err, "error: incomplete trace scan\n")
+            original_stat = Path.stat
+            def failed_stat(path, *args, **kwargs):
+                if path == log:
+                    raise OSError("private detail")
+                return original_stat(path, *args, **kwargs)
+            with mock.patch.object(Path, "stat", failed_stat):
+                code, _, err = run_cli(["--traces", str(root)])
+            self.assertEqual((code, err), (2, "error: incomplete trace scan\n"))
+            state.write_text("{invalid")
+            code, _, err = run_cli(["--traces", str(log), "--state", str(state)])
+            self.assertEqual((code, err), (2, "error: unable to scan input\n"))
+            state.write_text(json.dumps({str(log): {"inode": log.stat().st_ino, "offset": 5}}))
+            run_cli(["--traces", str(log), "--state", str(state)])
+            self.assertEqual(json.loads(state.read_text())[str(log)]["line"], 2)
+            for stale in (
+                {"inode": log.stat().st_ino + 1, "offset": 5, "line": 2},
+                {"inode": log.stat().st_ino, "offset": 99, "line": 2},
+                {"inode": log.stat().st_ino, "offset": 5, "line": 0},
+            ):
+                state.write_text(json.dumps({str(log): stale}))
+                run_cli(["--traces", str(log), "--state", str(state)])
+                self.assertEqual(json.loads(state.read_text())[str(log)]["line"], 2)
+            with mock.patch.object(scanner.os, "walk", side_effect=failed_walk):
+                code, _, err = run_cli(["--tree", str(root)])
+            self.assertEqual((code, err), (2, "error: unable to scan input\n"))
+
+    def test_trace_flush_failure_keeps_checkpoint(self) -> None:
+        class FailingStream(io.StringIO):
+            def flush(self) -> None:
+                raise OSError("private detail")
+
+        with tempfile.TemporaryDirectory() as td:
+            log, state = Path(td) / "trace.log", Path(td) / "state.json"
+            log.write_text("ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6\n")
+            code, out, err = run_cli(["--traces", str(log), "--state", str(state)],
+                                     stdout_stream=FailingStream())
+            self.assertEqual((code, err), (2, "error: unable to scan input\n"))
+            self.assertEqual(out, f"{log}:1 [github-token]\n")
+            self.assertFalse(state.exists())
+
+    def test_explicit_inputs_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            missing, directory = root / "missing", root / "directory"
+            directory.mkdir()
+            regular, link, archive = root / "input.txt", root / "link", root / "bundle.tar.gz"
+            regular.write_text("safe\n")
+            link.symlink_to(regular)
+            archive.write_bytes(b"archive")
+            for path in (missing, directory, link, archive):
+                with self.subTest(path=path.name):
+                    code, _, err = run_cli(["--files", str(path)])
+                    self.assertEqual((code, err), (2, "error: unable to scan input\n"))
+            for path in (missing, directory, link):
+                with self.subTest(env=path.name):
+                    code, _, err = run_cli(["--files", str(regular), "--extra-env-file", str(path)])
+                    self.assertEqual((code, err), (2, "error: unable to scan input\n"))
+            archive.write_bytes(b"x" * 1_000_001)
+            code, _, _ = run_cli(["--files", str(regular), "--extra-env-file", str(archive)])
+            self.assertEqual(code, 2)
+            with mock.patch.object(Path, "read_bytes", side_effect=OSError("private detail")):
+                code, _, err = run_cli(["--files", str(regular)])
+            self.assertEqual((code, err), (2, "error: unable to scan input\n"))
+            with mock.patch.object(Path, "read_text", side_effect=OSError("private detail")):
+                code, _, err = run_cli(["--files", str(regular), "--extra-env-file", str(regular)])
+            self.assertEqual((code, err), (2, "error: unable to scan input\n"))
 
     def test_git_staged_mode(self) -> None:
         tok = "AIza" + "SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456"
@@ -159,6 +299,52 @@ class TestScanSecretLeaks(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "add", "app.txt"], stdin=subprocess.DEVNULL, check=True)
             code2, out2, _ = run_cli(["--git-staged"], cwd=repo)
             self.assertEqual(code2, 0, out2)
+
+    def test_git_modes_use_snapshot_neighbors(self) -> None:
+        header = "-----BEGIN " + "PRIVATE KEY-----"
+        body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSj"
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            git_at(repo, "init", "-q", "-b", "main")
+            git_at(repo, "config", "user.name", "Synthetic")
+            git_at(repo, "config", "user.email", "synthetic@example.invalid")
+            file = repo / "sample.txt"
+            file.write_text(header + "\nsafe\n" + "padding\n" * 5 + "safe\n")
+            git_at(repo, "add", "sample.txt")
+            git_at(repo, "commit", "-qm", "baseline")
+            base = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                                  stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout.decode().strip()
+            # A body in a separate hunk cannot complete a distant header.
+            file.write_text(header + "\nsafe\n" + "padding\n" * 5 + body + "\n")
+            git_at(repo, "add", "sample.txt")
+            self.assertEqual(run_cli(["--git-staged"], cwd=repo)[0], 0)
+            # Adding the immediate body completes the unchanged header.
+            file.write_text(header + "\n" + body + "\n" + "padding\n" * 5 + "safe\n")
+            git_at(repo, "add", "sample.txt")
+            code, out, _ = run_cli(["--git-staged"], cwd=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("sample.txt:1 [private-key-block]", out)
+            # Non-regular snapshot blobs never get scanned as text.
+            (repo / "link.txt").symlink_to("sample.txt")
+            (repo / "binary.dat").write_bytes(b"\0" + header.encode() + b"\n" + body.encode())
+            git_at(repo, "add", "link.txt", "binary.dat")
+            code, out, _ = run_cli(["--git-staged"], cwd=repo)
+            self.assertEqual(code, 1)
+            self.assertNotIn("link.txt:", out)
+            self.assertNotIn("binary.dat:", out)
+            git_at(repo, "commit", "-qm", "complete")
+            code, out, _ = run_cli(["--diff", base], cwd=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("sample.txt:1 [private-key-block]", out)
+            # A staged header also sees an unchanged next line in the index.
+            file.write_text("safe\n" + body + "\n")
+            git_at(repo, "add", "sample.txt")
+            git_at(repo, "commit", "-qm", "body baseline")
+            file.write_text(header + "\n" + body + "\n")
+            git_at(repo, "add", "sample.txt")
+            code, out, _ = run_cli(["--git-staged"], cwd=repo)
+            self.assertEqual(code, 1)
+            self.assertIn("sample.txt:1 [private-key-block]", out)
 
 
 if __name__ == "__main__":

@@ -41,17 +41,16 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
 
 ## Self-hosted file sharing and encrypted communications
 
-- Share internal reports, logs, datasets, bundles, and deliverables exclusively
-  through the organization's self-hosted, private-by-default file-sharing
-  service (using end-to-end encryption, password/OTP/passkey gates, expiration
-  TTLs, and download caps for sensitive drops).
-- Never upload internal artifacts or logs to third-party cloud drives, public
-  links, pastebins, or chat attachments when a gated self-hosted link is
-  available.
+- Use gated self-hosted file sharing by default for internal reports, logs,
+  datasets, bundles, and deliverables. Apply access gates, expiration, and
+  download limits appropriate to the contents.
+- Obtain an explicit operator decision before any sensitive-data egress other
+  than credentials, as required by [core rules](core.md#security). Do not
+  silently allow or categorically ban sensitive-data egress other than credentials.
 - Send raw credentials or recovery material only through verified end-to-end
   encrypted channels (such as Signal, verified Matrix E2EE, or encrypted blobs
   on the self-hosted file service with decryption material sent on a separate
-  channel), or encrypted email for external parties. Never send raw secrets via
+  channel), or verified end-to-end encrypted email for external parties. Never send raw secrets via
   plaintext email, SMS, chat rooms, issue trackers, or model prompts.
 
 ## Control-host and node baseline
@@ -71,17 +70,27 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
 
 ## Automated secret and trace scanning
 
-- Run `python3 -B scripts/scan_secret_leaks.py --git-staged` in pre-commit
-  hooks, `--tree .` (or `--files`) before sharing bundles or uploading
-  artifacts, and `--traces <paths>` periodically over local agent transcripts
-  and logs.
+- Run `python3 -B ~/house-rules/scripts/scan_secret_leaks.py --git-staged`
+  from the target project checkout in pre-commit hooks. Substitute your
+  configured House Rules checkout path if it differs from `~/house-rules`.
+- Before sharing, scan the exact unpacked publication inputs with `--tree .`
+  or `--files`. The scanner excludes build/cache directories, template env
+  filenames, and binary/media suffixes. Explicit archive inputs are rejected
+  with exit code `2`; unpack and scan their contents.
+- Periodically run `python3 -B ~/house-rules/scripts/scan_secret_leaks.py
+  --traces <paths> --state <owner-only-state-file>` over local agent transcripts
+  and logs. For example, keep `~/.local/state/secret-scan/state.json` inside
+  a mode `0700` directory.
 - Keep scan alerts strictly focused on real secrets (private key blocks,
   recognized provider token formats, high-entropy auth headers, and
   non-placeholder credential assignments). Never alert on `.env.example`,
   `.default.env`, dev defaults, or well-known local test URIs.
 - Treat trace-scanning output as redacted evidence (`<source>:<line> [<rule>]`
-  only). Quarantine confirmed hits in `0700` storage, rotate the credential
-  first, and delete raw records only with explicit target-identifying approval.
+  only). Quarantine confirmed hits in `0700` storage. Immediately before
+  rotating or revoking a credential, state the exact asset and effect and
+  obtain explicit confirmation for that action
+  ([core rules](core.md#protected-operator-assets)). Delete raw records only
+  with explicit approval that identifies the exact target records.
 
 ## Quick audit checklist
 

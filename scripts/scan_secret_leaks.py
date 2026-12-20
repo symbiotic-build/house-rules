@@ -7,7 +7,7 @@ Design invariants:
   - Zero-false-alarm defaults: skips template/default env files (`.env.example`, `.default.env`,
     `.env.sample`, `.env.template`, `.env.dist`, `.env.demo`, `.env.runtime`), excludes obvious
     placeholders, common dev defaults, bare filenames, and well-known local test URIs.
-  - Crash-safe trace scanning (`--traces`): persists per-file `{inode, size, mtime_ns, offset}`
+  - Crash-safe trace scanning (`--traces`): persists per-file `{inode, size, mtime_ns, offset, line}`
     in JSON state and scans raw UTF-8 lines so rewritten/malformed JSONL files never abort a run.
 """
 
@@ -32,6 +32,10 @@ SKIP_FILENAMES = frozenset({
     ".default.env", ".env.example", ".env.sample", ".env.template", ".env.dist",
     ".env.demo", ".env.runtime",
 })
+ARCHIVE_SUFFIXES = (
+    ".zip", ".tar", ".tgz", ".tar.gz", ".tar.bz2", ".tar.xz",
+    ".gz", ".bz2", ".xz", ".7z", ".rar", ".whl", ".jar",
+)
 SKIP_SUFFIXES = (
     ".example", ".sample", ".template", ".dist", ".tpl", ".default",
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz", ".tar",
@@ -70,7 +74,7 @@ JWT_RE = re.compile(
     r"(?<![A-Za-z0-9_-])(eyJ[A-Za-z0-9_-]{8,})\.(eyJ[A-Za-z0-9_-]{8,})\.([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_-])"
 )
 ASSIGN_RE = re.compile(
-    r"(?i)(?:^|[\s;,])(?:export\s+)?([A-Z][A-Z0-9_]*(?:API_KEY|SECRET_KEY|ACCESS_KEY|CLIENT_SECRET|"
+    r"(?i)(?:^|[\s;,])(?:export\s+)?((?:[A-Z][A-Z0-9_]*_)?(?:API_KEY|SECRET_KEY|ACCESS_KEY|CLIENT_SECRET|"
     r"PRIVATE_KEY|AUTH_TOKEN|BOT_TOKEN|WEBHOOK_SECRET|SIGNING_KEY|MASTER_KEY|MNEMONIC|PASSWORD))"
     r"\s*[:=]\s*([\"']?)([^\s\"'#,;]{16,})\2"
 )
@@ -143,7 +147,7 @@ def should_skip_path(source: str) -> bool:
     name = os.path.basename(source).lower()
     if name in SKIP_FILENAMES:
         return True
-    if any(name.endswith(sfx) for sfx in SKIP_SUFFIXES):
+    if name.endswith(SKIP_SUFFIXES + ARCHIVE_SUFFIXES):
         return True
     if ".env.example" in name or ".env.sample" in name or ".env.template" in name:
         return True
@@ -154,14 +158,9 @@ def load_env_exact_set(env_files: list[Path]) -> list[tuple[str, str]]:
     """Load ephemeral in-memory exact values (never written, logged, or hashed)."""
     pairs: list[tuple[str, str]] = []
     for path in env_files:
-        if not path.is_file():
-            continue
-        try:
-            if path.stat().st_size > 1_000_000:
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1_000_000:
+            raise ValueError("invalid env input")
+        text = path.read_text(encoding="utf-8", errors="replace")
         for raw in text.splitlines():
             s = raw.strip()
             if not s or s.startswith("#"):
@@ -219,10 +218,11 @@ def match_line(
         if not is_placeholder_or_dev(val) and shannon_entropy(val) >= 3.2:
             if re.fullmatch(r"[A-Z_]+", val):
                 continue
-            # Unquoted code expressions (dotted attribute paths, calls, indexing) are not secrets.
+            # Unquoted code expressions (dotted paths, calls, indexing, generic types, identifiers) are not secrets.
             if not quote and (
-                any(ch in val for ch in ("(", ")", "[", "]"))
+                any(ch in val for ch in ("(", ")", "[", "]", "<", ">"))
                 or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+", val)
+                or re.fullmatch(r"[A-Za-z]+", val)
                 or (re.fullmatch(r"[a-z_][a-z0-9_]*", val) and "_" in val and not any(c.isdigit() for c in val))
             ):
                 continue
@@ -309,9 +309,45 @@ def iter_diff_added_lines(diff_text: str):
             lineno += 1
 
 
+def scan_git_added(repo: Path, diff: str, staged: bool, exact_pairs: list[tuple[str, str]]) -> list[str]:
+    added: dict[str, set[int]] = {}
+    for source, lineno, _ in iter_diff_added_lines(diff):
+        if not should_skip_path(source):
+            added.setdefault(source, set()).add(lineno)
+    findings: list[str] = []
+    for source, numbers in added.items():
+        entry = (git(repo, "ls-files", "--stage", "--", source) if staged
+                 else git(repo, "ls-tree", "HEAD", "--", source))
+        if not entry or entry.split(b" ", 1)[0] not in (b"100644", b"100755"):
+            continue  # Deleted paths, submodules, and symlinks have no regular snapshot.
+        blob = git(repo, "show", f":{source}" if staged else f"HEAD:{source}")
+        if b"\0" in blob[:8192]:
+            continue
+        lines = split_lf(blob.decode("utf-8", errors="replace"))
+        label = safe_label(source, exact_pairs)
+        for lineno in sorted(numbers):
+            if lineno < 1 or lineno > len(lines):
+                raise ValueError("invalid diff line")
+            line = lines[lineno - 1]
+            next_line = lines[lineno] if lineno < len(lines) else ""
+            for rule in match_line(line, exact_pairs, next_line=next_line):
+                findings.append(f"{label}:{lineno} [{rule}]")
+            if lineno > 1 and lineno - 1 not in numbers and PEM_BODY_LINE_RE.search(line):
+                header = lines[lineno - 2]
+                if PEM_HEADER_RE.search(header) and ALLOW_PRAGMA not in header:
+                    findings.append(f"{label}:{lineno - 1} [private-key-block]")
+    return findings
+
+
+def raise_walk_error(error: OSError) -> None:
+    raise error
+
+
 def tree_entries(root: Path) -> list[tuple[str, Path]]:
     entries: list[tuple[str, Path]] = []
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+    for dirpath, dirnames, filenames in os.walk(
+        root, topdown=True, followlinks=False, onerror=raise_walk_error
+    ):
         cur = Path(dirpath)
         dirnames[:] = [d for d in sorted(dirnames) if d not in TREE_SKIP_DIRS and not (cur / d).is_symlink()]
         for fname in sorted(filenames):
@@ -326,29 +362,34 @@ def scan_traces(
     roots: list[Path],
     state_path: Path | None,
     exact_pairs: list[tuple[str, str]],
-) -> tuple[list[str], int]:
+) -> tuple[list[str], bool, dict[str, dict]]:
     """Scan trace/log/JSONL files incrementally using crash-safe raw-line offsets."""
     state: dict[str, dict] = {}
-    if state_path and state_path.is_file():
-        try:
-            loaded = json.loads(state_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                state = loaded
-        except Exception:
-            state = {}
+    if state_path and state_path.exists():
+        loaded = json.loads(state_path.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError("invalid state")
+        state = loaded
 
     findings: list[str] = []
-    warnings = 0
-    new_state: dict[str, dict] = {}
+    incomplete = False
+    new_state: dict[str, dict] = state.copy()
 
     trace_files: list[Path] = []
     for root in roots:
         if not root.exists():
+            incomplete = True
             continue
         if root.is_file():
             trace_files.append(root)
             continue
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        if not root.is_dir():
+            incomplete = True
+            continue
+        def walk_error(error: OSError) -> None:
+            nonlocal incomplete
+            incomplete = True
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False, onerror=walk_error):
             dirnames[:] = [d for d in sorted(dirnames) if d not in TREE_SKIP_DIRS]
             for fname in sorted(filenames):
                 if fname.endswith((".jsonl", ".log", ".txt", ".md")):
@@ -358,54 +399,68 @@ def scan_traces(
         try:
             st = fp.stat()
         except OSError:
-            warnings += 1
+            incomplete = True
             continue
         key = str(fp)
         prev = state.get(key)
-        offset = 0
+        offset, line_no = 0, 1
         if isinstance(prev, dict):
             if (
                 prev.get("inode") == st.st_ino
-                and isinstance(prev.get("offset"), int)
+                and type(prev.get("offset")) is int
                 and 0 <= prev["offset"] <= st.st_size
+                and type(prev.get("line")) is int and prev["line"] >= 1
             ):
                 offset = prev["offset"]
-            elif prev.get("offset", 0) > st.st_size:
-                # File truncated or rewritten: restart safely from byte 0 rather than aborting.
-                warnings += 1
-                offset = 0
+                line_no = prev["line"]
         if offset == st.st_size:
-            new_state[key] = {"inode": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "offset": offset}
+            new_state[key] = {"inode": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "offset": offset, "line": line_no}
             continue
         try:
             with fp.open("rb") as fh:
                 fh.seek(offset)
                 pos = offset
                 label = safe_label(key, exact_pairs)
+                pending: tuple[int, int, str] | None = None
                 while True:
                     raw = fh.readline()
                     if not raw:
                         break
-                    line_start = pos
+                    if not raw.endswith(b"\n"):
+                        break
+                    line_start, current_line = pos, line_no
                     pos += len(raw)
+                    line_no += 1
+                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                    if pending:
+                        header_pos, header_line, header = pending
+                        if b"\0" not in raw:
+                            for rule in match_line(header, exact_pairs, next_line=line):
+                                findings.append(f"{label}:{header_line} [{rule}]")
+                        pending = None
                     if b"\0" in raw:
                         continue
-                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-                    for rule in match_line(line, exact_pairs):
-                        findings.append(f"{label}:byte:{line_start} [{rule}]")
-            new_state[key] = {"inode": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "offset": pos}
+                    if PEM_HEADER_RE.search(line) and ALLOW_PRAGMA not in line and not PEM_BODY_INLINE_RE.search(line):
+                        pending = (line_start, current_line, line)
+                    else:
+                        for rule in match_line(line, exact_pairs):
+                            findings.append(f"{label}:{current_line} [{rule}]")
+                if pending:
+                    pos, line_no, _ = pending
+            new_state[key] = {"inode": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "offset": pos, "line": line_no}
         except OSError:
-            warnings += 1
+            incomplete = True
 
-    if state_path:
-        state_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = state_path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(new_state, fh, indent=2, sort_keys=True)
-        os.replace(tmp, state_path)
+    return findings, incomplete, new_state
 
-    return findings, warnings
+
+def save_trace_state(state_path: Path, state: dict[str, dict]) -> None:
+    state_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = state_path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=2, sort_keys=True)
+    os.replace(tmp, state_path)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -425,42 +480,29 @@ def main(argv: list[str] | None = None) -> int:
     try:
         exact_pairs = load_env_exact_set(args.extra_env_file)
         findings: list[str] = []
-        warnings = 0
+        incomplete = False
+        trace_state: dict[str, dict] = {}
 
         if args.stdin:
             findings = scan_bytes("<stdin>", sys.stdin.buffer.read(), exact_pairs)
         elif args.files:
             for fp in args.files:
-                if fp.is_symlink() or not fp.is_file():
-                    continue
+                if fp.is_symlink() or not fp.is_file() or fp.name.lower().endswith(ARCHIVE_SUFFIXES):
+                    raise ValueError("invalid file input")
                 findings.extend(scan_bytes(str(fp), fp.read_bytes(), exact_pairs))
         elif args.git_staged:
             diff = git(
                 Path.cwd(), "-c", "core.quotePath=false", "diff", "--cached",
                 "--diff-filter=d", "--no-ext-diff", "--no-color", "--no-renames", "--unified=0",
             ).decode("utf-8", errors="replace")
-            rows = list(iter_diff_added_lines(diff))
-            for idx, (src, lineno, line) in enumerate(rows):
-                if should_skip_path(src):
-                    continue
-                nxt = rows[idx + 1][2] if idx + 1 < len(rows) and rows[idx + 1][0] == src else ""
-                label = safe_label(src, exact_pairs)
-                for rule in match_line(line, exact_pairs, next_line=nxt):
-                    findings.append(f"{label}:{lineno} [{rule}]")
+            findings = scan_git_added(Path.cwd(), diff, True, exact_pairs)
         elif args.diff is not None:
             diff = git(
                 Path.cwd(), "-c", "core.quotePath=false", "diff",
                 f"{args.diff}...HEAD", "--diff-filter=d", "--no-ext-diff",
                 "--no-color", "--no-renames", "--unified=0",
             ).decode("utf-8", errors="replace")
-            rows = list(iter_diff_added_lines(diff))
-            for idx, (src, lineno, line) in enumerate(rows):
-                if should_skip_path(src):
-                    continue
-                nxt = rows[idx + 1][2] if idx + 1 < len(rows) and rows[idx + 1][0] == src else ""
-                label = safe_label(src, exact_pairs)
-                for rule in match_line(line, exact_pairs, next_line=nxt):
-                    findings.append(f"{label}:{lineno} [{rule}]")
+            findings = scan_git_added(Path.cwd(), diff, False, exact_pairs)
         elif args.repo is not None:
             repo = args.repo
             for raw_path in git(repo, "ls-files", "-z").split(b"\0"):
@@ -472,22 +514,27 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 findings.extend(scan_bytes(rel, fp.read_bytes(), exact_pairs))
         elif args.traces:
-            findings, warnings = scan_traces(args.traces, args.state, exact_pairs)
+            findings, incomplete, trace_state = scan_traces(args.traces, args.state, exact_pairs)
         else:
             root = args.tree or Path.cwd()
             if not root.is_dir():
                 raise ValueError("tree root must be a directory")
             for rel, fp in tree_entries(root):
                 findings.extend(scan_bytes(rel, fp.read_bytes(), exact_pairs))
+        for finding in findings:
+            print(finding)
+        if args.traces:
+            sys.stdout.flush()
+            if args.state:
+                save_trace_state(args.state, trace_state)
+            if incomplete:
+                print("error: incomplete trace scan", file=sys.stderr)
+                return 2
+        else:
+            print(f"findings: {len(findings)}")
     except (OSError, UnicodeError, ValueError, re.error):
         print("error: unable to scan input", file=sys.stderr)
         return 2
-
-    if warnings:
-        print(f"warnings: {warnings}", file=sys.stderr)
-    for finding in findings:
-        print(finding)
-    print(f"findings: {len(findings)}")
     return 1 if findings else 0
 
 
