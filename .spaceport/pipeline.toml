@@ -15,15 +15,27 @@ run = [
   "python3 -B scripts/check_review_staging.py",
 ]
 
-[steps.skills]
+[steps.skills_operator]
 profile = "light"
-paths = ["skills/**"]
-run = [
-  "python3 -B -m unittest discover -s skills/operator-protocol/scripts -p 'test_*.py'",
-  "python3 -B -m unittest discover -s skills/agent-lanes/scripts -p 'test_*.py'",
-  "python3 -B -m unittest discover -s skills/pr-ready/scripts -p 'test_*.py'",
-  "python3 -B -m unittest discover -s skills/repository-checks/scripts -p 'test_*.py'",
-]
+paths = ["skills/**", ".spaceport/pipeline.toml"]
+run = ["python3 -B -m unittest discover -s skills/operator-protocol/scripts -p 'test_*.py'"]
+
+[steps.skills_agent_lanes]
+profile = "light"
+paths = ["skills/**", ".spaceport/pipeline.toml"]
+run = ["python3 -B -m unittest discover -s skills/agent-lanes/scripts -p 'test_*.py'"]
+
+[steps.skills_pr_ready]
+profile = "light"
+paths = ["skills/**", ".spaceport/pipeline.toml"]
+timeout_secs = 600
+run = ["python3 -B -m unittest discover -s skills/pr-ready/scripts -p 'test_*.py'"]
+
+[steps.skills_repo_checks]
+profile = "light"
+paths = ["skills/**", ".spaceport/pipeline.toml"]
+timeout_secs = 600
+run = ["python3 -B -m unittest discover -s skills/repository-checks/scripts -p 'test_*.py'"]
 
 [review]
 fathom_preload = false
