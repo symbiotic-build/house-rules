@@ -24,7 +24,7 @@ class CargoTestTest(unittest.TestCase):
         self.assertEqual(rules("cargo test --release -p core -- parse --nocapture"), [])
 
     def test_bare_cargo_test_is_refused(self):
-        self.assertEqual(rules("cargo test"), ["crate_wide_test", "debug_build"])
+        self.assertEqual(rules("cargo test"), ["crate_wide_test"])
 
     def test_workspace_test_is_refused(self):
         self.assertEqual(rules("cargo test --workspace --release parse"), ["crate_wide_test"])
@@ -90,31 +90,25 @@ class WorkspaceTest(unittest.TestCase):
 
 
 class ProfileTest(unittest.TestCase):
-    def test_debug_build_is_refused(self):
-        self.assertEqual(rules("cargo build -p core"), ["debug_build"])
+    def test_repository_default_and_explicit_profiles_are_allowed(self):
+        for command in ("cargo test -p core parse",
+                        "cargo build -p core",
+                        "cargo clippy -p core --lib",
+                        "cargo build -p core --profile debugging",
+                        "cargo run --profile=dev -p core",
+                        "cargo build -p core --profile ci",
+                        "cargo build -r -p core",
+                        "cargo bench -p core parse"):
+            with self.subTest(command=command):
+                self.assertEqual(rules(command), [])
 
-    def test_debugging_profile_is_allowed(self):
-        self.assertEqual(rules("cargo build -p core --profile debugging"), [])
-
-    def test_explicit_dev_profile_is_refused(self):
-        self.assertEqual(rules("cargo run --profile=dev -p core"), ["debug_build"])
-
-    def test_debugging_profile_name_is_configurable(self):
+    def test_debug_profile_flag_remains_compatible(self):
         self.assertEqual(build_command.check("cargo build -p core --profile dev", "dev"), [])
-        self.assertEqual([item["rule"] for item in build_command.check("cargo build -p core --profile debugging",
-                                                                       "dev")], ["debug_build"])
-        found = build_command.check("cargo build -p core", "slow-debug")
-        self.assertIn("--profile slow-debug", found[0]["message"])
+        self.assertEqual(self.run_check_args(["--debug-profile", "dev"], "cargo test -p core parse\n").returncode, 0)
 
-    def test_unknown_profile_is_refused(self):
-        self.assertEqual(rules("cargo build -p core --profile ci"), ["debug_build"])
-        self.assertEqual(rules("cargo bench -p core --profile ci parse"), ["debug_build"])
-
-    def test_short_release_flag_is_allowed(self):
-        self.assertEqual(rules("cargo build -r -p core"), [])
-
-    def test_bench_is_release_by_default(self):
-        self.assertEqual(rules("cargo bench -p core parse"), [])
+    def run_check_args(self, args, text):
+        return subprocess.run([sys.executable, "-B", str(HERE / "build_command.py"), *args], input=text,
+                              stdin=None, capture_output=True, text=True)
 
 
 class OtherToolsTest(unittest.TestCase):
@@ -157,7 +151,7 @@ class ShellTest(unittest.TestCase):
 
     def test_environment_and_wrappers_are_skipped(self):
         self.assertEqual(rules("RUSTFLAGS=-Dwarnings timeout 600 nice -n 5 cargo test -p core"),
-                         ["crate_wide_test", "debug_build"])
+                         ["crate_wide_test"])
 
     def test_shell_string_is_checked(self):
         self.assertEqual(rules('bash -c "cd build && ctest"'), ["whole_suite"])
@@ -180,9 +174,9 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(rules("cargo +nightly test --release -p core parse"), [])
 
     def test_refusal_names_the_command_and_line(self):
-        found = build_command.check("ls\ncargo build")
+        found = build_command.check("ls\ncargo test -p core")
         self.assertEqual(found[0]["line"], 2)
-        self.assertEqual(found[0]["command"], "cargo build")
+        self.assertEqual(found[0]["command"], "cargo test -p core")
 
 
 class CommandLineTest(unittest.TestCase):

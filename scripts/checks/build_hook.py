@@ -12,7 +12,7 @@ The hook takes one decision per command, from build_command.py's findings:
 - refused: a `cargo test`, `cargo nextest run` or `cargo clippy` with no `-p`/`--package`, or with
   `--workspace` or `--all`. The call is blocked, and standard error says why and what to run instead.
 - warned: every other build_command.py finding, such as a missing test-name filter, no single clippy
-  target, a debug build, `make test` or `ctest` without a selector. The call runs.
+  target, `make test` or `ctest` without a selector. The call runs.
 - unsure: text the parser cannot read exactly, because the shell expands it or feeds it in: a
   here-document or here-string, a parameter expansion (`$NAME`, `${NAME}`, `$@`), command or
   process substitution, backticks, a command run by `eval` or `xargs`, a compound command (one that
@@ -208,8 +208,8 @@ def pre_tool_use(harness, path, data, stderr):
     stderr.write("House Rules build-command hook refused this command before it ran: it runs across every crate, "
                  "and local runs stay targeted (rules/delivery.md §Verification); CI runs the full suite.\n" +
                  "".join(f"- {rule}: {message}\n" for rule, message in rules) +
-                 "Run a targeted command instead, for example `cargo test --release -p <crate> <test_name>` or "
-                 "`cargo clippy --release -p <crate> --lib`.\n" + (failure or ""))
+                 "Run a targeted command instead, for example `cargo test -p <crate> <test_name>` or "
+                 "`cargo clippy -p <crate> --lib`.\n" + (failure or ""))
     return BLOCK
 
 
