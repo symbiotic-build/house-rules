@@ -62,7 +62,7 @@
    Reuse valid artifacts.
    Allow justified confirmation or replication.
 11. **Record lasting decisions.**
-    Save settled decisions and verified findings in the requested deliverable or repository documentation rather than omitting them.
+    Save settled decisions with continuing relevance, verified findings, and operator-confirmed rules in their designated home rather than omitting them.
 12. **Prefer simplicity.**
    Prefer deleting code and mechanisms.
    Keep one way to do things.

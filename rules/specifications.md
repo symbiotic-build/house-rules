@@ -57,10 +57,14 @@ to [design-flow](../skills/design-flow/SKILL.md).
   For arithmetic updates, show the existing value, added amount and order of limiting operations.
   A repair tour starts from a complete supplied corpus instead of making readers assemble
   fragments from later reference chapters. Illustrate abstract rules beside their first use.
-  Put each multi-step procedure's ordered actions as short bold numbered items under
-  `**Procedure: label**`, and put exact rows, values and counts in a labelled `>`
-  blockquote (`**Detail — label**`) beneath its step (see
-  [writing rules](writing.md#sequences-and-structured-detail)).
+  Put each ordered action or call in a walkthrough, procedure, worked example, or test
+  scenario in its own numbered item under `**Procedure: descriptive label**` (at least
+  two ordered actions, starting with a short bold action and the exact call beside it, one
+  action per sentence; use bullets or a paragraph for rules, conditions, alternatives, or
+  independent checks). Keep each step's action and caller-visible result in one or two
+  plain lines, and place informational detail, exact rows, values, counts, and encodings
+  in a labelled blockquote (`**Detail — descriptive label**` with `>` on every line)
+  beneath its step, preserving exact names, values, order, and exceptions.
 - Keep setup pins, exact vocabularies and diagnostic lookup tables in reference. Use
   one diagnostic table with each code's severity, meaning, remedy and behavioral test.
 - Keep normative requirement records separate from illustrative explanation and examples.

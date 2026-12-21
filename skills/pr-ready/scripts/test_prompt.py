@@ -831,6 +831,7 @@ class ProfilePackTest(unittest.TestCase):
             self.assertIn("rules/specifications.md", [m["path"] for m in reg_man["modules"]])
             self.assertIn(spec_payload, reg_text)
             self.assertNotIn("rules/writing.md", reg_text)
+            self.assertNotIn("see writing rules", reg_text)
             self.assertLess(reg_text.index(spec_payload), reg_text.index("# Mandatory documentation context"))
 
 

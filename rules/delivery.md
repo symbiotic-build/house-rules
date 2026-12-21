@@ -159,7 +159,7 @@
 
 - A requested outcome or accepted finding that the session does not finish becomes a work item in the tracker chosen above, before the session ends, linked from wherever it was set aside.
 - That covers work that is deferred, "saved as a task", scoped out of another item, left as an audit gap, a plan or migration step, or said to "belong to the other repository's side".
-- Track real out-of-scope findings as issues in the owning tracker, subject to external-write authority; accepted findings (findings the operator or a review accepted) follow the same-turn work-item rule below.
+- Track real out-of-scope findings as issues in the owning tracker, subject to external-write authority; accepted findings (findings the operator or a review accepted) follow the same-turn work-item rule above.
 
 ## Layout
 
@@ -173,7 +173,6 @@
 - Default to keeping large artifacts untracked.
 - Default to working from the repository root.
 - Prefer path arguments over directory changes.
-- Follow [writing rules §Format](writing.md#format) for diagrams.
 - Never change directories inside compound commands.
 - Use `git -C` and absolute arguments.
 - Re-anchor before relative-path writes.

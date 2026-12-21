@@ -6,6 +6,7 @@
 - Persist lasting decisions with continuing relevance, task decisions in the work item, durable repo-wide decisions in the bible on close, findings in the work item's record, and operator-confirmed rules in their proper home — never only in chat — per [session context rules](session-context.md#filing-destinations); follow [operator asset rules](operator-assets.md#operator-correction) for current-state clarifications.
 - Reopen a settled decision only on new verified evidence ([writing rules §Claim labels](writing.md#claim-labels)).
 - Size work per [rules/core.md prime rule 13](core.md#prime-rules).
+- Follow [writing rules §Format](writing.md#format) for diagrams.
 
 - Operator documents (briefs, status, ledgers, reports) are Markdown files. Do not author
   them as HTML; an HTML rendering, if ever needed, is generated from the Markdown.
