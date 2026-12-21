@@ -122,27 +122,26 @@ Specialist dispatch follows
 [Optional lenses](references/review-lenses.md#optional-lenses).
 
 - Give the reviewer the spec sections, previous review and round task as needed
-  ([review template](references/review-prompt.md)). `scripts/review-panel.sh` builds each
-  reviewer's prompt with `scripts/prepare.py review`. The structured format places shared
+  ([review template](references/review-prompt.md)). Review dispatch builds each
+  reviewer's prompt with `scripts/prepare.py review` and `scripts/prompt.py`. The structured format places shared
   panel rules in part 1, byte-identical for reviewers and the triager. Both roles start
   with the same includes, beginning with the [loading paragraph](../../prompts/util/panel-loading.md).
   PR and issue context and requirements precede the change, which shows each changed
   text file whole with
   numbered lines up to a size cap. Part 7 holds the role's own instructions, then the lens.
   `--role triager` prepares the triager without a lens.
-  Pack and diff retain their existing layouts. A reviewer without a verdict, a preparation
-  failure or a CLI failure fails the panel. The panel requires `--rev <commit>`
-  or `REVIEW_HOUSE_RULES_REV`; `--repo <clone>` or `REVIEW_HOUSE_RULES_REPO`
-  selects the clone. It extracts the matching compiler and lens configuration with
-  replacement refs disabled. `prepare.py review --context-only` emits task context;
-  the compiler assembles role, lens, target rules and that task in one pack call.
+  Pack and diff retain their existing layouts. A reviewer without a verdict or a preparation
+  failure blocks panel approval. Pinned runs pass `--rev <commit>` (and `--repo <clone>`
+  when pointing at a separate checkout) so the compiler extracts the matching rules and lens
+  configuration with replacement refs disabled. `prepare.py review --context-only` emits task context;
+  `prompt.py` assembles role, lens, target rules and that task in one pack call.
   `--session` selects the normal-session loading path. Exact behaviour, limits and safety rules:
   [preparer reference](references/preparer.md).
-- **Quick review** (`scripts/quick-review.sh`): one reviewer from family a, for small,
+- **Quick review** (single-reviewer check): one generalist reviewer for small,
   well-understood changes: fix-diff check-backs after a full round, docs and configuration
   edits, CI and build fixes, small refactors. Never for a first review of a feature, access
   control, confidentiality, durability, storage, security-sensitive paths or new mechanisms.
-  It refuses changes above 300 changed lines by default; a blocker or spec issue it raises
+  Changes above 300 changed lines (or including binary files) require the full panel; a blocker or spec issue it raises
   sends the change back to the full panel after the fix. For an eligible change its approval
   completes review under §4; check-backs verify fixes under that section's merge
   exception.

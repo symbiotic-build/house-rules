@@ -557,45 +557,6 @@ class RuleChangesTests(PrepareFixture, unittest.TestCase):
         self.assertEqual(self.invoke("rule-lenses", str(self.repo), "--base", base, "--no-fetch")[:2],
                          (0, "rule-preservation\n"))
 
-    def test_panel_keeps_base_selected_before_lens_selection(self):
-        base = self.snapshot({'rules/source.md': '# Scope\n- Never skip validation.\n'})
-        head = self.snapshot({'rules/source.md': '# Scope\n- Avoid skipping validation.\n'})
-        self.git(self.repo, 'branch', 'comparison', base)
-        summary, output, env = self.panel_fixture()
-        Path(env['REVIEW_PANEL_CONF']).write_text('a = codex test-model - high\nb = codex test-model - high\n')
-        stub = self.binaries / 'codex'
-        stub.write_text('#!' + sys.executable + '\nimport pathlib,sys\n'
-                        'sys.stdin.buffer.read()\n'
-                        'pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("VERDICT: APPROVE")\n')
-        stub.chmod(0o755)
-        real_git = shutil.which('git')
-        marker = self.root / 'base-moved'
-        wrapper = self.binaries / 'git'
-        wrapper.write_text('#!' + sys.executable + '\nimport os,pathlib,subprocess,sys\n'
-                           'args=sys.argv[1:]\n'
-                           f'marker=pathlib.Path({str(marker)!r})\n'
-                           'if "diff" in args and ("--raw" in args or "--name-only" in args) and not marker.exists():\n'
-                           f'    result=subprocess.run([{real_git!r}, *args], capture_output=True)\n'
-                           f'    subprocess.run([{real_git!r}, "-C", {str(self.repo)!r}, "update-ref", '
-                           f'"refs/heads/comparison", {head!r}], check=True)\n'
-                           '    marker.touch()\n'
-                           '    sys.stdout.buffer.write(result.stdout)\n'
-                           '    sys.stderr.buffer.write(result.stderr)\n'
-                           '    sys.exit(result.returncode)\n'
-                           f'os.execv({real_git!r}, [{real_git!r}, *args])\n')
-        wrapper.chmod(0o755)
-        env['REVIEW_BASE'] = 'comparison'
-        result = subprocess.run(['bash', str(SCRIPT.with_name('review-panel.sh')), 'moving-base',
-                                 str(self.repo), str(summary), 'generalist-a'], env=env,
-                                capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue(marker.exists())
-        for lens in ('generalist-a', 'rule-preservation'):
-            pack = (output / 'moving-base' / (lens + '.pack/pack.txt')).read_text()
-            self.assertIn(f'Base: `{base}`;', pack)
-            self.assertIn('changed: 1;', pack)
-            self.assertIn('Never skip validation.', pack)
-
     def test_base_command_resolves_reference_once_and_returns_commit(self):
         base = self.git(self.repo, 'rev-parse', 'HEAD')
         self.git(self.repo, 'branch', 'comparison', base)
@@ -604,34 +565,6 @@ class RuleChangesTests(PrepareFixture, unittest.TestCase):
         self.assertEqual(status, 0, err)
         self.assertEqual(out, base + '\n')
         self.assertEqual(sum('comparison^{commit}' in call.args for call in calls.call_args_list), 1)
-
-    def test_panel_adds_lens(self):
-        base = self.snapshot({"rules/source.md": "# Scope\nNever skip validation.\n"})
-        self.snapshot({"rules/source.md": "# Scope\nAvoid skipping validation.\n"})
-        summary, output, env = self.panel_fixture()
-        # Both configured families use a local byte-recording reviewer, never a model.
-        conf = Path(env["REVIEW_PANEL_CONF"])
-        conf.write_text("a = codex test-model - high\nb = codex test-model - high\n")
-        stub = self.binaries / "codex"
-        stub.write_text("#!" + sys.executable + "\nimport pathlib,sys\nargs=sys.argv[1:]\n"
-                        "data=sys.stdin.buffer.read()\n"
-                        "pathlib.Path(args[args.index('-o')+1]).write_text('VERDICT: APPROVE')\n")
-        stub.chmod(0o755)
-        env["REVIEW_BASE"] = base
-        result = subprocess.run(["bash", str(SCRIPT.with_name("review-panel.sh")), "rule-audit",
-                                 str(self.repo), str(summary), "generalist-a"], env=env,
-                                text=True, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for name in ("generalist-a", "rule-preservation"):
-            path = output / "rule-audit" / (name + ".pack/pack.txt")
-            self.assertTrue(path.exists(), name + " was not dispatched")
-            pack = path.read_text()
-            self.assertIn("Never skip validation.", pack)
-            self.assertIn("Avoid skipping validation.", pack)
-            self.assertIn("Rule text changes", pack)
-            self.assertIn("missing disposition", pack)
-        audit = (output / "rule-audit/rule-preservation.pack/pack.txt").read_text()
-        self.assertIn("actor, condition, action, strength", audit)
 
     def test_python39(self):
         copied = self.root / "standalone/prepare.py"

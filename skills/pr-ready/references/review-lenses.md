@@ -45,16 +45,14 @@ keeps the owning lens's version.
 
 **Families.** Targets take the configured families in a fixed rotation, so each family
 covers different targets: with families A and B, targets 1 and 3 run on one family and
-targets 2 and 4 on the other. In the review service, `design-spec` and other
-path-selected lenses continue the rotation. The lane script places each lens on the fixed
-family in `skills/pr-ready/scripts/review-panel.lenses`, which alternates the four code targets.
+targets 2 and 4 on the other. `design-spec` and other
+path-selected lenses continue the rotation. `skills/pr-ready/scripts/review-panel.lenses`
+declares each default lens's family and sandbox setting, alternating the four code targets.
 Different families miss different defects, so a second family finds more than another round from
 the same one. When a family cannot run a reviewer (it fails to start, crashes, times out
 or returns malformed output), the next family runs the same target in the same round,
-and the report names both families. The review service does this automatically. The
-lane script does not: it reports the failed target, and the lead re-runs that target in
-the same round with a panel config (`REVIEW_PANEL_CONF`) whose line for the failed family
-names another configured family's CLI and model, then names both families in the round
+and the report names both families. The review service does this automatically; manual
+dispatch re-runs the failed target with another configured family and names both families in the round
 report. A review that ran but broke a report contract (for example, it left out the
 resolution of its own earlier blocker) gets no substitute. The panel is incomplete when
 no family can run a target or a review breaks its report contract; the report then names
@@ -105,7 +103,6 @@ Requirement removals and spec/code drift follow `design-flow` §Design changes.
 [pr-ready §4](../SKILL.md#4-merge-and-cleanup). Track confirmed findings per family;
 drop pairings that mostly produce noise.
 
-Launch: `skills/pr-ready/scripts/review-panel.sh <name> <checkout> <base-prompt> [reviewer ...]`.
-For a full panel, name the targets: `correctness-security concurrency-restarts spec
-waste generic`, plus `design-spec` for document, rule and prompt changes. Without reviewer
-names, the script runs the generalists of the configured families.
+**Panel targets** (`prompts/lenses/`): `correctness-security concurrency-restarts spec
+waste generic`, plus `design-spec` for document, rule and prompt changes. Quick single-reviewer
+checks use the `generalist-*` lenses.

@@ -204,7 +204,6 @@ PYTHONDONTWRITEBYTECODE=1 .tmp/spec-docs-env/bin/python -m unittest discover -s 
 PYTHONDONTWRITEBYTECODE=1 .tmp/spec-docs-env/bin/python -m unittest discover -s scripts
 .tmp/spec-docs-env/bin/python -B scripts/check_review_staging.py
 .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/spec_docs.py check --root .
-bash -n skills/pr-ready/scripts/review-panel.sh
 ```
 
 Test other changed skill scripts the same way, for example with

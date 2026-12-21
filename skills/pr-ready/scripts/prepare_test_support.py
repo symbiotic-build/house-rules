@@ -137,13 +137,6 @@ print(json.dumps(value))
         config = self.repo / ".git/config"
         config.write_text(config.read_text().replace(str(self.seed / "origin"), str(self.origin)))
 
-    def run_quick(self, env_extra=None):
-        env = dict(os.environ, REVIEW_PANEL_CONF=str(self.root / "none.conf"), **(env_extra or {}))
-        prompt = self.root / "prompt.txt"
-        prompt.write_text("review\n")
-        return subprocess.run(["bash", str(SCRIPT.with_name("quick-review.sh")), "quick",
-                               str(self.repo), str(prompt)], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
-
     def git(self, repo, *args):
         return subprocess.run(["git", "-C", str(repo), *args], check=True,
                               capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip()
@@ -211,21 +204,6 @@ print(json.dumps(value))
         })
         env.start()
         self.addCleanup(env.stop)
-
-    def panel_fixture(self, summary_exists=True):
-        self.panel_source()
-        for cli in ("codex", "grok", "kimi"):
-            stub = self.binaries / cli
-            stub.write_text("#!/bin/sh\necho 'unexpected reviewer execution' >&2\nexit 99\n")
-            stub.chmod(0o755)
-        conf = self.root / "panel.conf"
-        conf.write_text("a = codex test-model - high\nb = grok test-model - high\n")
-        summary = self.root / "task.txt"
-        if summary_exists:
-            summary.write_text("Review locally")
-        output = self.root / "output"
-        env = dict(os.environ, REVIEW_PANEL_CONF=str(conf), REVIEW_PANEL_OUT=str(output))
-        return summary, output, env
 
     def add_review_change(self):
         self.write(self.repo, "src/core.py", "def action():\n    return 2\n")

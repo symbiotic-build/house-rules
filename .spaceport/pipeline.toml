@@ -43,7 +43,6 @@ timeout_secs = 900
 run = ["python3 -B -m unittest discover -s skills/repository-checks/scripts -p 'test_*.py'"]
 
 [review]
-fathom_preload = false
 
 [[review.lenses]]
 name = "correctness-security"
