@@ -15,7 +15,8 @@ the measured bottleneck. A faster compiler phase does not establish faster CI.
 Read the effective workflow and every invoked helper, including container entrypoints,
 cache actions, post steps, artifact admission, and release packaging. Record the
 source revision and required gate set. Follow existing work-item, delivery, and runner
-authority (including [Delivery rules §Verification](../../rules/delivery.md#verification)).
+authority (including [Delivery rules §Verification](../../rules/delivery.md#verification) and
+[Private-repository CI runners](../../prompts/skills/private-ci-runners.md)).
 
 Distinguish four clocks: queue delay, each job's allocation, the full required
 workflow's elapsed time, and nested command time. Construct the dependency path from

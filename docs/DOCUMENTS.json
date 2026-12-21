@@ -319,6 +319,11 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/skills/private-ci-runners.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/skills/rust-canon.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."

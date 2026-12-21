@@ -18,7 +18,7 @@
 - Where CI owns the full suite, use CI’s run on the pushed head.
 - Do not repeat the full matrix after changes that cannot affect it.
 - Let CI own the full suite.
-- **No GitHub-hosted Actions runners on private repositories:** GitHub-hosted Actions runners (`ubuntu-*`, `macos-*`, `windows-*`, any other GitHub-hosted runner, or conditional fallbacks to GitHub-hosted runners) are **forbidden** on private repositories. Private repositories must run CI exclusively on Spaceport CI (`spaceport/ci`) or operator-owned `$0` self-hosted runners; never add, re-enable, or trigger GitHub-hosted `.github/workflows/*.yml` jobs on a private repository, and flag any PR doing so as a **Blocking** defect.
+- Follow [Private-repository CI runners](../prompts/skills/private-ci-runners.md) for private-repository CI runner restrictions, permitted Spaceport CI / `$0` self-hosted runners, and Blocking PR enforcement.
 - `scripts/checks/build_command.py` refuses a local whole-suite or crate-wide run and a debug build outside the debugging profile (applying its release-profile check to the standing rule; workers using [Local builds](../prompts/skills/local-builds.md)'s external debug-cache exception run scope checks through `scripts/checks/build_hook.py`, which blocks workspace-wide scope findings and logs non-workspace scope and `debug_build` findings as warnings).
 - Follow [Local builds](../prompts/skills/local-builds.md) and the [reviewer role](../prompts/roles/reviewer.md) for local scope during iteration.
 - Follow `pr-ready` §4 for the no-PR-CI exception.
