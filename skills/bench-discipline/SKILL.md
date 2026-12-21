@@ -132,5 +132,5 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
   applicable, model/provider settings, measurement environment, output paths, actual
   usage and cost, deviations from the plan, and the next decision.
 - Keep each run's tried → result → verdict record in the work item, and in the campaign
-  ledger for sustained iteration (skill `work-tracking`). Store large or sensitive run
+  ledger for sustained iteration. Store large or sensitive run
   artifacts under the project's retention policy and link the evidence.

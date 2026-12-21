@@ -71,9 +71,7 @@ command -v cmake                          # check: the wrapper, not the real too
 - Review from a detached worktree at the reviewed head, so no build output sits beside the
   code: `git worktree add --detach <lane folder>/review <head>`.
   Remove it with the lane (§Lane cleanup).
-- `skills/pr-ready/scripts/review-panel.sh` starts Codex reviewers with
-  `--ignore-user-config --disable shell_snapshot`, so each reviewer is one process instead of
-  the user's MCP servers, plugins and hooks.
+- Run headless CLI reviewers with `--ignore-user-config --disable shell_snapshot`, so each reviewer is one process instead of the user's MCP servers, plugins, and hooks.
 
 **Before a measured run.** Select the environment and record load under
 [rules/delivery.md §Parallel work](../../rules/delivery.md#parallel-work).
@@ -115,7 +113,7 @@ Housekeeping is part of the workflow, not a later chore. Cleanup follows rules/c
 
 - **At lane end.** When its PR merges or the work is abandoned, the lane owner removes its
   worktree and any build directory outside it in the same step as deleting the branch
-  (skill `design-flow` §6).
+  (verify CI and reviews are green and closeout records are mirrored first).
 - **Not before.** A lane with an open PR keeps its worktree and build output while it waits
   for review or CI, however long it idles; later fix rounds rebuild incrementally from it.
   Under disk pressure, clear finished experiment and benchmark checkouts first, then ask

@@ -42,20 +42,19 @@ adapted to the House Rules lifecycle.)
 
 **Question discipline**: design-time and mid-execution uncertainty questions are welcome;
 one precise question beats a confidently-bad decision. The forbidden thing is permission
-theater: asking to continue work that is already authorized (skills/operator-writing/SKILL.md §Communication rules). How to ask, and to keep unblocked work moving meanwhile: skill
-`operator-protocol` §Decisions.
+theater: asking to continue work that is already authorized (never ask permission to continue authorized work). For open decisions, give context, viable options, and one recommendation, ask once, and keep unblocked work moving.
 
 ## During implementation
 
 - **Implementation notes**: every deviation from the plan (edge case forced a different
   approach) gets the what + why in the message of the commit that deviates, as it happens;
   in a squash-merge repository, also in the next handoff record. Design-doc-affecting
-  deviations propose a design-doc update in the same commit (`design-flow` §5).
-  Check `design-flow` §Design changes before removing requirements or changing a spec
+  deviations propose a design-doc update in the same commit.
+  Record an explicit decision before removing requirements or changing a spec
   mechanism to match code; those are decisions, not missing implementation notes.
 - **Output as signal**: when a result surprises you or the operator, treat it as a map gap
   first, a bug second — something wasn't in the prompt/spec that should have been. Fix the
-  task-local code first; spec or bible changes follow `design-flow` §Design changes.
+  task-local code first; propose spec or bible changes explicitly as decisions or follow-up updates.
   Draft universal skill or rule changes for
   operator confirmation.
 

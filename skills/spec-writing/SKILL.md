@@ -12,7 +12,7 @@ implement it without unanswered contract questions. Apply the
 and the [writing rules](../../rules/writing.md#house-technical-english) for prose.
 Declaration syntax belongs to the specification’s [exact source formats](../../docs/specs/spec-system/source-formats.md#source-format).
 Start with the checked [minimal corpus](../../docs/specs/spec-system/minimal-corpus.md#minimal-example).
-Lifecycle and approval follow [design-flow](../design-flow/SKILL.md);
+Lifecycle and approval follow the project's feature workflow;
 placement follows [STRUCTURE.md](../../STRUCTURE.md).
 
 Use the [specification template](templates/specification.md) or
@@ -90,7 +90,7 @@ unsettled questions, without reopening a settled choice merely because it is unf
    - Have one fixer integrate the accepted findings.
    - Regenerate affected assignments and include linked tests selected by change impact.
    - Recheck surrounding explanations, scenarios and reading order.
-   - Apply the existing design-flow approval boundary.
+   - Apply the project's existing design approval boundary.
 
 Use the shared checker from the caller-supplied [House Rules revision](../../docs/specs/spec-system/source-formats.md#house-rules-revision).
 Record that resolved commit outside corpus metadata as the reference specifies. Setup and
@@ -218,8 +218,7 @@ checker owner and repeat the normal run; never repair generated output by hand.
    - Remove superseded material only after the replacement is complete.
 
 Use the same process for single-file documents through the shared metadata and an inline
-navigation region. When design intent becomes maintained specification, follow design-flow
-closeout and update the home rather than retaining two current contracts.
+navigation region. When design intent becomes maintained specification, close out the design doc and update the home rather than retaining two current contracts.
 
 ## Content checks
 
@@ -292,8 +291,8 @@ as an `interface` entity and records the old spelling `QuotaExceeded` as a rejec
 
 ## Duty to critique
 
-Review a supplied specification against evidence and the requested outcome. Follow
-[operator-protocol](../operator-protocol/SKILL.md) for critique and decision handling.
+Review a supplied specification against evidence and the requested outcome. Escalate unresolved
+scope or design decisions once with options and a recommendation.
 During implementation, deliver the approved contract literally. Requirement removals and
-mechanism changes follow [design-flow §Design changes](../design-flow/SKILL.md#design-changes).
+mechanism changes require an explicit decision and updated design doc and tests in the same change.
 Propose document deviations for acceptance rather than silently reducing requirements.

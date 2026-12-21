@@ -1,6 +1,6 @@
 ---
 name: operator-writing
-description: Write every operator-facing text — chat replies, status, briefs, reports, PR text, issue comments — in controlled English with an explanation-first structure, so a reader who knows nothing else understands it. Use for all operator communication; decisions additionally follow skill decision-brief.
+description: Write every operator-facing text — chat replies, status, briefs, reports, PR text, issue comments — in controlled English with an explanation-first structure, so a reader who knows nothing else understands it. Use for all operator communication, including decisions and briefs.
 license: MIT
 ---
 
@@ -16,7 +16,7 @@ Follow [rules/writing.md](../../rules/writing.md) for general writing rules.
 ## Communication rules
 
 - Follow `operator-writing` for every operator-facing text’s structure, language, options, Mermaid diagrams, and reader test.
-- Use `decision-brief` for decisions and explanations.
+- Present decisions with clear context, options, side effects, a recommendation, and an answer format.
 - Do not invent operator homework.
 - Do not ask permission to continue authorized work.
 
@@ -68,8 +68,7 @@ Example: not "Fix rounds are capped at three." but "A pull request gets at most 
   After that, the lead simplifies or splits the change within approved authority.
   Routine work continues. Changes outside approved authority require your decision."
 
-Decisions use skill `decision-brief` for their full content; this skill sets how all of it
-is written.
+Decisions state the question, context, options with side effects, and a recommendation; this skill sets how all operator text is written.
 
 ## GitHub text
 

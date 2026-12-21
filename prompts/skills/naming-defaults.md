@@ -1,7 +1,7 @@
 ## Naming defaults
 
 These defaults supply the naming conventions that the
-[writing rules](../../rules/writing.md#language) require each specification and codebase
+writing rules (`Language`) require each specification and codebase
 to declare. A project adopts them in its bible; the writing rules say what it then
 declares. When the project's bible adopts them, apply them to every name the project owns
 that the change adds or renames, together with the overrides the bible lists. A name an

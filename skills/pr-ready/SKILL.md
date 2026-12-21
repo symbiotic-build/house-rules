@@ -49,7 +49,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   needs, or a first step that collects them.
 - Run `scripts/prepare.py fix <checkout> --reviews <files...>` before fixing, or
   `scripts/prepare.py pr <checkout>` before preparing a PR (Python 3.9+). It fetches the base and
-  checks ownership with `upstream-contribution/scripts/repo-ownership.sh`. For external
+  checks ownership with `../upstream-contribution/scripts/repo-ownership.sh`. For external
   repositories or unknown ownership it reports the ownership status and how many commits
   the branch is behind, and leaves the update method to the operator; `--update` forces
   a base merge. Only confirmed owned repositories merge by default, never rebase, and
@@ -92,7 +92,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   `operator-writing` §GitHub text. A review-round commit states each fixed finding as
   before → now and cites no file outside the repository.
 - Before publishing from a public or private repository, follow rules/core.md §Security to scan
-  outgoing text and commit messages with `~/house-rules/scripts/check_public_infra_leaks.py`.
+  outgoing text and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
 - Open PRs as drafts (`gh pr create --draft`) while work is in progress; mark them ready
   (`gh pr ready`) once CI passes on the exact head. Local runs give feedback while working;
   they do not gate readiness. Ready means "review this": a server-side
@@ -207,7 +207,7 @@ Specialist dispatch follows
 - Merge only when the required reviews approve the exact head with no Blocking items;
   an earlier approved head whose later commits only fix those reviewers' own blockers
   and pass a quick check-back may merge. CI must be green on the final head, and the
-  closeout checklist must hold (`design-flow` §6).
+  closeout checklist must hold (design doc closed/migrated, durable decisions promoted, and regression tests green).
   The no-PR-CI exception follows [Local builds](../../prompts/skills/local-builds.md).
   When a required reviewer model family is unavailable, the operator decides how to
   proceed; the missed review runs after that family returns. Pin the head

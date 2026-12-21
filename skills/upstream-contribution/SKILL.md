@@ -11,10 +11,7 @@ organization where their membership is active. A fork counts as its parent, wher
 PRs, issues and comments land. Our own fork's push exception follows [Git rules](../../rules/git.md). Check with
 `scripts/repo-ownership.sh [owner/name]`.
 
-Internal changes follow skill `pr-ready`. External repositories are different: their
-maintainers own the flow, their CI runs only after we post, and every post is public and
-permanent. Nothing is pushed, opened or commented upstream until the operator says ready
-(rules/git.md).
+External repositories follow their maintainers' flow, their CI runs only after we post, and every post is public and permanent. Nothing is pushed, opened or commented upstream until the operator says ready (rules/git.md).
 
 ## 1. Prove it is upstream's
 
@@ -42,8 +39,7 @@ our patches is ours (rules/outcome.md §Prove necessity before expanding the cri
   upstream's style; split unrelated fixes into separate PRs.
 - Red→green tests in upstream's framework. Before posting, run the upstream CI
   equivalent that covers the change; its CI cannot run for us earlier.
-- Run review rounds as in skill `pr-ready` §3, applying its review bar strictly and adding
-  compatibility for upstream's other users, until reviewers approve.
+- Run local review rounds against the repository's strict correctness and compatibility bar until reviewers approve.
 - Follow [Git rules](../../rules/git.md) for our fork's push authority and review alignment.
 - Contribute only what the fix needs. Tests prove the defect and guard the fix; add no
   speculative coverage, no extra checks, no refactors or reformatting outside the change,
@@ -57,7 +53,7 @@ later, not forgotten.
 
 ## 5. Draft, approve, post
 
-`../pr-ready/scripts/prepare.py pr <checkout>` works on external forks and plain clones,
+Running `prepare.py pr <checkout>` (when the PR preparer is installed) works on external forks and plain clones,
 without a PR or GitHub access. It fetches the base (upstream preferred to origin), prints
 changed files grouped as source/test/docs, points to the repository's declared gates,
 and checks ownership when available. It derives no stack-specific test commands. For

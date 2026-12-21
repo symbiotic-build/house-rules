@@ -4,8 +4,7 @@ status: draft
 
 # Design-document template
 
-Use this outline through [design-flow](../../design-flow/SKILL.md) and the
-[authoring procedure](../SKILL.md#author-the-document). Replace this guidance and bracketed
+Use this outline through the [authoring procedure](../SKILL.md#author-the-document). Replace this guidance and bracketed
 prompts before approval. Adjust links when copying. Register the document and its sections
 through the [exact source formats](../../../docs/specs/spec-system/source-formats.md#source-format), which owns declaration syntax.
 Apply the [specifications rules](../../../rules/specifications.md) and
@@ -102,13 +101,12 @@ let **Reason:** explain its purpose without a formula opening such as "This choi
 ## Open questions
 
 [Identify unresolved contracts, decision owners and resolution paths. Use None with a
-reason when empty. Apply the existing design-flow approval boundary.]
+reason when empty. Apply the existing design approval boundary.]
 
 <a id="rollout"></a>
 ## Rollout
 
-[Explain adoption, replacement and recovery within the approved scope. Follow design-flow
-closeout when intent becomes maintained specification.]
+[Explain adoption, replacement and recovery within the approved scope. Close out and update the specification home when intent becomes maintained specification.]
 
 <a id="work"></a>
 ## Work packages

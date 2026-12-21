@@ -93,7 +93,7 @@ let **Reason:** explain its purpose without a formula opening such as "This choi
 ## Open questions
 
 [Identify unresolved contracts, their owners and resolution paths. State None with a reason
-when no question remains. Approval follows the specifications rules and design-flow.]
+when no question remains. Approval follows the specifications rules and design approval boundary.]
 
 <a id="reference"></a>
 ## Reference

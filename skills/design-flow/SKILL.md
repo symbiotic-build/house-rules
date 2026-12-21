@@ -105,7 +105,7 @@ on merge (skill `work-tracking` §The host view) and carries this checklist:
 - pre-merge quiz passed on significant work (skill `finding-unknowns`)
 - **CI closing check: design doc.** CI checks the design doc status is `implemented` or
   `superseded` (never `draft`/`approved`); shipped sections
-  migrated to `docs/architecture/feature.md` (or the repo's `docs/specs/{subsystem}/`);
+  migrated to `docs/architecture/<feature>.md` (or the repo's `docs/specs/{subsystem}/`);
   design doc shrunk to a pointer or deleted (issue link: `STRUCTURE.md` §Frontmatter
   statuses)
 - durable decisions promoted from the issue → the bible

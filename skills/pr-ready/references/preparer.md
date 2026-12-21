@@ -1,14 +1,14 @@
 # Review preparer and panel launcher: behaviour reference
 
-Details of `scripts/prepare.py` and `scripts/review-panel.sh`, moved out of the skill so the
+Details of `skills/pr-ready/scripts/prepare.py` and `skills/pr-ready/scripts/review-panel.sh`, moved out of the skill so the
 loop stays readable. The skill states what to do; this file states exactly how the tools behave.
 
-Review task fields: [review template](review-prompt.md). `scripts/review-panel.sh` runs
-  the base resolver once, then `scripts/prepare.py review --base REF --no-fetch --context-only`
+Review task fields: [review template](review-prompt.md). `skills/pr-ready/scripts/review-panel.sh` runs
+  the base resolver once, then `skills/pr-ready/scripts/prepare.py review --base REF --no-fetch --context-only`
   once per model family. Every reviewer in that family compiles the same captured task bytes.
   Preparation failures, reviewer CLI failures, and reports without a
   `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES` token anywhere in the report
-  (Markdown emphasis is accepted; `scripts/verdict.py` fails closed: any `REQUEST_CHANGES`
+  (Markdown emphasis is accepted; `skills/pr-ready/scripts/verdict.py` fails closed: any `REQUEST_CHANGES`
   token means `REQUEST_CHANGES`, and `APPROVE` requires every token to agree)
   are recorded in `summary.txt` and make the panel exit nonzero. Unknown configured CLIs
   fail the reviewer; explicitly selected reviewers whose families are unconfigured also fail.

@@ -115,8 +115,7 @@ repository requires squash merges, mirror every record before the merge.
 - **Issue body** — only the owner edits it. It opens with the problem in the issue form of
   skill `operator-writing` §GitHub text (summary, reproduction or current behavior,
   evidence, cause), then holds Scope, Acceptance criteria, Decisions
-  (settled and rejected, with why), Lane (paths this item owns while active; skill
-  `agent-lanes`), Design (link to the design doc; `STRUCTURE.md`), Execution constraints
+  (settled and rejected, with why), Lane (paths this item owns while active), Design (link to the design doc; `STRUCTURE.md`), Execution constraints
   (campaigns that use external resources: outcome, acceptance criteria, explicit
   exclusions, resource envelope, approved external providers, review-round expectations,
   actual resource usage; rules/outcome.md §Resource envelopes), and Pre-flight (multi-phase work:
@@ -129,7 +128,7 @@ repository requires squash merges, mirror every record before the merge.
   workflow is off, the assignee sets it). Only the assignee sets Status; everyone else
   comments. In review starts when the PR opens; Blocked names the blocker.
 - **Pull requests** — the PR body says `Closes #<issue>` and carries the closeout
-  checklist (skill `design-flow` §Closeout); merging into the default branch closes the
+  checklist (design doc closed/migrated, durable decisions promoted, regression tests green, and final handoff mirrored); merging into the default branch closes the
   issue. Work spanning repositories uses one branch per repository; PRs in the other
   repositories reference the issue as `OWNER/REPO#<issue>` without a closing keyword.
 - **Board** — the project view, plus the local board (§Commands) for work not yet synced;
@@ -267,7 +266,7 @@ gh issue list -R OWNER/REPO --state open --label waits-on-operator
 
 Bodies are drafted in `.tmp/` (`STRUCTURE.md`); `--body-file -` reads standard input
 instead. Before publishing from a public or private repository, follow rules/core.md §Security
-to scan outgoing text and commit messages with `~/house-rules/scripts/check_public_infra_leaks.py`.
+to scan outgoing text and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
 
 `gh project item-add` returns the item ID, adding the issue first if it is not on
 the project yet. Never use `gh issue comment --edit-last` or `--delete-last` on a mirrored

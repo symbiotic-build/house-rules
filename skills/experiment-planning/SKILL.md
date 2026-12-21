@@ -26,7 +26,7 @@ success threshold.
 ## Resolve consequential choices
 
 These are coverage prompts, not a script to ask verbatim. Ask only what remains
-unsettled after inspection, per skill `operator-protocol` §Decisions; do not launch
+unsettled after inspection (options, trade-offs, and one recommendation, asked once); do not launch
 dependent work while an answer is pending.
 
 - **Outcome and decision:** What decision should the evidence support? Define the primary
@@ -50,13 +50,10 @@ dependent work while an answer is pending.
 ## Persist and use
 
 Write the answers, evidence links, unresolved limits, and the next-run decision criterion
-in the existing work item. For sustained iteration, use its campaign ledger (skill
-`work-tracking`); do not create a separate tracker. Distinguish operator decisions,
+in the existing work item. For sustained iteration, use its campaign ledger; do not create a separate tracker. Distinguish operator decisions,
 evidence-backed settings, and provisional assumptions. A provisional assumption cannot
 replace required authorization.
 
-Execute and interpret the planned comparison, and record each run, with skill
-`bench-discipline`. If conditions change enough to invalidate the plan, update it before
-relying on the new comparison; preserve the earlier version (record the revised plan as a new claim; skill
-`work-tracking`) and label
+Execute and interpret the planned comparison with production-valid controls and bounded costs, and record each run. If conditions change enough to invalidate the plan, update it before
+relying on the new comparison; preserve the earlier version as a new claim in the work item and label
 exploratory findings honestly.

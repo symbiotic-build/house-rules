@@ -1,6 +1,6 @@
 ---
 name: rust-canon
-description: Rust implementation defaults and quality gates for workspace layout, dependencies, errors, configuration, and applicable model integrations. Use when writing Rust or scaffolding crates; general project stack selection belongs to project-bootstrap.
+description: Rust implementation defaults and quality gates for workspace layout, dependencies, errors, configuration, and applicable model integrations. Use when writing Rust or scaffolding crates after Rust is chosen for the project.
 license: MIT
 ---
 
@@ -39,8 +39,7 @@ repo commit/push wrappers are retired.
 
 Full CI gate below; local worker scope: [Local builds](../../prompts/skills/local-builds.md).
 Reviewer scope: [reviewer role](../../prompts/roles/reviewer.md).
-Build profiles follow [Local builds](../../prompts/skills/local-builds.md). The no-PR-CI exception
-lives in `pr-ready` §4.
+Build profiles follow [Local builds](../../prompts/skills/local-builds.md). Any no-PR-CI exception belongs in the repository's PR merge policy.
 
 ```
 cargo fmt --all --check
