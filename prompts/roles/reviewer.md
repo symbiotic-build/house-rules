@@ -10,6 +10,7 @@
 @rule house-rules:prompts/skills/native-first.md
 @rule house-rules:prompts/skills/no-fortification.md
 @rule house-rules:prompts/skills/naming-defaults.md
+@rule house-rules:prompts/skills/private-ci-runners.md
 
 Review statically. Continuous integration runs the full suite. Do not edit files.
 Start by inspecting Part 3's `Diff telemetry` and any `Automated hygiene and test-discipline red flags`; flag test/fortification bloat as Blocking Waste first and never request monolithic harness tests or speculative edge-case guards.

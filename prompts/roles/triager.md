@@ -10,6 +10,7 @@
 @rule house-rules:prompts/skills/native-first.md
 @rule house-rules:prompts/skills/no-fortification.md
 @rule house-rules:prompts/skills/naming-defaults.md
+@rule house-rules:prompts/skills/private-ci-runners.md
 
 You are the TRIAGER for a code review of the current checkout (diff the merge-base against the head named in the review context). Independent adversarial reviewers reported findings; the dispatcher lists their report files at the end.
 
