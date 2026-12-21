@@ -91,8 +91,9 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
 - Write the PR body, review comments, replies and commit messages in the forms of skill
   `operator-writing` §GitHub text. A review-round commit states each fixed finding as
   before → now and cites no file outside the repository.
-- Before publishing from a public or private repository, follow rules/core.md §Security to scan
-  outgoing text and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
+- Before publishing from a public or private repository, follow rules/core.md §Security and
+  rules/opsec.md §Automated secret, infrastructure, and trace scanning to scan outgoing text
+  and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
 - Open PRs as drafts (`gh pr create --draft`) while work is in progress; mark them ready
   (`gh pr ready`) once CI passes on the exact head. Local runs give feedback while working;
   they do not gate readiness. Ready means "review this": a server-side

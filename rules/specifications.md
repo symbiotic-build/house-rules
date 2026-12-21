@@ -57,8 +57,10 @@ to [design-flow](../skills/design-flow/SKILL.md).
   For arithmetic updates, show the existing value, added amount and order of limiting operations.
   A repair tour starts from a complete supplied corpus instead of making readers assemble
   fragments from later reference chapters. Illustrate abstract rules beside their first use.
-  Put exact rows, values and counts in a labelled detail block beneath that step,
-  following [rules/writing.md](writing.md#sequences-and-structured-detail).
+  Put each multi-step procedure's ordered actions as short bold numbered items under
+  `**Procedure: label**`, and put exact rows, values and counts in a labelled `>`
+  blockquote (`**Detail — label**`) beneath its step (see
+  [writing rules](writing.md#sequences-and-structured-detail)).
 - Keep setup pins, exact vocabularies and diagnostic lookup tables in reference. Use
   one diagnostic table with each code's severity, meaning, remedy and behavioral test.
 - Keep normative requirement records separate from illustrative explanation and examples.

@@ -38,7 +38,8 @@ the unknowns before writing the spec, not after implementing the wrong one. Then
 - **Key decisions with rejected alternatives** (why) — this section is what survives migration
 - end-state first (skill `design-canon` §Decisions)
 
-Gate: apply rules/core.md §Autonomy and its recorded collaboration mode. In autonomous mode,
+Gate: apply rules/outcome.md §Collaboration & decision authority (including the recorded
+collaboration mode) and rules/core.md §Autonomy. In autonomous mode,
 a design entirely inside the approved outcome and decision boundaries may be marked
 `approved` at the base confidence threshold, with evidence recorded and the operator
 informed. Otherwise keep `draft` and ask about the consequential unresolved choice.

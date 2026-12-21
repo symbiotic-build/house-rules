@@ -32,7 +32,7 @@
 - Require a specialized agent to verify UI work visually with screenshots.
 - Do not rely only on programmatic assertions.
 - Follow `../prompts/skills/test-discipline.md` §Test discipline for what each test must prove, which browser automated tests and UI checks may start, tests for systems that keep durable state, duration, hanging-test removal, build-queue hold limits, and scale-test replacement.
-- Follow `../skills/pr-ready/references/guards.md` for guard/test upkeep and daily whole-system audits; resolve House Rules cross-references at build time through §Guard upkeep.
+- Follow `../skills/pr-ready/references/guards.md` for guard/test upkeep and daily whole-system audits; for House Rules authoring, keep each rule in one home, state invariants in `rules/` files, keep procedure in named skills, do not restate rules, reference rules from prompts, interpret `rules/*.md §X` (and bare `§X` within a file) as section pointers, and resolve references at build time through §Guard upkeep.
 - Make the cost, token and runtime ceilings of external or paid runs configurable.
 - Leave those ceilings off while testing or debugging inside an approved task; the run's progress decides when it stops.
 - In all other cases, set the ceilings the approved envelope names before launch.
@@ -140,7 +140,7 @@
 - Assign one writer for state.
 - Allow everyone else only to read state.
 - Continue through immutable handoff records.
-- Follow `handoff-continuity` for contents, triggers, and resuming.
+- Follow `handoff-continuity` for contents, triggers, resuming, and §Filing cleanup or supersession cross-checks against active work records; follow `agent-lanes` §Lane cleanup for stale lane removal in operator sessions.
 - Derive boards and status views from tracker items.
 - Never maintain status files by hand.
 - The workspace tracker file under "Track every deferred item" is the one exception.
@@ -159,7 +159,7 @@
 
 - A requested outcome or accepted finding that the session does not finish becomes a work item in the tracker chosen above, before the session ends, linked from wherever it was set aside.
 - That covers work that is deferred, "saved as a task", scoped out of another item, left as an audit gap, a plan or migration step, or said to "belong to the other repository's side".
-- Accepted findings are findings the operator or a review accepted.
+- Track real out-of-scope findings as issues in the owning tracker, subject to external-write authority; accepted findings (findings the operator or a review accepted) follow the same-turn work-item rule below.
 
 ## Layout
 
@@ -173,7 +173,7 @@
 - Default to keeping large artifacts untracked.
 - Default to working from the repository root.
 - Prefer path arguments over directory changes.
-- Follow [rules/writing.md §Format](writing.md#format) for diagrams.
+- Follow [writing rules §Format](writing.md#format) for diagrams.
 - Never change directories inside compound commands.
 - Use `git -C` and absolute arguments.
 - Re-anchor before relative-path writes.

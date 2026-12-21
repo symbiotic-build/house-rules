@@ -50,15 +50,19 @@ selected collaboration mode come from rules/core.md; these checkpoints do not re
 ## Report
 
 - Distinguish measured results, source-backed facts, extrapolations, and hypotheses.
-  Use [rules/writing.md §Claim labels](../../rules/writing.md#claim-labels).
-  Apply its labeling scope and attach the evidence and limits needed to assess each claim.
+  Verify primary sources before stating facts, name the search command and exit status for
+  absence claims, and keep observed causes, hypotheses, and unverified plans apart (in
+  interactive sessions, apply [claim labels](../../rules/writing.md#claim-labels)).
+  Attach the evidence and limits needed to assess each claim.
 - For noisy comparisons, report per skill `bench-discipline` §Measurement and uncertainty.
 - Inspect enough primary records to verify field meaning, data integrity, and the
   important aggregate claims. Choose coverage for the heterogeneity and consequence
   of the claim rather than a fixed record count. Verify delegated key claims against
   primary evidence before repeating them.
 - Lead with the result and explain its evidence, implications, remaining work, and any
-  required decision. Follow skills/operator-writing/SKILL.md and rules/core.md prime rule 13.
+  required decision; state change size as files and lines touched and cite measured
+  comparable runs (for operator-facing replies in interactive sessions, follow
+  [operator writing](../../skills/operator-writing/SKILL.md)).
 
 ## Learn
 

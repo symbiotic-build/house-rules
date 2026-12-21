@@ -749,10 +749,11 @@ class ProfilePackTest(unittest.TestCase):
                 self.assertNotIn(forbidden, pr_mods)
                 self.assertNotIn(forbidden, arch_mods)
             for prof in ("security_audit", "pr_review", "edit_and_test", "arch_inventory"):
-                compiled_text = prompt.build_profile_pack(
-                    prompt.WorkingTree(ROOT), profile=prof, tier="frontier")[0].decode("utf-8")
-                for marker in ("rules/writing.md", "skills/operator-writing/SKILL.md", "check_public_infra_leaks.py"):
-                    self.assertNotIn(marker, compiled_text)
+                for tier_name in prompt.PROFILE_TIERS:
+                    compiled_text = prompt.build_profile_pack(
+                        prompt.WorkingTree(ROOT), profile=prof, tier=tier_name)[0].decode("utf-8")
+                    for marker in ("rules/writing.md", "skills/operator-writing/SKILL.md", "check_public_infra_leaks.py"):
+                        self.assertNotIn(marker, compiled_text)
 
             for args, err_fragment in (
                 (("--profile", "pr_review"), "--task"),
@@ -829,6 +830,7 @@ class ProfilePackTest(unittest.TestCase):
             ).strip()
             self.assertIn("rules/specifications.md", [m["path"] for m in reg_man["modules"]])
             self.assertIn(spec_payload, reg_text)
+            self.assertNotIn("rules/writing.md", reg_text)
             self.assertLess(reg_text.index(spec_payload), reg_text.index("# Mandatory documentation context"))
 
 

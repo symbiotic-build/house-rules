@@ -79,7 +79,7 @@
    State work size as files and lines touched.
    Give durations only from measured comparable past runs.
    Cite those measurements.
-14. Surface blocking unknowns and surprising outputs clearly instead of guessing.
+14. Surface unknowns in ambiguous work and after surprising output instead of guessing.
 15. **Attach long-running work.**
    Track every long-running worker, loop, or watcher as the orchestrating session’s background job.
    Use the harness’s background mechanism.
@@ -132,7 +132,7 @@
 - Exclude non-model internal endpoints that do not forward requests to external AI model providers.
 - When an agent CLI drops a flag under a custom provider, fix the CLI invocation (such as a native provider URL override) rather than rewriting requests in transit.
 - In both public and private repositories, no public repository file, or potentially shareable GitHub document, issue, pull request, comment, or commit message, may name direct host or machine names, IPv4 or IPv6 host/server addresses, cloud or VPS provider hostnames, internal server configuration paths (when public or outside packaging), or live infrastructure state.
-- Synthetic examples may use generic placeholders (such as `<control-host>`, `<provider>`, `<control-config-path>`) or exempt RFC 5737 documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), RFC 1918 private, loopback, link-local, RFC 6598 shared, unspecified, and multicast IPv4 ranges.
+- Synthetic examples may use generic placeholders (such as `<control-host>`, `<provider>`, `<control-config-path>`) or exempt RFC 5737 documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), RFC 1918 private, loopback, link-local, RFC 6598 shared, unspecified, and multicast/reserved (`224.0.0.0/4`, `240.0.0.0/4`) IPv4 ranges.
 - Avoid raw public IPv6 host addresses in public text.
 - Prefer the platform keychain or an established secret manager.
 - Inject credentials at runtime.
@@ -156,9 +156,9 @@
 - Track their process IDs or match paths unique to current work.
 - Never kill processes through broad command patterns, such as `pkill -f 'cargo test'`.
 - Concurrent sessions run the same commands.
-- Automatically remove only reproducible current-work scratch that no running process uses.
+- Automatically remove only reproducible current-work scratch that no running process uses (or, in operator lane sessions, stale lanes passing the lane-cleanup ownership and inactivity checks).
 - Preserve raw inputs, paid results, user files, tracker history, and decision evidence.
-- Confirm ownership, retention, and supersession before handling or overwriting shared or expensive-to-rebuild artifacts.
+- Establish ownership and retention before handling unknown, shared, or expensive-to-rebuild artifacts (quarantining them when appropriate), and confirm supersession before deleting or overwriting them.
 - Quarantine them when appropriate.
 - Require explicit target-identifying authorization before deleting or overwriting durable stores.
 - Include incomplete datasets and run results in that protection.
