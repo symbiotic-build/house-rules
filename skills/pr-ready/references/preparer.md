@@ -1,14 +1,14 @@
 # Review preparer and panel launcher: behaviour reference
 
-Details of `scripts/prepare.py` and `scripts/review-panel.sh`, moved out of the skill so the
+Details of `skills/pr-ready/scripts/prepare.py` and `skills/pr-ready/scripts/review-panel.sh`, moved out of the skill so the
 loop stays readable. The skill states what to do; this file states exactly how the tools behave.
 
-Review task fields: [review template](review-prompt.md). `scripts/review-panel.sh` runs
-  the base resolver once, then `scripts/prepare.py review --base REF --no-fetch --context-only`
+Review task fields: [review template](review-prompt.md). `skills/pr-ready/scripts/review-panel.sh` runs
+  the base resolver once, then `skills/pr-ready/scripts/prepare.py review --base REF --no-fetch --context-only`
   once per model family. Every reviewer in that family compiles the same captured task bytes.
   Preparation failures, reviewer CLI failures, and reports without a
   `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES` token anywhere in the report
-  (Markdown emphasis is accepted; `scripts/verdict.py` fails closed: any `REQUEST_CHANGES`
+  (Markdown emphasis is accepted; `skills/pr-ready/scripts/verdict.py` fails closed: any `REQUEST_CHANGES`
   token means `REQUEST_CHANGES`, and `APPROVE` requires every token to agree)
   are recorded in `summary.txt` and make the panel exit nonzero. Unknown configured CLIs
   fail the reviewer; explicitly selected reviewers whose families are unconfigured also fail.
@@ -126,7 +126,7 @@ Review task fields: [review template](review-prompt.md). `scripts/review-panel.s
 ## Registered specifications
 
 Repositories with `docs/ENTITIES.json` and `docs/DOCUMENTS.json` use the shared
-[context selector](../../spec-writing/references/format.md) through the prompt compiler.
+[source formats](../../../docs/specs/spec-system/source-formats.md#source-format) selector through the prompt compiler.
 Supply `--assignment FILE` to `prompt.py` pack mode, `prepare.py review`, or
 `review-panel.sh`. The file uses the format contract's versioned assignment schema and
 explicit section selectors. A repository with only one metadata file fails preparation.
@@ -160,15 +160,15 @@ contract and writing profile from their House Rules pin. Standalone preparation 
 its tool checkout's matching files. The panel extracts both compiler and preparer from
 the pin and selects documentation once before preparing optional task context. It keeps
 documentation provenance in the compiled manifest. No live helper fallback is used.
-The staging check therefore copies `skills/spec-writing/` alongside the existing tool
+The staging check therefore copies the specification checker alongside the existing tool
 set and checks a real documentation fixture and an extracted compiler.
 
 Use the specification tool's supported Python environment as described in its format
 contract. When `prepare.py review` runs on Python 3.9 or 3.10 with registered documentation,
 set `REVIEW_PYTHON` to that environment's Python executable. The preparer delegates to it;
 an unsupported environment fails visibly without installing dependencies. When the shared
-checker cannot run (Python below 3.11 without `REVIEW_PYTHON`, `skills/spec-writing` not
-staged beside the preparer, or its pinned dependencies missing) and no `--assignment` is
+checker cannot run (Python below 3.11 without `REVIEW_PYTHON`, the specification checker
+not staged beside the preparer, or its pinned dependencies missing) and no `--assignment` is
 given, the review proceeds without the documentation pack and states why in the prompt;
 with `--assignment`, a full review fails visibly. A [check round](../../../docs/specs/spec-system/decisions-and-open-questions.md#check-round-decision) (`--since`)
 prepares no documentation context, ignores `--assignment` and needs no checker.

@@ -22,8 +22,8 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   Retain the complete pack and manifest and send the pack bytes unchanged.
   The [compiler contract](../../prompts/README.md#one-call-pack-assembly) covers
   Git object reads, matching compiler extraction, repository loaders and failures.
-- For document work, identify the reader and document kind in the task. Include
-  `skills/spec-writing/SKILL.md` for design/specification authors only. Give reviewers,
+- For document work, identify the reader and document kind in the task. Include the
+  specification-authoring skill for design/specification authors only. Give reviewers,
   triagers and document checkers `--lens naming-readability` (or `design-spec`, which
   includes it); the review service stages only `prompts/`, `rules/` and `skills/pr-ready/`.
   Include the applicable writing rules through the selected loading path. Supply one
@@ -49,7 +49,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   needs, or a first step that collects them.
 - Run `scripts/prepare.py fix <checkout> --reviews <files...>` before fixing, or
   `scripts/prepare.py pr <checkout>` before preparing a PR (Python 3.9+). It fetches the base and
-  checks ownership with `upstream-contribution/scripts/repo-ownership.sh`. For external
+  checks ownership with `../upstream-contribution/scripts/repo-ownership.sh`. For external
   repositories or unknown ownership it reports the ownership status and how many commits
   the branch is behind, and leaves the update method to the operator; `--update` forces
   a base merge. Only confirmed owned repositories merge by default, never rebase, and
@@ -92,7 +92,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   `operator-writing` §GitHub text. A review-round commit states each fixed finding as
   before → now and cites no file outside the repository.
 - Before publishing from a public or private repository, follow rules/core.md §Security to scan
-  outgoing text and commit messages with `~/house-rules/scripts/check_public_infra_leaks.py`.
+  outgoing text and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
 - Open PRs as drafts (`gh pr create --draft`) while work is in progress; mark them ready
   (`gh pr ready`) once CI passes on the exact head. Local runs give feedback while working;
   they do not gate readiness. Ready means "review this": a server-side
@@ -110,7 +110,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
 running in CI), pushing triggers the review. Otherwise the agent runs the panel locally.
 Required reviews are defined only in §4. Adversarial verification scope and the single-pass
 rule: rules/delivery.md §Parallel work.
-External repositories always get local review rounds (skill `upstream-contribution`).
+For externally owned repositories, always run local review rounds against the target bar and keep nothing pushed, opened, or commented upstream until the operator says ready.
 
 **Review bar.** [`prompts/util/review-bar.md`](../../prompts/util/review-bar.md) holds the bar;
 the [reviewer role](../../prompts/roles/reviewer.md) includes the review

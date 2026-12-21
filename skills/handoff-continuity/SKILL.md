@@ -15,7 +15,7 @@ that is attached to your lead (a started session, or a background job in the lea
 End the session only after the lead confirms the successor holds the work. Also write one at session end and on ownership change. The
 handoff is an **immutable record** — by default a handoff record (an empty commit on the
 work branch, mirrored to the issue when the host is reachable), or the legacy ledger until
-the repository migrates (skill `work-tracking`). Same required contents everywhere:
+the repository migrates to Git-backed records. Same required contents everywhere:
 
 ```
   Objective   — the standing goal, verbatim (incl. numeric targets)
@@ -47,7 +47,7 @@ environment facts that were forgotten twice.
 Destinations for findings (rules/core.md prime rule 11):
 
 - experiments/results → the work item's record and the campaign ledger
-- audits/reviews → dated `docs/reports/YYYY-MM-DD-topic.md`
+- audits/reviews → dated `docs/reports/<YYYY-MM-DD>-<topic>.md`
 - operational knowledge → RUNBOOK.md; architecture → docs system map + deep dives
 - accepted follow-ups, deferrals, and plan steps → work items in the owning repository
   (rules/delivery.md §Work tracking & continuity); a report, doc, or plan links them but never

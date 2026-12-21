@@ -115,8 +115,7 @@ repository requires squash merges, mirror every record before the merge.
 - **Issue body** — only the owner edits it. It opens with the problem in the issue form of
   skill `operator-writing` §GitHub text (summary, reproduction or current behavior,
   evidence, cause), then holds Scope, Acceptance criteria, Decisions
-  (settled and rejected, with why), Lane (paths this item owns while active; skill
-  `agent-lanes`), Design (link to the design doc; `STRUCTURE.md`), Execution constraints
+  (settled and rejected, with why), Lane (paths this item owns while active), Design (link to the design doc; `STRUCTURE.md`), Execution constraints
   (campaigns that use external resources: outcome, acceptance criteria, explicit
   exclusions, resource envelope, approved external providers, review-round expectations,
   actual resource usage; rules/outcome.md §Resource envelopes), and Pre-flight (multi-phase work:
@@ -267,7 +266,7 @@ gh issue list -R OWNER/REPO --state open --label waits-on-operator
 
 Bodies are drafted in `.tmp/` (`STRUCTURE.md`); `--body-file -` reads standard input
 instead. Before publishing from a public or private repository, follow rules/core.md §Security
-to scan outgoing text and commit messages with `~/house-rules/scripts/check_public_infra_leaks.py`.
+to scan outgoing text and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
 
 `gh project item-add` returns the item ID, adding the issue first if it is not on
 the project yet. Never use `gh issue comment --edit-last` or `--delete-last` on a mirrored

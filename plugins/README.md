@@ -12,7 +12,7 @@ plugin bundles or skill links when installing or validating locally.
 
 | Target | Wrapper files | Native install / validation path |
 |---|---|---|
-| Antigravity (`agy`) | `plugins/agy/plugin.json`, `rules/AGENTS.md`, `hooks.json`, `README.md` | Materialize `skills/` (plus `custom/skills/` when enabled) and run `agy plugin validate <bundle> --strict` |
+| Antigravity (`agy`) | `plugins/agy/plugin.json`, `plugins/agy/rules/AGENTS.md`, `plugins/agy/hooks.json`, `plugins/agy/README.md` | Materialize `skills/` (plus `custom/skills/` when enabled) and run `agy plugin validate <bundle> --strict` |
 | Claude Code | `plugins/claude-code/.claude-plugin/plugin.json`, `README.md` | Materialize `skills/`, `rules/`, `LICENSE`, and generated `hooks/hooks.json`, then run `claude plugin validate <bundle>` |
 | Codex | `plugins/codex/README.md` | Thin skill linker for `~/.agents/skills/` (`skills/*` + `custom/skills/*`) and generated `hooks.json` |
 

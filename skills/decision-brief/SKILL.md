@@ -1,15 +1,12 @@
 ---
 name: decision-brief
-description: Present one or more decisions to the operator so they can choose without reading anything else — context, what exists today, options with side effects, a recommendation and an answer format. Use whenever a choice needs operator input, in chat or as a document, including follow-ups that go deeper on one decision. Not for recording a decision already made (spec-writing §Decisions) or for audit findings (audit-report-authoring).
+description: Present one or more decisions to the operator so they can choose without reading anything else — context, what exists today, options with side effects, a recommendation and an answer format. Use whenever a choice needs operator input, in chat or as a document, including follow-ups that go deeper on one decision. Not for recording a decision already made or for audit findings.
 license: MIT
 ---
 
 # Decision Brief
 
-Write every brief with skill `operator-writing`. The questions themselves — numbered
-headings, context line, options, recommendation and answer example — follow
-[rules/session-writing.md §Questions to the operator](../../rules/session-writing.md#questions-to-the-operator).
-This skill sets what a brief explains before those questions.
+Write every brief in short, explanation-first sentences using plain language. The questions themselves — numbered headings, context line, options, recommendation and answer example — follow [rules/session-writing.md §Questions to the operator](../../rules/session-writing.md#questions-to-the-operator). This skill sets what a brief explains before those questions.
 
 The reader is deciding, not reviewing your work. They must understand each choice, what
 it changes and what it costs, without opening another document. Missing context is the

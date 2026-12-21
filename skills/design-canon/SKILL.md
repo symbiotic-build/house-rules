@@ -86,9 +86,9 @@ model stack in an unrelated application.
   internal format and visibly refuse others. This does not forbid schema migrations as a
   product feature for applications using the product; design those when required.
 - **Configurable, never hard-imposed.** Every policy that could vary is a versioned config
-  with sane defaults; a spec defines the defaults and the config surface (Rust layering:
-  skill `rust-canon` §Config layering). Best-case defaults are found empirically, then
-  owned by the operator.
+  with sane defaults; a spec defines the defaults and the config surface (language canons
+  define their own config-layering defaults). Best-case defaults are found empirically,
+  then owned by the operator.
 - **Distrust accidental design.** Every structure should have a defensible reason or be simplified.
   Less is usually more.
 - **Now-vs-later is explicit.** Postponed scope is recorded as TODO (it stays postponed:
@@ -108,8 +108,14 @@ model stack in an unrelated application.
 
 ## Spec-first UX
 
-For complex products, specify and prototype UX before the engine is wired to the frontend
-(stages: skill `design-flow` §Prototype). Function before polish — a confusing broken flow
+For complex products, specify and prototype UX before the engine is wired to the frontend.
+Prototypes are never the implementation; high-fidelity prototype code may be quarried, never merged wholesale.
+For work that needs both prototype stages:
+1. System map + mermaid/md micro-specs per screen/flow in the design doc.
+2. Lofi in `prototypes/<issue>-feature/lofi/` (flows, wireframes, single-file HTML sketches).
+3. Hifi in `prototypes/<issue>-feature/hifi/` using the project UI stack (`PREFERENCES.md`) + mock data, building the shared component library (shared sizes/tokens, no per-screen one-offs) before screens.
+4. Record operator picks/decisions back into the design doc before frontend wiring.
+Function before polish — a confusing broken flow
 outranks theming every time. Design against personas: every persona's consumption path
 must exist and be satisfying.
 

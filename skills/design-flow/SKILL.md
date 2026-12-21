@@ -8,7 +8,7 @@ license: MIT
 
 The lifecycle every non-trivial feature moves through. Paths and naming: `STRUCTURE.md` in
 the installed House Rules root. Principles behind the gates: skill `design-canon`. Issues,
-branches, and PRs: skill `work-tracking`.
+branches, and PRs follow the repository tracker.
 
 ```mermaid
 flowchart TD
@@ -22,7 +22,8 @@ flowchart TD
 ## 1. Issue first
 
 Every feature starts as a work item: an issue, or a `<slug>` branch until the host is
-reachable (skill `work-tracking` §Offline and sync). The work item owns the feature's
+reachable (follow [rules/delivery.md §Work tracking & continuity](../../rules/delivery.md#work-tracking--continuity)
+to reconcile offline `<slug>` branches with the tracker once reachable). The work item owns the feature's
 artifacts: its number (or slug) prefixes the design doc and prototype dir, and its
 definition links the design doc. No orphan design docs.
 
@@ -99,13 +100,15 @@ explicit deletions. Finding disposition follows the
 
 ## 6. Closeout — the PR merge closes the issue
 
-A feature is done when the code shipped AND the paper trail moved. The PR closes the issue
-on merge (skill `work-tracking` §The host view) and carries this checklist:
+A feature is done when the code shipped AND the paper trail moved. In the owning
+repository, the PR closes the issue on merge (`Closes #<issue>`); PRs in other
+repositories reference the issue as `OWNER/REPO#<issue>` without a closing keyword. Every
+PR carries this checklist:
 
 - pre-merge quiz passed on significant work (skill `finding-unknowns`)
 - **CI closing check: design doc.** CI checks the design doc status is `implemented` or
   `superseded` (never `draft`/`approved`); shipped sections
-  migrated to `docs/architecture/feature.md` (or the repo's `docs/specs/{subsystem}/`);
+  migrated to `docs/architecture/<feature>.md` (or the repo's `docs/specs/{subsystem}/`);
   design doc shrunk to a pointer or deleted (issue link: `STRUCTURE.md` §Frontmatter
   statuses)
 - durable decisions promoted from the issue → the bible

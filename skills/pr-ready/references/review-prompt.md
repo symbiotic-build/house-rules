@@ -29,7 +29,7 @@ commit-built. Retain the pack and manifest. Send the pack unchanged.
 
 For legacy single-file expansion:
 
-Expand the [fixer role](../../../prompts/roles/fixer.md) with `scripts/prompt.py` before this template.
+Expand the [fixer role](../../../prompts/roles/fixer.md) with `skills/pr-ready/scripts/prompt.py` before this template.
 
 ```text
 <PR>, branch <branch>, this checkout. Accepted findings: <path> — read fully. Follow the fixer role

@@ -30,7 +30,7 @@ These never block, whatever their consequence:
 - traceability or hardening theater requested without a concrete real-use defect:
   exact `#L` line-number links in prose docs, HTML anchors outside formal specs,
   tests executing `README.md` shell snippets, or speculative guard wrappers
-  ([No fortification](../skills/no-fortification.md));
+  speculative guard wrappers (no-fortification rules);
 - hardening and defence in depth: an extra layer, check, retry or guarantee that no
   written requirement states;
 - "could happen if": a consequence that depends on a future change or an unobserved event.
@@ -44,7 +44,7 @@ section: reviewers leave it out of findings checks, inventories and reports, and
 lists a reviewer's repeat of it once under Rejected as decided. This exception overrides
 every rule that asks to report deferred, tracked or earlier blocking findings. Settled choices and documented provisional bounds (such as explicit connection or queue limits
 in PR `Decisions` or earlier non-blocking dispositions) stay decided unless new evidence meets
-the [writing rules](../../rules/writing.md#claim-labels) standard (evidence the decision brief
+the Claim labels standard (evidence the decision brief
 did not show: a benchmark, check-confirmed finding, demonstrated overcomplication, a simpler
 mechanism that meets the same needs, or a changed constraint); never re-open them as new
 `Blocking lead decisions` by merely re-arguing the same trade-off.

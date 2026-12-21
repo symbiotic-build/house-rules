@@ -5,7 +5,7 @@ Review every worked example and schema naming family. For each stored value an e
 Check newly added explanations against the schema or protocol, including their qualifications and exceptions. A passing link, heading or content-preservation check is not a passing reader test.
 For each finding, show the concrete passage and what the reader cannot explain. Report violations of these requirements as document requirement defects. Cosmetic preferences that pass the reader test remain non-blocking. Do not accept a glossary elsewhere as closure.
 
-Fresh-reader packages follow the [canonical reader procedure](../../skills/spec-writing/SKILL.md#fresh-reader-review).
+Fresh-reader packages apply the canonical reader test: two fresh readers using different models answer all ten comprehension questions with citations, retain first-run output whenever a tool runs (with each specification-system reader independently constructing and checking a corpus whose first check has zero errors, and renderer readers predicting or rendering the display), rate every chapter “followed on first read: yes”, and leave no unanswered question, guess, stuck point, or unaddressed quoted passage.
 Identify what this reader cannot explain about the tour, refusal or recovery from the supplied document.
 In addition to the questions and concrete exercise in the document's domain, rate every chapter "followed on first
 read: yes / with effort / no". Quote every choppy, abstract, formulaic or repeated passage.

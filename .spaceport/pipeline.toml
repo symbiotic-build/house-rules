@@ -1,6 +1,11 @@
 version = 1
 triggers = ["pull_request", "push:main"]
 
+[steps.skill_graph]
+profile = "light"
+paths = ["**"]
+run = ["python3 -B scripts/check_skill_graph.py --repo ."]
+
 [steps.lint_js]
 profile = "light"
 paths = ["skills/audit-report-authoring/**"]

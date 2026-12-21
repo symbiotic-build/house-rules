@@ -6,8 +6,11 @@ license: MIT
 
 # Bench Discipline
 
-Plan a new campaign, and revisit its plan, with skill `experiment-planning`; this skill
-executes and interprets the comparison.
+Plan each campaign's decision, arms, stopping boundaries, and metrics before running;
+this skill executes and interprets controlled comparisons. If conditions change enough during
+execution to invalidate the plan, stop relying on new results, revise and record the updated
+plan as a new claim in the work item (preserving earlier claims in history) before continuing, and
+label exploratory findings honestly.
 
 Paid experiments run autonomously inside the approved envelope (rules/outcome.md §Resource envelopes); crossing it requires a proposed expansion, never a silent reduction of rigor.
 
@@ -132,5 +135,5 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
   applicable, model/provider settings, measurement environment, output paths, actual
   usage and cost, deviations from the plan, and the next decision.
 - Keep each run's tried → result → verdict record in the work item, and in the campaign
-  ledger for sustained iteration (skill `work-tracking`). Store large or sensitive run
+  ledger for sustained iteration. Store large or sensitive run
   artifacts under the project's retention policy and link the evidence.

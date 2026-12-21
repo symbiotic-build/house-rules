@@ -44,7 +44,7 @@ keeps the owning lens's version.
 covers different targets: with families A and B, targets 1 and 3 run on one family and
 targets 2 and 4 on the other. In the review service, `design-spec` and other
 path-selected lenses continue the rotation. The lane script places each lens on the fixed
-family in `scripts/review-panel.lenses`, which alternates the four code targets.
+family in `skills/pr-ready/scripts/review-panel.lenses`, which alternates the four code targets.
 Different families miss different defects, so a second family finds more than another round from
 the same one. When a family cannot run a reviewer (it fails to start, crashes, times out
 or returns malformed output), the next family runs the same target in the same round,
@@ -64,7 +64,7 @@ by family), because one reviewer must cover the whole bar.
 Reviewer definitions live in [`prompts/lenses/`](../../../prompts/lenses/); the
 machine-local config maps each family to a CLI, model and effort (House Rules keeps model
 choice out of the repository). Lens family and sandbox defaults live in
-`scripts/review-panel.lenses`, one `name family sandbox` per line. Lens files contain
+`skills/pr-ready/scripts/review-panel.lenses`, one `name family sandbox` per line. Lens files contain
 only prompt text.
 
 ## Optional lenses
@@ -102,7 +102,7 @@ Requirement removals and spec/code drift follow `design-flow` §Design changes.
 [pr-ready §4](../SKILL.md#4-merge-and-cleanup). Track confirmed findings per family;
 drop pairings that mostly produce noise.
 
-Launch: `scripts/review-panel.sh <name> <checkout> <base-prompt> [reviewer ...]`.
+Launch: `skills/pr-ready/scripts/review-panel.sh <name> <checkout> <base-prompt> [reviewer ...]`.
 For a full panel, name the targets: `correctness-security concurrency-restarts spec
 waste generic`, plus `design-spec` for document, rule and prompt changes. Without reviewer
 names, the script runs the generalists of the configured families.

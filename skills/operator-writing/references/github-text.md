@@ -141,7 +141,7 @@ Rules:
 
 - One finding per comment, anchored on the line when the host allows it.
 - The bold first line makes sense alone. A finding code may follow it, never replace it.
-- "Blocking" uses the review bar of skill `pr-ready` (`prompts/util/review-bar.md`).
+- "Blocking" follows the [shared review bar](../../../prompts/util/review-bar.md) (reachable real-use defects, evidence-backed cost defects, spec contradictions, or concrete waste).
 - Label untested claims "From code reading".
 - An approval names the head SHA it covers and what was checked.
 
@@ -181,7 +181,7 @@ Evidence: <test, measurement, spec line or permalink>.
 
 Rules:
 
-- Reply to every review thread before merge, then resolve it (skill `pr-ready` §3).
+- Reply to every review thread before merge, then resolve it once addressed.
 - Answer the finding in the reviewer's terms. Do not restate the review.
 - A deferred finding gets a tracked issue, and the reply links it.
 - Thanks and offers are one sentence each, at most.
