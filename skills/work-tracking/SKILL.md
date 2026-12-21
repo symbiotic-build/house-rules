@@ -128,7 +128,7 @@ repository requires squash merges, mirror every record before the merge.
   workflow is off, the assignee sets it). Only the assignee sets Status; everyone else
   comments. In review starts when the PR opens; Blocked names the blocker.
 - **Pull requests** — the PR body says `Closes #<issue>` and carries the closeout
-  checklist (design doc closed/migrated, durable decisions promoted, regression tests green, and final handoff mirrored); merging into the default branch closes the
+  checklist (skill `design-flow` §Closeout); merging into the default branch closes the
   issue. Work spanning repositories uses one branch per repository; PRs in the other
   repositories reference the issue as `OWNER/REPO#<issue>` without a closing keyword.
 - **Board** — the project view, plus the local board (§Commands) for work not yet synced;

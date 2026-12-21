@@ -26,7 +26,7 @@ defines every checker command, option and exit status.
 
 **Procedure: prepare the agent and the tools**
 
-1. **Clone House Rules:** `git clone https://github.com/symbiotic-build/house-rules.git ~/house-rules`.
+1. **Clone House Rules:** `git clone https://github.com/symbiotic-build/house-rules.git ~/house-rules` (substituting `<house-rules>` below if cloned elsewhere).
    - Record the full commit ID you use, as the [House Rules revision](../../../docs/specs/spec-system/source-formats.md#house-rules-revision) rule states.
 2. **Install the rules into the agent:** give the agent the prompt in [INSTALL-AGENTS.md](../../../INSTALL-AGENTS.md).
    - The agent then loads the shared rules at every session start.
@@ -38,7 +38,7 @@ defines every checker command, option and exit status.
    > **Detail — installation call**
    >
    > ```sh
-   > .tmp/spec-docs-env/bin/python -m pip install --require-hashes --only-binary=:all: --no-deps -r ~/house-rules/skills/spec-writing/scripts/requirements.lock
+   > .tmp/spec-docs-env/bin/python -m pip install --require-hashes --only-binary=:all: --no-deps -r <house-rules>/skills/spec-writing/scripts/requirements.lock
    > ```
 
 5. **Run the checker once:** it prints its findings, then its error and warning counts.
@@ -47,7 +47,7 @@ defines every checker command, option and exit status.
    > **Detail — checker call**
    >
    > ```sh
-   > .tmp/spec-docs-env/bin/python -B ~/house-rules/skills/spec-writing/scripts/spec_docs.py check --root .
+   > .tmp/spec-docs-env/bin/python -B <house-rules>/skills/spec-writing/scripts/spec_docs.py check --root .
    > ```
 
 6. **Install a renderer:** build [md-render](https://github.com/symbiotic-build/md-render) as its README describes.
@@ -62,6 +62,7 @@ Load these files in full before writing. Each one is the authority for its subje
 | [rules/writing.md](../../../rules/writing.md) | Prose, names, links, diagrams, numbers |
 | [rules/specifications.md](../../../rules/specifications.md) | Chapter order, homes, requirements, tests |
 | [skills/spec-writing/SKILL.md](../SKILL.md) | Authoring and reader-review procedure |
+| [skills/design-flow/SKILL.md](../../design-flow/SKILL.md) | Lifecycle and approval |
 | [skills/finding-unknowns/SKILL.md](../../finding-unknowns/SKILL.md) | Questions to settle before writing |
 | [skills/operator-writing/SKILL.md](../../operator-writing/SKILL.md) | Every text the operator reads |
 | [skills/decision-brief/SKILL.md](../../decision-brief/SKILL.md) | How to present a decision |
@@ -134,7 +135,7 @@ Stage 10 is the final approval, on the two outputs of stage 9.
    - When the pass changes the draft, repeat stage 5 and the affected reviews of stages 6 and 7 before stage 9.
 9. **Prepare the operator's package.** Follow the procedure under [What the operator receives](#what-the-operator-receives).
    - The operator gets the decision brief and the rendered specification together.
-10. **Wait for the operator's final approval.** Start implementation only after the operator approves the final package.
+10. **Wait for the operator's final approval.** The [design-flow](../../design-flow/SKILL.md) gate decides who may approve.
     - Apply review notes through stages 4 to 9 again. Start implementation only after approval.
 
 > **Detail — lens review (stage 6)**
@@ -147,7 +148,7 @@ Stage 10 is the final approval, on the two outputs of stage 9.
 >
 > Spread the reviewers over different model families where you have them. Reviewers cite
 > the wrong claim or the missing explanation and show its consequence. They run no builds
-> They run no builds and write nothing. Run review rounds until approved.
+> and write nothing. [pr-ready](../../pr-ready/SKILL.md) §3 owns the review rounds.
 
 ## What the operator receives
 
@@ -171,10 +172,12 @@ open question in the specification. The agent never fills it with its own propos
 
 ## After approval
 
-Implementation tracks approved deviations as document changes. At closeout, the shipped sections move into the maintained specification.
+Implementation, design changes and closeout follow [design-flow](../../design-flow/SKILL.md).
+The agent implements the specification literally and proposes each deviation as a document
+change. At closeout, the shipped sections move into the maintained specification.
 
 ## What this package does not include
 
 - **A hosted review service.** The maintainers' pull-request review service is not public. It uses the same lens files, so stage 6 run by your own agents applies the same checks.
-- **A panel runner for every model tool.** A headless panel runner script (`review-panel.sh` when installed) starts lens reviewers in parallel through its supported CLI tools; otherwise, pass each reviewer agent one lens file by hand.
+- **A panel runner for every model tool.** [review-panel.sh](../../pr-ready/scripts/review-panel.sh) starts lens reviewers in parallel, but only through the command-line tools its header names. With another tool, give each reviewer agent one lens file by hand.
 - **Continuous integration for your repository.** The [repository-checks](../../repository-checks/SKILL.md) skill installs the checks in a clone and in CI.

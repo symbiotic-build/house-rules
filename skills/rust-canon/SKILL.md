@@ -39,7 +39,8 @@ repo commit/push wrappers are retired.
 
 Full CI gate below; local worker scope: [Local builds](../../prompts/skills/local-builds.md).
 Reviewer scope: [reviewer role](../../prompts/roles/reviewer.md).
-Build profiles follow [Local builds](../../prompts/skills/local-builds.md). Any no-PR-CI exception belongs in the repository's PR merge policy.
+Build profiles follow [Local builds](../../prompts/skills/local-builds.md). The no-PR-CI exception
+follows [Local builds §Local scope](../../prompts/skills/local-builds.md#local-scope).
 
 ```
 cargo fmt --all --check
@@ -79,7 +80,7 @@ Apply this section only to components that actually use models; do not add a mod
   (rules/core.md prime rule 10); never substitute.
 - Cheap/free-first: the cheapest model that clears the quality bar wins; report cost per
   run; no expensive models outside the approved standing or campaign resource envelope.
-- Local inference and cloud egress: skill `design-canon` §Security & sovereignty.
+- Local inference and explicit cloud-egress boundaries follow `rules/core.md` §Security.
 - Inspect the configured credential provider without displaying values; credential
   storage and diagnostic capture follow rules/core.md §Security.
 
@@ -89,6 +90,6 @@ Rust-specific security checks (`// SAFETY:` soundness invariants, `Send`/`Sync` 
 
 ## Storage
 
-Follow `PREFERENCES.md` and the project's selected canonical store. Use `design-canon`
-for derived-data boundaries. Preserve shipped data compatibility and recovery needs;
+Follow `PREFERENCES.md` and the project's canonical store boundaries (canonical raw inputs
+stay reconstructible and derived views stay rebuildable). Preserve shipped data compatibility and recovery needs;
 rebuild is appropriate only when the required canonical data and equivalence are known.

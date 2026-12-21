@@ -96,13 +96,13 @@ reviewer or the triager, and the daily whole-system audit. It is not required on
 Spec challenges and finding disposition follow the
 [shared review bar](../../../prompts/util/review-bar.md). The lead triages each one:
 a clarification is proposed in the same PR.
-Requirement removals and spec/code drift require an explicit decision and same-commit test and document updates.
+Requirement removals and spec/code drift follow `design-flow` §Design changes.
 
 **Loop:** follow [pr-ready §3](../SKILL.md#3-review-rounds). Merge eligibility is in
 [pr-ready §4](../SKILL.md#4-merge-and-cleanup). Track confirmed findings per family;
 drop pairings that mostly produce noise.
 
-Launch: `scripts/review-panel.sh <name> <checkout> <base-prompt> [reviewer ...]`.
+Launch: `skills/pr-ready/scripts/review-panel.sh <name> <checkout> <base-prompt> [reviewer ...]`.
 For a full panel, name the targets: `correctness-security concurrency-restarts spec
 waste generic`, plus `design-spec` for document, rule and prompt changes. Without reviewer
 names, the script runs the generalists of the configured families.

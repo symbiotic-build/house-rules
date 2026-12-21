@@ -66,7 +66,7 @@ Goal: <plain description of the recorded goal> (#<goal issue>).
 ## Not covered
 - <what was not run or not tested, and why>.
 
-<closeout checklist: design doc closed, durable decisions recorded, tests green>
+<closeout checklist, skill design-flow §6>
 ```
 
 Rules:
@@ -141,7 +141,7 @@ Rules:
 
 - One finding per comment, anchored on the line when the host allows it.
 - The bold first line makes sense alone. A finding code may follow it, never replace it.
-- "Blocking" means a defect whose trigger is reachable in real use and supported by code or runtime evidence.
+- "Blocking" follows the [shared review bar](../../../prompts/util/review-bar.md) (reachable real-use defects, evidence-backed cost defects, spec contradictions, or concrete waste).
 - Label untested claims "From code reading".
 - An approval names the head SHA it covers and what was checked.
 

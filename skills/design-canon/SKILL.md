@@ -86,7 +86,9 @@ model stack in an unrelated application.
   internal format and visibly refuse others. This does not forbid schema migrations as a
   product feature for applications using the product; design those when required.
 - **Configurable, never hard-imposed.** Every policy that could vary is a versioned config
-  with sane defaults; a spec defines the defaults and the config surface (load defaults < config file < environment overrides < CLI flags; fail visibly on invalid config). Best-case defaults are found empirically, then owned by the operator.
+  with sane defaults; a spec defines the defaults and the config surface (Rust layering:
+  skill `rust-canon` §Config layering). Best-case defaults are found empirically, then
+  owned by the operator.
 - **Distrust accidental design.** Every structure should have a defensible reason or be simplified.
   Less is usually more.
 - **Now-vs-later is explicit.** Postponed scope is recorded as TODO (it stays postponed:
@@ -107,7 +109,7 @@ model stack in an unrelated application.
 ## Spec-first UX
 
 For complex products, specify and prototype UX before the engine is wired to the frontend
-(sketch lofi flows before building hifi UI). Function before polish — a confusing broken flow
+(stages before wiring: 1. system map + mermaid/md micro-specs per screen/flow in the design doc; 2. lofi in `prototypes/<issue>-feature/lofi/`; 3. hifi in `prototypes/<issue>-feature/hifi/` with shared component library before per-screen views; 4. operator choices recorded back into the design doc before frontend wiring). Function before polish — a confusing broken flow
 outranks theming every time. Design against personas: every persona's consumption path
 must exist and be satisfying.
 

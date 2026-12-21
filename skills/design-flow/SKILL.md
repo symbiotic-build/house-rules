@@ -8,7 +8,7 @@ license: MIT
 
 The lifecycle every non-trivial feature moves through. Paths and naming: `STRUCTURE.md` in
 the installed House Rules root. Principles behind the gates: skill `design-canon`. Issues,
-branches, and PRs: skill `work-tracking`.
+branches, and PRs follow the repository tracker.
 
 ```mermaid
 flowchart TD
@@ -22,7 +22,7 @@ flowchart TD
 ## 1. Issue first
 
 Every feature starts as a work item: an issue, or a `<slug>` branch until the host is
-reachable (skill `work-tracking` §Offline and sync). The work item owns the feature's
+reachable (syncing once reachable). The work item owns the feature's
 artifacts: its number (or slug) prefixes the design doc and prototype dir, and its
 definition links the design doc. No orphan design docs.
 
@@ -100,7 +100,7 @@ explicit deletions. Finding disposition follows the
 ## 6. Closeout — the PR merge closes the issue
 
 A feature is done when the code shipped AND the paper trail moved. The PR closes the issue
-on merge (skill `work-tracking` §The host view) and carries this checklist:
+on merge (with `Closes #<issue>`) and carries this checklist:
 
 - pre-merge quiz passed on significant work (skill `finding-unknowns`)
 - **CI closing check: design doc.** CI checks the design doc status is `implemented` or

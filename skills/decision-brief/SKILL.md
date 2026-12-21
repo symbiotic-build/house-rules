@@ -68,7 +68,7 @@ Ground every claim in the current spec or code; say where the spec is silent.
    separate and not adopted by default.
 6. **Impact** by component or work package.
 7. **Questions,** one per decision, ending with the answer example.
-8. **Evidence appendix** (quote or link the exact file, command output, or measurement supporting each option).
+8. **Evidence appendix** (skill `audit-report-authoring` §Evidence).
 
 ## Before sending
 

@@ -25,7 +25,8 @@ compilation. Parallel intervals count once in elapsed time.
 Before a paid comparison, settle the decision, workload, original cache seed,
 runner conditions, maximum runs/runtime/cost, and failure stopping point. Reuse
 existing valid measurements; the operator need not repeat an already settled
-experiment interview. Apply full controlled-benchmark discipline when broader experimental design is needed. A required validation run is not automatically a performance campaign.
+experiment interview. Use `bench-discipline` for broader experimental design when
+available. A required validation run is not automatically a performance campaign.
 When authorized to reuse validation, compare source and effective gate/build-contract
 identities. A parent workflow fix can need fresh workflow validation while an unchanged
 pinned dependency retains its earlier proof. Record that reuse explicitly; never turn

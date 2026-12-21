@@ -22,8 +22,8 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   Retain the complete pack and manifest and send the pack bytes unchanged.
   The [compiler contract](../../prompts/README.md#one-call-pack-assembly) covers
   Git object reads, matching compiler extraction, repository loaders and failures.
-- For document work, identify the reader and document kind in the task. Include
-  `skills/spec-writing/SKILL.md` for design/specification authors only. Give reviewers,
+- For document work, identify the reader and document kind in the task. Include the
+  specification-authoring skill for design/specification authors only. Give reviewers,
   triagers and document checkers `--lens naming-readability` (or `design-spec`, which
   includes it); the review service stages only `prompts/`, `rules/` and `skills/pr-ready/`.
   Include the applicable writing rules through the selected loading path. Supply one
@@ -110,7 +110,7 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
 running in CI), pushing triggers the review. Otherwise the agent runs the panel locally.
 Required reviews are defined only in §4. Adversarial verification scope and the single-pass
 rule: rules/delivery.md §Parallel work.
-External repositories always get local review rounds (skill `upstream-contribution`).
+For externally owned repositories, always run local review rounds against the target bar and keep nothing pushed, opened, or commented upstream until the operator says ready.
 
 **Review bar.** [`prompts/util/review-bar.md`](../../prompts/util/review-bar.md) holds the bar;
 the [reviewer role](../../prompts/roles/reviewer.md) includes the review
@@ -207,7 +207,7 @@ Specialist dispatch follows
 - Merge only when the required reviews approve the exact head with no Blocking items;
   an earlier approved head whose later commits only fix those reviewers' own blockers
   and pass a quick check-back may merge. CI must be green on the final head, and the
-  closeout checklist must hold (design doc closed/migrated, durable decisions promoted, and regression tests green).
+  closeout checklist must hold (`design-flow` §6).
   The no-PR-CI exception follows [Local builds](../../prompts/skills/local-builds.md).
   When a required reviewer model family is unavailable, the operator decides how to
   proceed; the missed review runs after that family returns. Pin the head

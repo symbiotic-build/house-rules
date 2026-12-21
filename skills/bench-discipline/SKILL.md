@@ -6,8 +6,8 @@ license: MIT
 
 # Bench Discipline
 
-Plan a new campaign, and revisit its plan, with skill `experiment-planning`; this skill
-executes and interprets the comparison.
+Plan each campaign's decision, arms, stopping boundaries, and metrics before running;
+this skill executes and interprets controlled comparisons.
 
 Paid experiments run autonomously inside the approved envelope (rules/outcome.md §Resource envelopes); crossing it requires a proposed expansion, never a silent reduction of rigor.
 
