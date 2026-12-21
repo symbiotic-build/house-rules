@@ -228,7 +228,7 @@ The lane runner changes are outside this House Rules change:
 3. Pass the role, lens, extra files, target worktree and task files through their compiler options.
 4. Send the output pack unchanged. Retain each pack and manifest beside its worker log. Print the pack hash in worker status output.
 5. Replace clean-checkout or checked-out-branch requirements with commit availability and the compiler self-check. Retire the separate pinned checkout requirement.
-6. Build lane review panels from the same named commit. Replace the live-checkout execution of `<lanes>/main/finalize.sh`'s review-panel entry point with the matching `skills/pr-ready/scripts/review-panel.sh` from the pin. Compile every panel prompt with `--rev`.
+6. Build lane review panels from the same named commit using `skills/pr-ready/scripts/prepare.py` and `skills/pr-ready/scripts/prompt.py --rev` from the pin.
 7. Replace the legacy canon switch with explicit extra-file includes. Include-once removes overlap with the role. Remove the obsolete comment advertising section references.
 8. Supply Decisions and Pre-flight in the task file. A capacity retry for a read-only reviewer restarts the whole review with the unchanged pack and manifest, after checking both hashes. For workers that change files (implementer, fixer), supply a resume note as an additional task file and build a fresh pack and manifest on a capacity retry. Keep each attempt's logs and output.
 

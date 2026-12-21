@@ -84,6 +84,11 @@
       "kind": "design"
     },
     {
+      "path": "docs/design/house-rules-slim-down-plan.md",
+      "kind": "other",
+      "reason": "Draft modularization plan; specification registration belongs to the implementation step."
+    },
+    {
       "path": "plugins/README.md",
       "kind": "other",
       "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."

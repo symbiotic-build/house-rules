@@ -111,49 +111,19 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
     def test_second_family_reviewer_reports_size_guard_without_missing_task_error(self):
         self.write(self.repo, "large.py", "# " + "x" * 800_001 + "\n")
         self.commit(self.repo, "Add large source")
-        summary, output, env = self.panel_fixture()
-        env.update(REVIEW_BASE="origin/trunk", REVIEW_PYTHON=sys.executable)
-        (self.binaries / "codex").write_text(
-            "#!/bin/sh\nwhile [ \"$1\" != '-o' ]; do shift; done\n"
-            "printf 'VERDICT: APPROVE\\n' > \"$2\"\ncat > /dev/null\n")
+        self.panel_source()
+        source = self.root / "panel-source"
         lenses = ("generalist-a", "correctness-security")
-        result = subprocess.run(
-            ["bash", str(SCRIPT.with_name("review-panel.sh")), "notices", str(self.repo),
-             str(summary), *lenses], capture_output=True, text=True, env=env, timeout=60,
-            stdin=subprocess.DEVNULL)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("No such file or directory", result.stderr)
         notice = "Size guard: prompt exceeds 800,000 characters; change part uses pack (hunk headers)."
-        recorded = (output / "notices/summary.txt").read_text().splitlines()
-        self.assertEqual(sorted(line for line in recorded if ": Size guard:" in line),
-                         sorted(lens + ": " + notice for lens in lenses))
-
-    def test_panel_reuses_family_context_when_comments_change_between_preparations(self):
-        self.write(self.repo, "src/core.py", "result = 2\n")
-        self.commit(self.repo, "Change result")
-        summary, output, env = self.panel_fixture()
-        self.github(self.pr("Review requirements"), pr_comments=[self.comment(1)])
-        stub = self.binaries / "gh"
-        stub.write_text(stub.read_text().replace(
-            "value = fixtures[key]",
-            "value = fixtures[key]\n"
-            "if 'issues/1/comments?' in key:\n"
-            "    calls = pathlib.Path(os.environ['GH_TEST_LOG']).read_text().splitlines()\n"
-            "    if sum('issues/1/comments?' in call for call in calls) > 1:\n"
-            "        value = [[" + repr(self.comment(2, body="New requirement during preparation")) + "]]"))
-        env.update(REVIEW_BASE="origin/trunk", REVIEW_PYTHON=sys.executable)
-        (self.binaries / "codex").write_text(
-            "#!" + sys.executable + "\nimport pathlib, sys\n"
-            "pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_text('VERDICT: APPROVE\\n')\n")
-        lenses = ("generalist-a", "correctness-security")
-        result = subprocess.run(
-            ["bash", str(SCRIPT.with_name("review-panel.sh")), "comments", str(self.repo),
-             str(summary), *lenses], capture_output=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        prefixes = [(output / "comments" / (lens + ".pack/pack.txt")).read_bytes().split(
-            b"# 7. Lens instructions\n", 1)[0] for lens in lenses]
-        self.assertIn(b"Comment body 1", prefixes[0])
-        self.assertEqual(prefixes[0], prefixes[1])
+        for lens in lenses:
+            result = subprocess.run(
+                [sys.executable, "-B", str(source / "skills/pr-ready/scripts/prepare.py"),
+                 "review", str(self.repo), "--base", "origin/trunk", "--no-fetch",
+                 "--lens", lens, "--reviewers", *lenses],
+                capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("No such file or directory", result.stderr)
+            self.assertIn(notice, result.stdout)
 
     def test_standalone_reviewers_share_reservation_at_fallback_threshold(self):
         self.write(self.repo, "large.py", "payload = '" + "x" * 550_000 + "'\n")
@@ -300,47 +270,6 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
             with self.subTest(**kwargs), self.assertRaisesRegex(prepare.PrepareError, "generic reviewer"):
                 self.review(lens="generic", **kwargs)
 
-    def test_panel_fails_only_the_generic_reviewer_after_the_pack_fallback(self):
-        self.write(self.repo, "large.py", "# " + "x" * 800_001 + "\n")
-        self.commit(self.repo, "Add large source")
-        summary, output, env = self.panel_fixture()
-        env.update(REVIEW_BASE="origin/trunk", REVIEW_PYTHON=sys.executable)
-        (self.binaries / "codex").write_text(
-            "#!/bin/sh\nwhile [ \"$1\" != '-o' ]; do shift; done\n"
-            "printf 'VERDICT: APPROVE\\n' > \"$2\"\ncat > /dev/null\n")
-        result = subprocess.run(
-            ["bash", str(SCRIPT.with_name("review-panel.sh")), "fallback", str(self.repo), str(summary),
-             "correctness-security", "generic"], capture_output=True, text=True, env=env, timeout=60,
-            stdin=subprocess.DEVNULL)
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        recorded = (output / "fallback/summary.txt").read_text()
-        self.assertIn("generic failed: context preparation or prompt compilation", recorded)
-        self.assertIn("structured change part", (output / "fallback/generic.prepare.err").read_text())
-        self.assertNotIn("correctness-security failed", recorded)
-        self.assertTrue((output / "fallback/correctness-security.pack/pack.txt").exists())
-
-    def test_panel_different_length_lenses_share_context_at_fallback_threshold(self):
-        self.write(self.repo, "large.py", "payload = '" + "x" * 550_000 + "'\n")
-        self.commit(self.repo, "Add large source")
-        summary, output, env = self.panel_fixture()
-        source = self.root / "panel-source"
-        self.write(source, "prompts/lenses/generalist-a.md", "Long lens\n" + "L" * 300_000 + "\n")
-        self.commit(source, "Select a much longer lens")
-        env.update(REVIEW_BASE="origin/trunk", REVIEW_PYTHON=sys.executable,
-                   REVIEW_HOUSE_RULES_REV=self.git(source, "rev-parse", "HEAD"))
-        (self.binaries / "codex").write_text(
-            "#!" + sys.executable + "\nimport pathlib, sys\n"
-            "pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_text('VERDICT: APPROVE\\n')\n")
-        lenses = ("generalist-a", "correctness-security")
-        result = subprocess.run(
-            ["bash", str(SCRIPT.with_name("review-panel.sh")), "threshold", str(self.repo),
-             str(summary), *lenses], capture_output=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        prefixes = [(output / "threshold" / (lens + ".pack/pack.txt")).read_bytes().split(
-            b"# 7. Lens instructions\n", 1)[0] for lens in lenses]
-        self.assertEqual(prefixes[0], prefixes[1])
-        self.assertIn(b"change part uses pack (hunk headers)", prefixes[0])
-
     def test_compiled_change_numbers_ignore_callers_blank_context_format(self):
         original = "first = 1\n\nsecond = 2\n\nresult = 1\n"
         self.write(self.repo, "src/core.py", original)
@@ -372,14 +301,10 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
     def test_compiled_structured_reviews_share_context_before_final_lenses(self):
         self.write(self.repo, "src/core.py", "def action():\n    return 2\n")
         self.commit(self.repo, "Update action")
-        summary, output, env = self.panel_fixture()
-        env.update(REVIEW_BASE="origin/trunk", REVIEW_PYTHON=sys.executable)
-        (self.binaries / "codex").write_text(
-            "#!" + sys.executable + "\nimport pathlib, sys\n"
-            "pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_text('VERDICT: APPROVE\\n')\n")
+        self.panel_source()
         lenses = ("correctness-security", "spec")
         source = self.root / "panel-source"
-        revision = env["REVIEW_HOUSE_RULES_REV"]
+        revision = self.git(source, "rev-parse", "HEAD")
         compiler = source / "skills/pr-ready/scripts/prompt.py"
         common_args = [sys.executable, "-B", str(compiler), "--repo", str(source),
                        "--rev", revision, "--role", "reviewer", "--target", str(self.repo)]
@@ -388,52 +313,43 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
         for layout in ("structured", "pack"):
             context = subprocess.run(
                 [sys.executable, "-B", str(SCRIPT), "review", str(self.repo), "--context-only",
-                 "--base", "origin/trunk", "--no-fetch", "--cli", "codex", "--format", layout,
-                 "--summary", str(summary)], capture_output=True, check=True, stdin=subprocess.DEVNULL).stdout
+                 "--base", "origin/trunk", "--no-fetch", "--cli", "codex", "--format", layout],
+                capture_output=True, check=True, stdin=subprocess.DEVNULL).stdout
             task = self.root / "context.txt"
             task.write_bytes(context)
-            for assembly in (("one-call", "panel") if layout == "structured" else ("one-call",)):
-                with self.subTest(layout=layout, assembly=assembly):
-                    if assembly == "panel":
-                        result = subprocess.run(
-                            ["bash", str(SCRIPT.with_name("review-panel.sh")), "round", str(self.repo),
-                             str(summary), *lenses], capture_output=True, text=True, env=env,
-                            timeout=60, stdin=subprocess.DEVNULL)
-                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    packs = []
-                    for lens in lenses:
-                        destination = (output / "round" / (lens + ".pack") if assembly == "panel"
-                                       else self.root / (layout + "-" + lens))
-                        if assembly == "one-call":
-                            subprocess.run([*common_args, "--lens", lens, "--task", str(task),
-                                            "--task-source", "review-context", "--out", str(destination)],
-                                           capture_output=True, check=True, stdin=subprocess.DEVNULL)
-                        pack = (destination / "pack.txt").read_bytes()
-                        manifest = json.loads((destination / "manifest.json").read_text())
-                        lens_text = subprocess.run(
-                            [sys.executable, "-B", str(compiler), "--repo", str(source), "--rev", revision,
-                             "prompts/lenses/" + lens + ".md"], capture_output=True, check=True,
-                            stdin=subprocess.DEVNULL).stdout
-                        if layout == "structured":
-                            expected = common + b"\n" + context + b"\n" + lens_text
-                        else:
-                            legacy = subprocess.run([*common_args, "--lens", lens], capture_output=True,
-                                                    check=True, stdin=subprocess.DEVNULL).stdout
-                            expected = legacy + b"\n" + context
-                        self.assertEqual(pack, expected)
-                        self.assertEqual(manifest["house_rules_revision"], revision)
-                        self.assertEqual(manifest["pack"], {
-                            "bytes": len(pack), "sha256": hashlib.sha256(pack).hexdigest()})
-                        task_part = next(part for part in manifest["parts"] if part["kind"] == "task")
-                        self.assertEqual((task_part["bytes"], task_part["sha256"]),
-                                         (len(context), hashlib.sha256(context).hexdigest()))
-                        self.assertEqual(manifest["parts"][-1]["kind"],
-                                         "lens" if layout == "structured" else "task")
-                        packs.append(pack)
+            with self.subTest(layout=layout):
+                packs = []
+                for lens in lenses:
+                    destination = self.root / (layout + "-" + lens)
+                    subprocess.run([*common_args, "--lens", lens, "--task", str(task),
+                                    "--task-source", "review-context", "--out", str(destination)],
+                                   capture_output=True, check=True, stdin=subprocess.DEVNULL)
+                    pack = (destination / "pack.txt").read_bytes()
+                    manifest = json.loads((destination / "manifest.json").read_text())
+                    lens_text = subprocess.run(
+                        [sys.executable, "-B", str(compiler), "--repo", str(source), "--rev", revision,
+                         "prompts/lenses/" + lens + ".md"], capture_output=True, check=True,
+                        stdin=subprocess.DEVNULL).stdout
                     if layout == "structured":
-                        prefixes = [pack.split(b"# 7. Lens instructions\n", 1) for pack in packs]
-                        self.assertEqual(prefixes[0][0], prefixes[1][0])
-                        self.assertNotEqual(prefixes[0][1], prefixes[1][1])
+                        expected = common + b"\n" + context + b"\n" + lens_text
+                    else:
+                        legacy = subprocess.run([*common_args, "--lens", lens], capture_output=True,
+                                                check=True, stdin=subprocess.DEVNULL).stdout
+                        expected = legacy + b"\n" + context
+                    self.assertEqual(pack, expected)
+                    self.assertEqual(manifest["house_rules_revision"], revision)
+                    self.assertEqual(manifest["pack"], {
+                        "bytes": len(pack), "sha256": hashlib.sha256(pack).hexdigest()})
+                    task_part = next(part for part in manifest["parts"] if part["kind"] == "task")
+                    self.assertEqual((task_part["bytes"], task_part["sha256"]),
+                                     (len(context), hashlib.sha256(context).hexdigest()))
+                    self.assertEqual(manifest["parts"][-1]["kind"],
+                                     "lens" if layout == "structured" else "task")
+                    packs.append(pack)
+                if layout == "structured":
+                    prefixes = [pack.split(b"# 7. Lens instructions\n", 1) for pack in packs]
+                    self.assertEqual(prefixes[0][0], prefixes[1][0])
+                    self.assertNotEqual(prefixes[0][1], prefixes[1][1])
 
     def test_different_lenses_share_every_byte_before_final_instructions(self):
         self.write(self.repo, "src/core.py", "def action():\n    return 2\n")

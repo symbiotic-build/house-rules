@@ -179,5 +179,5 @@ change. At closeout, the shipped sections move into the maintained specification
 ## What this package does not include
 
 - **A hosted review service.** The maintainers' pull-request review service is not public. It uses the same lens files, so stage 6 run by your own agents applies the same checks.
-- **A panel runner for every model tool.** [review-panel.sh](../../pr-ready/scripts/review-panel.sh) starts lens reviewers in parallel, but only through the command-line tools its header names. With another tool, give each reviewer agent one lens file by hand.
+- **A local multi-tool panel launcher.** Give each reviewer agent one lens file from `prompts/lenses/` alongside its `skills/pr-ready/scripts/prepare.py` review pack, or configure your own parallel runner.
 - **Continuous integration for your repository.** The [repository-checks](../../repository-checks/SKILL.md) skill installs the checks in a clone and in CI.

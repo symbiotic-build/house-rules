@@ -45,7 +45,7 @@ Repository-relative links below name files from the House Rules root.
 The index becomes `<HOUSE_RULES_ROOT>/INDEX.md` under the [smaller-core design (#73)](https://github.com/symbiotic-build/house-rules/issues/73).
 The House Rules repository pointer becomes `<HOUSE_RULES_ROOT>/AGENTS.md` pointing to that index and `<HOUSE_RULES_ROOT>/.agents/rules.md`.
 
-`FACT` [skills/pr-ready/scripts/review-panel.sh](../../skills/pr-ready/scripts/review-panel.sh) at commit `3b043816284e223ba83d2cb4e60238a646500f84`, lines 91–107 and 142, prepares reviewer prompts and starts Codex and Kimi without a specialist home.
+`FACT` Historical `skills/pr-ready/scripts/review-panel.sh` (removed after review service cutover) at commit `3b043816284e223ba83d2cb4e60238a646500f84`, lines 91–107 and 142, prepared reviewer prompts and started Codex and Kimi without a specialist home.
 `FACT` [skills/pr-ready/scripts/prompt.py](../../skills/pr-ready/scripts/prompt.py) at commit `3b043816284e223ba83d2cb4e60238a646500f84` expands whole-file `@rule house-rules:<path>` includes from the checkout in its `expand()` function.
 Neither source inspection qualifies the proposed specialist launcher.
 

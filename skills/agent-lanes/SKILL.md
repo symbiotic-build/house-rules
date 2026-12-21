@@ -71,9 +71,7 @@ command -v cmake                          # check: the wrapper, not the real too
 - Review from a detached worktree at the reviewed head, so no build output sits beside the
   code: `git worktree add --detach <lane folder>/review <head>`.
   Remove it with the lane (§Lane cleanup).
-- `skills/pr-ready/scripts/review-panel.sh` starts Codex reviewers with
-  `--ignore-user-config --disable shell_snapshot`, so each reviewer is one process instead of
-  the user's MCP servers, plugins and hooks.
+- Automated reviewers run isolated (for example with `--ignore-user-config --disable shell_snapshot`) so each reviewer is one sandboxed process instead of the host's MCP servers, plugins, and hooks.
 
 **Before a measured run.** Select the environment and record load under
 [rules/delivery.md §Parallel work](../../rules/delivery.md#parallel-work).

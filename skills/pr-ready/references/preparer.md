@@ -1,16 +1,16 @@
-# Review preparer and panel launcher: behaviour reference
+# Review preparer: behaviour reference
 
-Details of `skills/pr-ready/scripts/prepare.py` and `skills/pr-ready/scripts/review-panel.sh`, moved out of the skill so the
+Details of `skills/pr-ready/scripts/prepare.py` and review context assembly, moved out of the skill so the
 loop stays readable. The skill states what to do; this file states exactly how the tools behave.
 
-Review task fields: [review template](review-prompt.md). `skills/pr-ready/scripts/review-panel.sh` runs
-  the base resolver once, then `skills/pr-ready/scripts/prepare.py review --base REF --no-fetch --context-only`
+Review task fields: [review template](review-prompt.md). Panel callers run
+  `skills/pr-ready/scripts/prepare.py base` once, then `skills/pr-ready/scripts/prepare.py review --base REF --no-fetch --context-only`
   once per model family. Every reviewer in that family compiles the same captured task bytes.
-  Preparation failures, reviewer CLI failures, and reports without a
+  Preparation failures, reviewer execution failures, and reports without a
   `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES` token anywhere in the report
   (Markdown emphasis is accepted; `skills/pr-ready/scripts/verdict.py` fails closed: any `REQUEST_CHANGES`
   token means `REQUEST_CHANGES`, and `APPROVE` requires every token to agree)
-  are recorded in `summary.txt` and make the panel exit nonzero. Unknown configured CLIs
+  fail the panel. Unknown configured CLIs
   fail the reviewer; explicitly selected reviewers whose families are unconfigured also fail.
   A checkout that cannot be opened fails before changing outputs. Each run requires a fresh
   panel directory and creates it exclusively. An existing directory is refused without
@@ -107,8 +107,8 @@ Review task fields: [review template](review-prompt.md). `skills/pr-ready/script
   `prepare.py review --size-limit CHARACTERS` sets the Codex character guard for that run.
   `prepare.py check-prompt --size-limit CHARACTERS` applies the same guard to a compiled prompt.
   Both accept a positive integer and default to 800 000 characters. Pass the same value
-  to both commands when preparing and checking a prompt. The panel and quick-review
-  launchers pass no override and retain the default. There is no environment override.
+  to both commands when preparing and checking a prompt. Callers passing no override
+  retain the default. There is no environment override.
   Codex prompts over the selected limit fall back to pack for the change, then trim comments,
   issue bodies and legacy spec documents in that order (largest first within each source type).
   Notices identify every trim. If the prompt still exceeds the limit after all trim
@@ -127,8 +127,8 @@ Review task fields: [review template](review-prompt.md). `skills/pr-ready/script
 
 Repositories with `docs/ENTITIES.json` and `docs/DOCUMENTS.json` use the shared
 [source formats](../../../docs/specs/spec-system/source-formats.md#source-format) selector through the prompt compiler.
-Supply `--assignment FILE` to `prompt.py` pack mode, `prepare.py review`, or
-`review-panel.sh`. The file uses the format contract's versioned assignment schema and
+Supply `--assignment FILE` to `prompt.py` pack mode or `prepare.py review`.
+The file uses the format contract's versioned assignment schema and
 explicit section selectors. A repository with only one metadata file fails preparation.
 For separate reviewer calls, pass the same complete `--reviewers LENS...` list to
 `prompt.py` and `prepare.py review`. Both use the panel's reviewer-plan format for
