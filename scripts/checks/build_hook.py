@@ -208,8 +208,9 @@ def pre_tool_use(harness, path, data, stderr):
     stderr.write("House Rules build-command hook refused this command before it ran: it runs across every crate, "
                  "and local runs stay targeted (rules/delivery.md §Verification); CI runs the full suite.\n" +
                  "".join(f"- {rule}: {message}\n" for rule, message in rules) +
-                 "Run a targeted command instead, keeping any required `--release` or `--profile` flag, for example "
-                 "`cargo test --release -p <crate> <test_name>` or `cargo clippy --release -p <crate> --lib`.\n" + (failure or ""))
+                 "Run a targeted command instead (pass `-p <crate>` with a test-name filter for tests, or "
+                 "`-p <crate>` with one target such as `--lib` for clippy, keeping the repository's "
+                 "applicable profile, including `--release`, `--profile`, or the implicit default).\n" + (failure or ""))
     return BLOCK
 
 

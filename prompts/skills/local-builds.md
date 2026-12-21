@@ -2,16 +2,14 @@
 
 ### Release builds
 
-- On owned repositories configured under the pinned release-profile policy (where builds,
-  CI checks, Clippy, tests, and smoke artifacts standardize on `--release` so incremental
-  caches are not split), use `--release` by default, and use the development/debugging
-  profile only for active debugging (assertions, symbols, tight edit-compile loops) or a
-  named debug-only invariant.
-- On external repositories or workspaces whose active or cached target profile is debug,
-  match the repository's existing or default build profile for Cargo builds, Clippy, and
-  tests rather than forcing `--release` recompiles over a debug cache; use `--release`
-  there only for benchmarks, release artifacts, or when requested/required by the
-  repository's CI or an explicit release gate.
+- For Rust (Cargo) builds, use `--release` by default for everything built, executed or measured.
+  Include CI checks, Clippy, tests and smoke artifacts.
+- Use the development profile only for active debugging (assertions, symbols, tight edit-compile loops) or a named debug-only invariant.
+- Exception for external repositories with an active or cached debug profile: on an
+  external repository whose active or cached build profile is debug, match that repository's
+  existing or default test profile for Cargo builds, Clippy, and tests rather than forcing
+  `--release` recompiles; use `--release` there only for benchmarks, release artifacts, or
+  when requested or required by the repository's CI or an explicit release gate.
 
 ### Local scope
 

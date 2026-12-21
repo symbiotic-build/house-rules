@@ -37,10 +37,8 @@ repo commit/push wrappers are retired.
 
 ## Gates
 
-Full CI gate below (for `clippy` and `test`, external/debug-cached repositories match their
-default or CI profile per [Local builds](../../prompts/skills/local-builds.md), while owned
-repositories configured with the pinned release profile keep `--release`); local worker scope:
-[Local builds](../../prompts/skills/local-builds.md).
+Full release-profile CI gate example below; local worker scope and profile exceptions
+follow [Local builds](../../prompts/skills/local-builds.md).
 Reviewer scope: [reviewer role](../../prompts/roles/reviewer.md).
 Build profiles follow [Local builds](../../prompts/skills/local-builds.md). The no-PR-CI exception
 follows [Local builds §Local scope](../../prompts/skills/local-builds.md#local-scope).
