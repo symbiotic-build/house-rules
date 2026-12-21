@@ -59,12 +59,16 @@ to [design-flow](../skills/design-flow/SKILL.md).
   fragments from later reference chapters. Illustrate abstract rules beside their first use.
   Put each ordered action or call in a walkthrough, procedure, worked example, or test
   scenario in its own numbered item under `**Procedure: descriptive label**` (at least
-  two ordered actions, starting with a short bold action and the exact call beside it, one
-  action per sentence; use bullets or a paragraph for rules, conditions, alternatives, or
-  independent checks). Keep each step's action and caller-visible result in one or two
-  plain lines, and place informational detail, exact rows, values, counts, and encodings
-  in a labelled blockquote (`**Detail — descriptive label**` with `>` on every line)
-  beneath its step, preserving exact names, values, order, and exceptions.
+  two ordered actions, starting with a short bold action and the exact call beside it when
+  one is shown, one action per sentence; a heading or outer list item does not make several
+  actions one step; use bullets or a paragraph for rules, conditions, alternatives, or
+  independent checks). This format does not apply to a single action, an exact signature or
+  schema, or a lookup table; descriptive enumerations use bullets or compact tables, and
+  operator decision options are exempt. Keep each step's action and caller-visible result
+  in one or two plain lines, keep required instructions beside the action that needs them,
+  and place informational detail, exact rows, values, counts, and encodings in a labelled
+  blockquote (`**Detail — descriptive label**` with `>` on every line) beneath its step,
+  preserving exact names, values, order, and exceptions.
 - Keep setup pins, exact vocabularies and diagnostic lookup tables in reference. Use
   one diagnostic table with each code's severity, meaning, remedy and behavioral test.
 - Keep normative requirement records separate from illustrative explanation and examples.
