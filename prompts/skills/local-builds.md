@@ -1,10 +1,15 @@
 ## Local builds and tests
 
-### Release builds
+### Build profiles
 
-- For Rust (Cargo) builds, use `--release` by default for everything built, executed or measured.
-  Include CI checks, Clippy, tests and smoke artifacts.
-- Use the development profile only for active debugging (assertions, symbols, tight edit-compile loops) or a named debug-only invariant.
+- For Rust (Cargo) builds, Clippy checks, tests, and smoke checks, match the repository's
+  existing or default build profile rather than forcing `--release` recompiles when the
+  repository's active or cached `target/` layout uses debug.
+- Use `--release` when the repository's CI, build scripts, or task explicitly requires it,
+  for release artifacts and benchmarks/measured performance comparisons, or on repositories
+  that already standardize on cached `--release` gates.
+- Keep the development profile for tight edit-compile iteration, active debugging
+  (assertions, symbols), or a named debug-only invariant.
 
 ### Local scope
 

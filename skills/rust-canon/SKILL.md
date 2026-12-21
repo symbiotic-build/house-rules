@@ -37,7 +37,9 @@ repo commit/push wrappers are retired.
 
 ## Gates
 
-Full CI gate below; local worker scope: [Local builds](../../prompts/skills/local-builds.md).
+Full CI gate below (when the repository's CI/release gate specifies `--release`; otherwise
+match the repository's default or CI build profile rather than forcing `--release` over a
+debug cache); local worker scope: [Local builds](../../prompts/skills/local-builds.md).
 Reviewer scope: [reviewer role](../../prompts/roles/reviewer.md).
 Build profiles follow [Local builds](../../prompts/skills/local-builds.md). The no-PR-CI exception
 follows [Local builds §Local scope](../../prompts/skills/local-builds.md#local-scope).

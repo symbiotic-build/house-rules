@@ -12,7 +12,9 @@ here too: disposable code follows only its "Always" lines.
 - Experimental Cargo features default off, and output is byte-identical when they are off.
 - Where the repository ships build or test scripts, use them instead of raw cargo commands.
 - Zero warnings: `cargo fmt --check` and `cargo clippy -- -D warnings` pass on the
-  changed crates. Local scope and build profiles follow Local builds.
+  changed crates. Local scope and build profiles follow Local builds (match the repository's
+  existing or default profile instead of forcing `--release` over a debug cache unless CI,
+  a benchmark, or an explicit release gate requires `--release`).
 - Every `unsafe` block states and upholds its soundness invariant (`// SAFETY:`).
 - Check `Send`/`Sync` bounds and ensure no lock guard is held across `.await`.
 - Avoid panic-DoS and unbounded allocations on untrusted inputs; add `cargo-fuzz` targets
