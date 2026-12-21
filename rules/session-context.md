@@ -6,25 +6,32 @@ Scope: interactive sessions and repository-scoped tracked workflows (when workin
 
 - The tracker is the organization/repository-defined work-management system.
 - A work item is one tracked unit of work, defaulting to a work branch and its issue.
-- The bible is the repository's `.agents/rules.md`, including settled local decisions, execution choices, repository rules, and overrides.
+- The bible is the repository's `.agents/rules.md`, including settled local decisions, execution choices, repository rules and overrides.
+- The repository's `AGENTS.md` points to it.
 - Edit or prune bible entries only with the change explained in the commit.
-- A campaign ledger is a long-running goal's tried, result, and verdict record.
+- A campaign ledger is a long-running goal’s tried, result, and verdict record.
 - A handoff is the immutable continuation record.
 - CI means continuous integration.
 - UI means user interface.
 
 ## Session start
 
-- Check `.agents/rules.md` or `CONTEXT.md` only when present in the repository; never search for nonexistent context files on external or unmanaged repositories.
-- Read an area's `CONTEXT.md` or `README.md` only when present and directly relevant to a planned edit; skip them on read-only audits, reviews, or simple questions.
-- Read context files that you do load completely.
-- In a tracked repository workflow, read the active tracker board, work item state, and latest handoff.
-- After any context reset or compaction, re-read `.agents/rules.md` and any active campaign ledger when present, and reload task-relevant skills.
-- Within a feature edit, read relevant specs/rules first, then touched entry points and callers, then existing tests.
+- When the bible (`.agents/rules.md`) or `CONTEXT.md` exists in the repository, read it first at session start (reading the bible before `CONTEXT.md` when both are present); never search for nonexistent context files on external or unmanaged repositories.
+- Then read the tracker board, followed by your work item's state and latest handoff, defaulting to the project board.
+- Read subsystem `CONTEXT.md` and `README.md` when present in the repository before touching that subsystem; skip them on read-only audits or simple questions.
+- Read context files that you do load fully.
+- After any context reset, including a compaction, re-read the bible and any active campaign ledger when present, and reload the skills the current task uses.
+- Follow `work-tracking` §Session loop: fetch, update, reconcile for tracker procedure.
+- Before feature edits, read the design doc, then the architecture doc, then code.
 
 ## Filing destinations
 
-- Save task decisions in the work item and findings in its record as they happen.
-- Save durable repository-wide decisions in `.agents/rules.md` when work closes.
-- Keep durable knowledge in repository documentation; store only pointers in harness memory.
-- Follow `handoff-continuity` §Filing when writing handoffs, cleaning scratch lanes, or archiving runs.
+- Save settled decisions with continuing relevance and operator-confirmed rules in their proper home (`handoff-continuity` §Filing for destinations).
+- Never leave settled decisions or findings only in chat.
+- Never leave operator-confirmed rules only in chat.
+- Save task decisions in the work item.
+- Save durable repo-wide decisions in the bible when work closes.
+- Save findings in the work item's record as they happen.
+- Keep knowledge in repository documentation.
+- Store only pointers in harness memory.
+- Follow `rules/operator-assets.md` §Operator correction for current-state clarifications.

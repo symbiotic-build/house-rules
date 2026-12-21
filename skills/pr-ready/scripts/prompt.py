@@ -172,11 +172,12 @@ class Commit:
 
 
 class Expansion:
-    """One compilation: cycle check, omission, repeat check, then recursive render."""
+    """One compilation: cycle check, exclusion, omission, repeat check, then recursive render."""
 
-    def __init__(self, source, session=False):
+    def __init__(self, source, session=False, excludes=()):
         self.source = source
         self.session = session
+        self.excludes = {relative_path(p) for p in excludes}
         self.files = []
         self.seen = set()
         self.omitted = []
@@ -186,6 +187,8 @@ class Expansion:
 
     def visit(self, name, stack=(), *, entry_file=False):
         name = relative_path(name)
+        if name in self.excludes:
+            return ""
         if name in stack:
             raise PromptError("include cycle: " + name)
         data, entry = self.source.read(name)
@@ -538,24 +541,68 @@ def profile_target_rules(source):
     return (b"\n\n".join(parts) + b"\n" if parts else b""), {"commit": source.revision, "files": files}
 
 
+PACKS_MANIFEST = "prompts/packs.json"
+PACK_PROFILE_FIELDS = {"description", "universal", "modules", "tier_modules", "include_skill_triggers"}
+
+
+def load_pack_profiles(source):
+    """Read and validate the compiler's own prompts/packs.json declaration."""
+    packs_data, _ = source.read(PACKS_MANIFEST)
+    try:
+        parsed = json.loads(packs_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PromptError(f"invalid {PACKS_MANIFEST}: {exc}") from exc
+    if not isinstance(parsed, dict) or parsed.get("version") != 1:
+        raise PromptError(f"{PACKS_MANIFEST}: version must be 1")
+    unknown_top = sorted(set(parsed) - {"version", "pack_profiles"})
+    if unknown_top:
+        raise PromptError(f"{PACKS_MANIFEST}: unknown field {unknown_top[0]}")
+    profiles = parsed.get("pack_profiles")
+    if not isinstance(profiles, dict) or not profiles:
+        raise PromptError(f"{PACKS_MANIFEST}: pack_profiles must be a non-empty object")
+    for pname, entry in profiles.items():
+        if not isinstance(entry, dict):
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname} must be an object")
+        unknown = sorted(set(entry) - PACK_PROFILE_FIELDS)
+        if unknown:
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}: unknown field {unknown[0]}")
+        for list_field in ("universal", "modules"):
+            items = entry.get(list_field, [])
+            if not isinstance(items, list) or not all(isinstance(p, str) and p.endswith(".md") for p in items):
+                raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.{list_field} must list .md paths")
+            for p in items:
+                relative_path(p)
+        tiers = entry.get("tier_modules", {})
+        if not isinstance(tiers, dict):
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.tier_modules must be an object")
+        for tier_name, tier_items in tiers.items():
+            if tier_name not in PROFILE_TIERS:
+                raise PromptError(
+                    f"{PACKS_MANIFEST}: pack_profiles.{pname}.tier_modules.{tier_name}: invalid tier; allowed: {', '.join(PROFILE_TIERS)}")
+            if not isinstance(tier_items, list) or not all(isinstance(p, str) and p.endswith(".md") for p in tier_items):
+                raise PromptError(
+                    f"{PACKS_MANIFEST}: pack_profiles.{pname}.tier_modules.{tier_name} must list .md paths")
+            for p in tier_items:
+                relative_path(p)
+        triggers = entry.get("include_skill_triggers", False)
+        if not isinstance(triggers, bool):
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.include_skill_triggers must be boolean")
+    return profiles
+
+
 def build_profile_pack(source, *, profile, tier="frontier", includes=(), excludes=(),
                        tasks=(), target=None, assignment=None, target_base=None,
                        plan=None, budget_bytes=None):
-    """Compile a flat, zero-hop, prefix-cache-first pack from ruleset.json pack_profiles."""
+    """Compile a flat, zero-hop, prefix-cache-first pack from prompts/packs.json."""
     if tier not in PROFILE_TIERS:
         raise PromptError(f"invalid tier {tier!r}; allowed: {', '.join(PROFILE_TIERS)}")
-    ruleset_data, _ = source.read("ruleset.json")
-    try:
-        parsed_ruleset = json.loads(ruleset_data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PromptError(f"invalid ruleset.json: {exc}") from exc
-    profiles = parsed_ruleset.get("pack_profiles") or {}
+    profiles = load_pack_profiles(source)
     if profile not in profiles:
         available = ", ".join(sorted(profiles)) or "none"
         raise PromptError(f"unknown pack profile {profile!r}; available: {available}")
     spec = profiles[profile]
     excluded = {relative_path(p) for p in excludes}
-    expansion = Expansion(source, session=False)
+    expansion = Expansion(source, session=False, excludes=excluded)
     module_entries = []
 
     universal_blocks = compile_profile_modules(
@@ -575,14 +622,12 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
             module_entries.append({**index_entry, "section": "triggers"})
             task_blocks.append(triggers.encode("utf-8"))
 
-    section_parts = []
+    non_task_parts = []
     if universal_blocks:
-        section_parts.append(b"\n\n".join(universal_blocks))
+        non_task_parts.append(b"\n\n".join(universal_blocks))
     if task_blocks:
-        section_parts.append(b"\n\n".join(task_blocks))
-    prefix_bytes = b"\n\n".join(section_parts)
-    if prefix_bytes:
-        prefix_bytes += b"\n"
+        non_task_parts.append(b"\n\n".join(task_blocks))
+    prefix_bytes = b"\n\n".join(non_task_parts) + b"\n" if non_task_parts else b""
 
     target_info = None
     doc_manifest = None
@@ -591,23 +636,27 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
             target.batch_owner = source.batch_owner
         repo_bytes, target_info = profile_target_rules(target)
         if repo_bytes:
-            section_parts.append(repo_bytes.rstrip(b"\n"))
+            non_task_parts.append(repo_bytes.rstrip(b"\n"))
         context = documentation_context(source, target, assignment, base=target_base, plan=plan)
         if context is not None:
             doc_manifest = {k: v for k, v in context.items() if k != "content"}
-            section_parts.append(documentation_part(context).rstrip(b"\n"))
+            non_task_parts.append(documentation_part(context).rstrip(b"\n"))
     elif assignment is not None:
         raise PromptError("documentation assignment requires --target")
 
+    base_bytes = (b"\n\n".join(non_task_parts) + b"\n") if non_task_parts else b""
     task_manifest = []
+    task_blobs = []
     for file, name in tasks:
-        data = ending(Path(file).read_bytes())
+        data = Path(file).read_bytes()
         data.decode("utf-8")
         task_manifest.append({"source": logical_source(name), **fingerprint(data)})
         if data:
-            section_parts.append(data.rstrip(b"\n"))
+            task_blobs.append(data)
 
-    pack = (b"\n\n".join(section_parts) + b"\n") if section_parts else b""
+    join_parts = [base_bytes] if base_bytes else []
+    join_parts.extend(task_blobs)
+    pack = b"\n".join(join_parts) if join_parts else b""
     if budget_bytes is not None:
         if type(budget_bytes) is not int or budget_bytes < 0:
             raise PromptError("pack byte budget must be a nonnegative integer")
@@ -787,6 +836,8 @@ def main(argv=None):
         if args.profile is not None:
             if args.role is not None or args.lens is not None or args.file is not None or args.session:
                 raise PromptError("--profile cannot be combined with --role, --lens, --session, or an entry file")
+            if args.list and (args.out is not None or args.manifest is not None):
+                raise PromptError("--list cannot be combined with --out or --manifest")
             if (args.target_rev is not None or args.target_base is not None) and args.target is None:
                 raise PromptError("--target-rev and --target-base require --target")
             if args.out is not None and args.manifest is not None:

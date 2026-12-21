@@ -44,6 +44,7 @@ class PromptTest(unittest.TestCase):
     def test_every_role_expands_with_scoped_code_change_rules(self):
         roles = sorted((ROOT / "prompts/roles").glob("*.md"))
         authoring_roles = {"implementer", "fixer"}
+        narrow_roles = {"auditor", "reviewer"}
         self.assertEqual({role.stem for role in roles}, {
             "advisor", "audit-fixer", "audit-gap-check", "audit-map", "audit-rater",
             "audit-relations", "audit-reproducer", "audit-triager",
@@ -62,13 +63,15 @@ class PromptTest(unittest.TestCase):
                 if role.stem in authoring_roles:
                     self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 1)
                     self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 1)
-                elif role.stem == "audit-fixer":
-                    self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 1)
-                    self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 0)
-                else:
+                    self.assertEqual(result.stdout.count((ROOT / "rules/git.md").read_text()), 1)
+                elif role.stem in narrow_roles:
                     self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 0)
                     self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 0)
                     self.assertEqual(result.stdout.count((ROOT / "rules/git.md").read_text()), 0)
+                else:
+                    self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 1)
+                    self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 0)
+                    self.assertEqual(result.stdout.count((ROOT / "rules/git.md").read_text()), 1)
 
     def test_checker_uses_shared_classes_with_cost_exception_once(self):
         role = ROOT / "prompts/roles/checker.md"
@@ -109,7 +112,8 @@ class PromptTest(unittest.TestCase):
                   "prompts/skills/naming-defaults.md"]
         own = {"reviewer": ["prompts/util/code-intel-review.md", "prompts/util/review-bar.md", "prompts/util/review-report.md"],
                "triager": ["prompts/util/triage-classes.md", "prompts/util/triage-rules.md",
-                           "prompts/util/issue-report.md", "prompts/util/issue-form.md"]}
+                           "prompts/util/issue-report.md", "prompts/skills/test-discipline.md",
+                           "rules/git.md", "prompts/util/issue-form.md"]}
         for role in own:
             with self.subTest(role=role):
                 path = f"prompts/roles/{role}.md"
@@ -601,8 +605,8 @@ class ProfilePackTest(unittest.TestCase):
                     subprocess.run(["git", *git_args], cwd=repo, check=True, stdin=subprocess.DEVNULL)
             task_a = root / "task-a.md"
             task_b = root / "task-b.md"
-            task_a.write_text("# Task Alpha\nAudit auth.\n", encoding="utf-8")
-            task_b.write_text("# Task Beta\nAudit parser.\n", encoding="utf-8")
+            task_a.write_text("# Task Alpha\nAudit auth.\n\n", encoding="utf-8")
+            task_b.write_text("\n", encoding="utf-8")
 
             with prompt.Commit(repo_a, "HEAD") as target_a, prompt.Commit(repo_b, "HEAD") as target_b:
                 pack_a, man_a = prompt.build_profile_pack(
@@ -617,25 +621,37 @@ class ProfilePackTest(unittest.TestCase):
             self.assertTrue(text_a.startswith("# Core rules"))
             self.assertNotIn("House Rules revision:", text_a)
             self.assertNotRegex(text_a, r"(?m)^@rule ")
+            self.assertIn("rules/outcome.md", mod_paths)
             self.assertNotIn("prompts/skills/test-discipline.md", mod_paths)
             self.assertNotIn("rules/operator-assets.md", mod_paths)
             self.assertNotIn("rules/session-context.md", mod_paths)
+            self.assertTrue(pack_a.endswith(task_a.read_bytes()))
+            self.assertTrue(pack_b.endswith(b"\n\n"))
+            self.assertEqual(man_a["tasks"][0]["sha256"], hashlib.sha256(task_a.read_bytes()).hexdigest())
+            self.assertEqual(man_b["tasks"][0]["sha256"], hashlib.sha256(task_b.read_bytes()).hexdigest())
             self.assertLess(text_a.index("## Repository context: .agents/rules.md"),
                             text_a.index("# Task Alpha"))
 
-    def test_profile_cli_tiers_exclude_and_agents_base_triggers(self):
+    def test_profile_cli_nested_exclude_list_refusal_and_agents_base_triggers(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest_path = Path(tmp) / "manifest.json"
             cli = PromptTest().run_prompt(
                 "--profile", "security_audit", "--tier", "mid",
-                "--exclude", "skills/reasoning-moves/SKILL.md",
+                "--include", "prompts/lenses/waste.md",
+                "--exclude", "prompts/skills/test-discipline.md",
                 "--manifest", str(manifest_path),
             )
             self.assertEqual(cli.returncode, 0, cli.stderr)
             manifest = json.loads(manifest_path.read_text())
             self.assertEqual(manifest["format"], 2)
-            self.assertEqual(manifest["excluded"], ["skills/reasoning-moves/SKILL.md"])
-            self.assertNotIn("skills/reasoning-moves/SKILL.md", [m["path"] for m in manifest["modules"]])
+            self.assertEqual(manifest["excluded"], ["prompts/skills/test-discipline.md"])
+            self.assertNotIn("prompts/skills/test-discipline.md", [m["path"] for m in manifest["modules"]])
+            self.assertLess(len(cli.stdout), len(PromptTest().run_prompt(
+                "--profile", "security_audit", "--tier", "mid", "--include", "prompts/lenses/waste.md").stdout))
+            PromptTest().assert_failure(
+                PromptTest().run_prompt("--profile", "security_audit", "--list", "--manifest", str(manifest_path)),
+                "--list",
+            )
 
         _, man_f = prompt.build_profile_pack(prompt.WorkingTree(ROOT), profile="security_audit", tier="frontier")
         mid, man_m = prompt.build_profile_pack(prompt.WorkingTree(ROOT), profile="security_audit", tier="mid")
@@ -647,6 +663,9 @@ class ProfilePackTest(unittest.TestCase):
             prompt.WorkingTree(ROOT), profile="agents_base", tier="frontier")
         ag_paths = [m["path"] for m in man_ag["modules"]]
         self.assertIn("## Available skills and task rules (load only when triggered)", agents.decode("utf-8"))
+        for mandatory in ("rules/core.md", "rules/outcome.md", "rules/delivery.md", "rules/writing.md",
+                          "rules/git.md", "rules/priority-labels.md", "rules/session-writing.md"):
+            self.assertIn(mandatory, ag_paths)
         self.assertNotIn("rules/session-context.md", ag_paths)
         self.assertEqual([m["section"] for m in man_ag["modules"]][-1], "triggers")
 

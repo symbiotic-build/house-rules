@@ -60,4 +60,5 @@ End your final message with the output block the task part specifies, and nothin
 @rule house-rules:prompts/skills/naming-defaults.md
 
 @rule house-rules:rules/writing.md
+@rule house-rules:rules/git.md
 @rule house-rules:rules/priority-labels.md
