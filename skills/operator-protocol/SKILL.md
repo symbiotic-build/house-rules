@@ -40,7 +40,8 @@ When repairs recur, use the campaign count under
 including attempts by earlier workers.
 For progress reports on deployed systems or active temporary overrides, apply
 [rules/delivery.md §Verification](../../rules/delivery.md#verification) and report the active
-rollback timer details; omit deployment checks during ordinary local-only file edits.
+auto-reverting time-to-live (TTL) timer details; omit deployment checks during ordinary
+local-only file edits.
 
 ## Decisions
 
