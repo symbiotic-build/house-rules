@@ -55,7 +55,8 @@ class WorksAloneTest(HookTest):
                 status, stderr = self.run_script("cargo test", harness)
                 self.assertEqual(status, 2, stderr)
                 self.assertIn("refused this command before it ran", stderr)
-                self.assertIn("cargo test -p <crate> <test_name>", stderr)
+                self.assertIn("keeping any required `--release` or `--profile` flag", stderr)
+                self.assertIn("cargo test --release -p <crate> <test_name>", stderr)
         self.assertEqual(self.run_script("cargo test --release -p core", "claude"), (0, ""))
         self.assertEqual(self.run_script("cat <<'EOF'\ncargo test --workspace\nEOF", "codex"), (0, ""))
         self.assertEqual(self.run_script("cargo test --release -p core --lib parse", "claude"), (0, ""))
@@ -109,9 +110,9 @@ class RefusalTest(HookTest):
 
 class WarningTest(HookTest):
     def test_every_other_finding_runs_and_is_logged_as_a_warning_with_its_rule(self):
-        for command, rule in (("cargo test -p core", "crate_wide_test"),
-                              ("cargo clippy -p core --all-targets", "crate_wide_clippy"),
-                              ("make test", "whole_suite"),
+        for command, rule in (("cargo test --release -p core", "crate_wide_test"),
+                              ("cargo clippy --release -p core --all-targets", "crate_wide_clippy"),
+                              ("cargo build -p core", "debug_build"), ("make test", "whole_suite"),
                               ("ctest --output-on-failure", "whole_suite")):
             with self.subTest(command=command):
                 self.assertEqual(self.run_hook(command), (0, ""))
@@ -119,7 +120,7 @@ class WarningTest(HookTest):
 
     def test_a_warning_that_cannot_be_logged_runs_and_says_so(self):
         self.log.parent.write_text("a file where the log folder should be")
-        status, stderr = self.run_hook("cargo test -p core")
+        status, stderr = self.run_hook("cargo build -p core")
         self.assertEqual(status, 0)
         self.assertIn("the warned decision could not be logged", stderr)
 
@@ -162,8 +163,7 @@ class UnsureTest(HookTest):
 
 class AllowedTest(HookTest):
     def test_commands_that_match_no_rule_run_and_are_not_logged(self):
-        for command in ("cargo test -p core --lib parse", "cargo test --release -p core --lib parse",
-                        "cargo clippy -p core --lib", "cargo build -p core",
+        for command in ("cargo test --release -p core --lib parse", "cargo clippy --release -p core --lib",
                         "git commit -m 'avoid cargo test --workspace'", "ls -la",
                         "command -v cargo test", "command -V cargo test"):
             with self.subTest(command=command):

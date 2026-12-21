@@ -99,15 +99,18 @@ left to the writer and to review: the check does not judge it, because who does 
 be told from the words of a title.
 
 [build_command.py](scripts/checks/build_command.py) checks a shell command against the local
-scope rules of [Local builds](prompts/skills/local-builds.md). It refuses `cargo test` or
-`cargo nextest run` without a package and a test-name filter (a harness option value such
-as `--test-threads 4` is not a filter), and `cargo clippy` without a package and exactly
-one target. Cargo build-profile selection follows the repository (`--debug-profile` is
-accepted for caller compatibility). It also refuses `ctest` without a test selection and
-the `test` and `check` targets of `make`, `ninja` and `cmake --build`. It splits the text
-at unquoted separators, joins backslash line continuations and ignores redirections. Help,
-version, listing and dry-run calls pass. A repository without pull-request CI runs its full
-local gate under `pr-ready` §4 without this check.
+build scope and the release-profile rule of
+[Local builds](prompts/skills/local-builds.md). It refuses `cargo test` or `cargo nextest
+run` without a package and a test-name filter (a harness option value such as `--test-threads 4`
+is not a filter), `cargo clippy` without a package and exactly one target, a cargo build without
+`--release`, and any profile other than a release profile or the debugging profile
+(`--profile debugging`, renamed with `--debug-profile`). The default name needs a
+`[profile.debugging]` in the repository's Cargo manifest; a repository that debugs on the
+development profile passes `--debug-profile dev`. It also refuses `ctest` without a test
+selection and the `test` and `check` targets of `make`, `ninja` and `cmake --build`. It splits
+the text at unquoted separators, joins backslash line continuations and ignores redirections.
+Help, version, listing and dry-run calls pass. A repository
+without pull-request CI runs its full local gate under `pr-ready` §4 without this check.
 
 The checks import no shared types. Their names match the shared decision schema where it
 defines the same thing: the context labels `FACT` and `ASSESSMENT` are the schema's `fact`
@@ -135,8 +138,8 @@ The hook takes one of four decisions for each command:
   with `--workspace` or `--all`. The command does not run. The agent gets the reason and a
   targeted command to run instead.
 - **Warned:** every other `build_command.py` finding, such as a missing test-name filter, no
-  single clippy target, `make test` or `ctest` without a selector. The command runs, and
-  the hook logs the finding's rule name.
+  single clippy target, a debug build, `make test` or `ctest` without a selector. The command
+  runs, and the hook logs the finding's rule name.
 - **Unsure:** text the parser cannot read exactly, because the shell expands it or feeds it in:
   a here-document or here-string, a parameter expansion (`$NAME`, `${NAME}`, `$@`), command or
   process substitution, backticks, a command run by `eval` or `xargs`, a compound command (one

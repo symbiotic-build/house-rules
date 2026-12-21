@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse a shell command that breaks the local scope rules; allow everything else.
+"""Refuse a shell command that breaks the local build rules; allow everything else.
 
 Usage: build_command.py [--debug-profile NAME] [command-file]   (standard input when absent or -)
 
@@ -11,11 +11,14 @@ The input is shell command text. Each simple command in it (split at unquoted `;
   `--workspace` and `--all` are refused;
 - `cargo clippy` needs a package and exactly one target (`--lib`, or one `--bin`, `--test`,
   `--example` or `--bench`); `--workspace`, `--all` and the plural target flags are refused;
+- a cargo build, run, test, check, clippy or doc needs `--release`, `--profile release` or
+  the debugging profile (`--profile debugging`, or the name `--debug-profile` gives); any
+  other profile is refused, because the check cannot tell whether it builds with debug
+  settings; `cargo bench` defaults to its release profile;
 - `ctest` needs `-R`, `-L`, `-I` or `--tests-from-file`; `make`, `ninja` and
   `cmake --build` refuse the whole-suite targets `test`, `tests`, `check` and `check-all`.
 Help, version, listing and dry-run calls are read-only and always allowed, as are the lookups
-`command -v` and `command -V`, and any other program. Cargo profile selection follows the
-repository under Local builds; `--debug-profile` is accepted for caller compatibility.
+`command -v` and `command -V`, and any other program.
 
 A `crate_wide_test` or `crate_wide_clippy` refusal says `"workspace": true` when the command
 names no package or names `--workspace` or `--all`, so it runs across every crate.
@@ -55,6 +58,7 @@ HARNESS_VALUE_FLAGS = {"--test-threads", "--skip", "--logfile", "--format", "--c
                        "--report-time"}
 SINGLE_TARGETS = ("--lib", "--bin", "--test", "--example", "--bench")
 PLURAL_TARGETS = ("--all-targets", "--bins", "--tests", "--examples", "--benches")
+RELEASE_PROFILES = ("release", "bench")
 REDIRECTION = re.compile(r"^\d*(?:&>>?|>>?&?|<<?<?|<&|>\|)")
 WHOLE_SUITE_TARGETS = {"test", "tests", "check", "check-all", "test-all", "all-tests"}
 
@@ -201,7 +205,7 @@ def refusal(rule, message, number, tokens, **detail):
     return findings.finding(CHECK, rule, message, number, command=shlex.join(tokens), **detail)
 
 
-def check_cargo(number, tokens, arguments):
+def check_cargo(number, tokens, arguments, debug_profile):
     index = 0
     while index < len(arguments) and (arguments[index].startswith("-") or arguments[index].startswith("+")):
         if arguments[index] in READ_ONLY_FLAGS:
@@ -245,6 +249,18 @@ def check_cargo(number, tokens, arguments):
             result.append(refusal("crate_wide_clippy", "cargo clippy needs a package (-p) and exactly one target "
                                   "(--lib, or one --bin, --test, --example or --bench); crate-wide clippy runs in CI",
                                   number, tokens, workspace=whole or not package))
+    profile_flag = "--cargo-profile" if subcommand == "nextest" else "--profile"
+    allowed = RELEASE_PROFILES + (debug_profile,)
+    profiles = flags.get(profile_flag, [])
+    other = [profile for profile in profiles if profile not in allowed]
+    if other:
+        result.append(refusal("debug_build", f"profile {other[0]!r} is neither a release profile nor the debugging "
+                              f"profile {debug_profile!r}; use --release, or {profile_flag} {debug_profile} while "
+                              "actively debugging", number, tokens))
+    elif subcommand != "bench" and not profiles and "--release" not in flags and "-r" not in flags:
+        result.append(refusal("debug_build", f"cargo {subcommand} without --release builds the debug profile; "
+                              f"add --release, or use {profile_flag} {debug_profile} while actively debugging",
+                              number, tokens))
     return result
 
 
@@ -321,7 +337,7 @@ def shell_script(arguments):
     return None
 
 
-def check_command(number, tokens):
+def check_command(number, tokens, debug_profile):
     command = unwrap(tokens)
     if not command:
         return []
@@ -329,9 +345,9 @@ def check_command(number, tokens):
     arguments = command[1:]
     if name in SHELLS:
         script = shell_script(arguments)
-        return [] if script is None else check(script, line=number)
+        return [] if script is None else check(script, debug_profile, number)
     if name == "cargo":
-        return check_cargo(number, tokens, arguments)
+        return check_cargo(number, tokens, arguments, debug_profile)
     if name == "ctest":
         return check_ctest(number, tokens, arguments)
     if name in ("make", "gmake", "ninja"):
@@ -342,17 +358,15 @@ def check_command(number, tokens):
 
 
 def check(text, debug_profile="debugging", line=None):
-    _ = debug_profile  # Compatibility parameter; Cargo profile selection follows the repository.
     result = []
     for number, tokens in split_commands(text):
-        result.extend(check_command(line or number, tokens))
+        result.extend(check_command(line or number, tokens, debug_profile))
     return result
 
 
 def main(argv=None):
     parser = findings.parser(__doc__.splitlines()[0])
-    parser.add_argument("--debug-profile", default="debugging",
-                        help="accepted for compatibility; Cargo profiles follow the repository")
+    parser.add_argument("--debug-profile", default="debugging", help="the cargo profile allowed for debugging")
     args = parser.parse_args(argv)
     return findings.finish(check(findings.read_text(args.path), args.debug_profile))
 
