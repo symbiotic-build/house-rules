@@ -62,9 +62,11 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
 - Keep experiment settings explicit and reproducible. Name the baseline configuration;
   do not silently change shipped defaults to simplify a benchmark command (rules/core.md
   §Autonomy).
-- When drift or a configuration error affects a run, identify the affected measurements,
-  record their validity limits, and repeat only the comparisons whose evidence is no
-  longer usable. Preserve the original artifacts and the correction.
+- When drift, setup failure, or a configuration error affects a run, identify the affected
+  measurements, record their validity limits, and repeat only the comparisons whose evidence
+  is no longer usable. Never silently fall back from a failing experimental arm to a
+  degraded or baseline arm and continue paid execution; abort immediately, preserve the
+  original artifacts, and record the failure.
 
 ## Measurement and uncertainty
 
@@ -104,6 +106,13 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
 - Start with existing artifacts, a single-item probe, or a small smoke workload when it
   can answer the question. Scale when the next run provides decision-relevant evidence,
   including confirmation of a null result or a correctness check.
+- **Mandatory $0 pre-flight trial and fail-fast harness gate:** Every benchmark fixture,
+  workspace, and required tool or index build in a wave must pass `$0` verification
+  (exit `0` plus verified non-empty required artifacts such as repository indexes) and a
+  small end-to-end pilot before any paid fan-out starts. Any runtime setup, index, or
+  harness failure in an experimental arm must fail-fast and abort rather than silently
+  falling back to a degraded or baseline arm while continuing to spend paid API or
+  subscription tokens.
 - Reuse valid compatible artifacts and resume completed stages. A planned independent
   replicate is new evidence, not redundant work. Inspect in-flight work before launching
   duplicates; obey the approved concurrency and stop conditions. Paid runs may run in
@@ -113,6 +122,11 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
 - Validate a judge or grader against its specification and representative source-backed
   examples before trusting it. Inspect relevant raw traces when aggregate results are
   surprising; use `failure-forensics` for an unexplained failure or regression.
+- **No regex-only evaluation of writing or factualization quality:** Never treat regex or
+  literal token counts (such as `"I think"` matches or `` `FACT` `` tag counts) as proof
+  of prose, reasoning, or factualization quality. Require direct qualitative inspection of
+  actual raw model outputs or exports—alongside substantive rubric grading validated
+  against real responses when automated scoring is used.
 - Use current provider units and pricing for estimates, and distinguish estimated cost
   from billed cost.
 
