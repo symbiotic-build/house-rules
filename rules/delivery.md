@@ -14,6 +14,8 @@
 - Include test output with results.
 - Reserve end-to-end claims for the real stack.
 - Classify mocked-stack tests as integration tests.
+- Before claiming a build, configuration, or change is live in a deployed or packaged environment, verify the SHA-256 digest of the running binary, container image, or compiled pack against the target revision (reporting deployed vs. target digest); mark any cached status or metric whose digest was not freshly verified as stale with its age (for example, `STALE (<age>)` alongside the observed digest). Applies to deployed services, images, and distributed packs; excludes read-only local repository work.
+- Attach an auto-reverting time-to-live (TTL) timer (such as `systemd-run --on-active=<duration>`, where `<duration>` is a bounded interval like `15m`) to every temporary symlink, proxy bridge, diagnostic toggle, or runtime override so no manual override persists unbounded. Applies to live hosts, gateways, and shared services; excludes normal committed configuration changes.
 - Run the complete required gate on the resulting candidate or whenever changes invalidate prior full-gate evidence.
 - Where CI owns the full suite, use CI’s run on the pushed head.
 - Do not repeat the full matrix after changes that cannot affect it.

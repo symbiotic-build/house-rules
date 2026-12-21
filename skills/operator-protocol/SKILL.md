@@ -38,6 +38,10 @@ Derive progress displays from existing work records, under
 When repairs recur, use the campaign count under
 [rules/outcome.md §Three-occurrence reassessment](../../rules/outcome.md#three-occurrence-reassessment),
 including attempts by earlier workers.
+For progress reports on deployed systems or active temporary overrides, apply
+[rules/delivery.md §Verification](../../rules/delivery.md#verification) and report the active
+auto-reverting time-to-live (TTL) timer details; omit deployment checks during ordinary
+local-only file edits.
 
 ## Decisions
 

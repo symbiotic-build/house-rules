@@ -124,6 +124,29 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
      progressing paid work under
      [rules/delivery.md §Verification](../../rules/delivery.md#verification))—never silently fall
      back to a degraded or baseline arm and keep burning paid API or subscription tokens.
+     Enforce pre-flight invariants in runner code so any launch exits nonzero before a paid
+     model call when: (a) a turn limit is configured below the default 250-turn floor on a real
+     agent evaluation (leaving ceilings unconfigured while debugging inside an approved task under
+     [rules/delivery.md §Verification](../../rules/delivery.md#verification) is not blocked, and
+     an approved resource envelope under
+     [rules/outcome.md §Resource envelopes](../../rules/outcome.md#resource-envelopes) may
+     explicitly set a lower ceiling), (b) a required tool or MCP readiness gate fails on a
+     tool-assisted arm (for example, a `--require-<tool>-mcp` check verifying binary presence and
+     protocol handshake), or (c) a staged binary, compiled pack, or archive filename/digest
+     diverges from its pinned target revision (for example, comparing the deployed binary
+     SHA-256 against the expected digest or archive entries against a pin manifest). An explicit
+     smoke-test override flag (for example, `--allow-short-turns-smoke`) relaxes only the
+     250-turn floor for intentional short smoke tests; tool/MCP handshake verification and
+     binary/archive digest-pin checks remain required for those runs. Any evaluated agent run
+     with a configured turn limit that exhausts its turns must record a structured exhaustion
+     flag and error code (for example, `max_turns_exhausted: true` and
+     `error_code: "max_turns_exhausted"`) and emit an explicit error or alert in telemetry instead
+     of treating turn exhaustion as a clean completion. For these added Stage 0 pre-flight rules:
+     the digest-pin gate applies before any paid benchmark or evaluation run that stages binaries,
+     packs, or archives (excluding `$0` local unit tests and un-staged `$0` microbenchmarks);
+     the configured turn-limit floor and exhaustion-telemetry rules apply to multi-step agent
+     evaluation harnesses (excluding single-prompt probes without a turn loop and `$0` unit
+     tests); and the tool/MCP readiness gate applies to tool-assisted evaluation arms.
   2. **Stage 1 — Tiny Trial Pass (`1–2` items) + Mandatory Post-Pass Physical Inspection:**
      Run only `1–2` items end-to-end (reusing valid trial outputs), then **stop and physically
      inspect** raw outputs, tool traces, timings, spend, error logs, and actual model writings
