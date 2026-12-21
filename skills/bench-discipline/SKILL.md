@@ -64,11 +64,11 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
   §Autonomy).
 - When drift, setup failure, or a configuration error affects a run, identify the affected
   measurements, record their validity limits, and repeat only the comparisons whose evidence
-  is no longer usable. Never silently fall back from a failing experimental arm to a
-  degraded or baseline arm and continue paid execution; abort the failing arm immediately,
-  withhold unstarted queued launches for that arm, handle any separate progressing paid work
-  under [rules/delivery.md §Verification](../../rules/delivery.md#verification), and preserve
-  the original artifacts and the correction.
+  is no longer usable. Preserve the original artifacts and the correction. Never silently
+  fall back from a failing experimental arm to a degraded or baseline arm and continue paid
+  execution; abort the failed launch immediately, withhold unstarted queued launches for
+  that arm, and handle any separate progressing paid work under
+  [rules/delivery.md §Verification](../../rules/delivery.md#verification).
 
 ## Measurement and uncertainty
 
@@ -109,16 +109,19 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
   can answer the question. Scale when the next run provides decision-relevant evidence,
   including confirmation of a null result or a correctness check.
 - **Progressive ramp-up with mandatory post-pass physical inspection (benchmarks, evaluations, and tuning sweeps):**
-  Design every paid campaign harness to **reuse** valid prior-stage outputs so zero completed
-  work is wasted, and advance strictly through four gated stages (keeping measured performance
-  run concurrency/serialization rules in [rules/delivery.md §Parallel work](../../rules/delivery.md#parallel-work)):
+  Whenever a campaign scales (paid or `$0`/local), design the harness to **reuse** valid
+  prior-stage outputs so zero completed work is wasted, advance in order through the four
+  gated stages—and stop once inspection confirms an earlier stage satisfies the planned
+  decision or stopping criterion (keeping measured performance run concurrency/serialization
+  rules in [rules/delivery.md §Parallel work](../../rules/delivery.md#parallel-work)):
   1. **Stage 0 — `$0` Pre-Flight Verification (`100%` of target fixtures) + Inspection:**
      Verify setup, tool/index health (exit `0` plus verified non-empty required artifacts such
      as repository indexes), offline dependencies, prompt/config hashes, and harness wiring
      across **every** target fixture at `$0` before spending any money, and physically inspect
      the `$0` outputs (never trust dataset or fixture names). Under the **hard fail-fast gate**,
-     any setup, index, or tool failure in an experimental arm aborts that launch immediately
-     and withholds queued work for that arm (handling any separate progressing paid work under
+     any setup, index, or tool failure in an experimental arm aborts the failed launch
+     immediately and withholds unstarted queued launches for that arm (handling any separate
+     progressing paid work under
      [rules/delivery.md §Verification](../../rules/delivery.md#verification))—never silently fall
      back to a degraded or baseline arm and keep burning paid API or subscription tokens.
   2. **Stage 1 — Tiny Trial Pass (`1–2` items) + Mandatory Post-Pass Physical Inspection:**
@@ -128,9 +131,9 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
   3. **Stage 2 — Small Chunk (`~4–6` items) + Post-Pass Inspection:** Only after Stage 1 passes
      physical inspection, run a small chunk (`~4–6` items, reusing Stage 1 results) and
      re-inspect anomalies, setup error rate, variance, and actual raw outputs. Any unexpected
-     setup/tool failure or suspicious pattern triggers a **hard stop** (withholding queued
-     launches and handling progressing runs under [rules/delivery.md §Verification](../../rules/delivery.md#verification))
-     before scaling.
+     failure or suspicious pattern triggers a **hard stop** (withholding unstarted queued
+     launches and handling progressing paid work under
+     [rules/delivery.md §Verification](../../rules/delivery.md#verification)) before scaling.
   4. **Stage 3 — Progressive Parallelization (Chunked Ramp-Up):** Increase batch size and
      parallelism progressively across chunks with physical inspection checkpoints between
      chunks (reusing valid prior results)—never launch a full fan-out cold.
