@@ -1,6 +1,6 @@
 # Session context and repository bootstrap rules
 
-Scope: interactive sessions and repository-scoped tracked workflows (when working in a managed repository or tracked project). Skip on read-only audits or standalone questions that do not need workspace state.
+Scope: interactive sessions and repository-scoped tracked workflows (when working in a managed repository or tracked project). Skip only on standalone questions or audits that do not need workspace context.
 
 ## Terms
 
@@ -18,11 +18,11 @@ Scope: interactive sessions and repository-scoped tracked workflows (when workin
 
 - When the bible (`.agents/rules.md`) or `CONTEXT.md` exists in the repository, read it first at session start (reading the bible before `CONTEXT.md` when both are present); never search for nonexistent context files on external or unmanaged repositories.
 - Then read the tracker board, followed by your work item's state and latest handoff, defaulting to the project board.
-- Read subsystem `CONTEXT.md` and `README.md` when present in the repository before touching that subsystem; skip them on read-only audits or simple questions.
+- Read subsystem `CONTEXT.md` and `README.md` when present in the repository before modifying that subsystem or running an audit that depends on workspace context; never search for nonexistent files on repositories without them, and skip them on simple questions.
 - Read context files that you do load fully.
 - After any context reset, including a compaction, re-read the bible and any active campaign ledger when present, and reload the skills the current task uses.
 - Follow `work-tracking` §Session loop: fetch, update, reconcile for tracker procedure.
-- Before feature edits, read the design doc, then the architecture doc, then code.
+- Follow `design-flow` §5 for feature reading order.
 
 ## Filing destinations
 

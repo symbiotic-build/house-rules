@@ -10,6 +10,7 @@
       ],
       "modules": [
         "rules/outcome.md",
+        "prompts/util/static-review.md",
         "prompts/util/external-writes.md",
         "prompts/util/finding-rules.md",
         "prompts/util/cost-defect.md",
@@ -22,12 +23,14 @@
         "frontier": [],
         "mid": [
           "skills/reasoning-moves/SKILL.md",
-          "prompts/util/review-bar.md"
+          "prompts/util/review-bar.md",
+          "prompts/util/cost-and-design.md"
         ],
         "local": [
           "skills/reasoning-moves/SKILL.md",
           "skills/failure-forensics/SKILL.md",
-          "prompts/util/review-bar.md"
+          "prompts/util/review-bar.md",
+          "prompts/util/cost-and-design.md"
         ]
       }
     },
@@ -40,6 +43,7 @@
       ],
       "modules": [
         "rules/outcome.md",
+        "prompts/util/static-review.md",
         "prompts/util/review-bar.md",
         "prompts/util/finding-rules.md",
         "prompts/util/cost-defect.md",
@@ -72,6 +76,7 @@
       "modules": [
         "rules/outcome.md",
         "rules/git.md",
+        "rules/session-context.md",
         "rules/operator-assets.md",
         "prompts/util/external-writes.md",
         "prompts/skills/code-canon.md",

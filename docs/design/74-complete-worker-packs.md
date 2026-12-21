@@ -26,8 +26,8 @@ Tests cover shared-rule ownership, both prompt variants and the checker's identi
 
 - **Role pack:** the compiled output of [skills/pr-ready/scripts/prompt.py](../../skills/pr-ready/scripts/prompt.py)
   for a role file under `prompts/roles/`.
-- **Shared rule:** a rule every agent needs, with one owner under `rules/`.
-  Writing rules, claim labels, Git rules and priority labels are shared rules.
+- **Shared rule:** a rule shared across agents, with one owner under `rules/`.
+  Writing rules with claim labels and priority labels load on all roles; Git rules load on writing, authoring, and triage roles and are omitted on read-only `auditor` and `reviewer` role packs per Decision 8.
 - **Session rule:** a rule for a normal chat session, such as talking to the operator,
   formatting operator questions or running lanes.
   Warden role prompts do not include session-rule files.
@@ -369,7 +369,7 @@ Each item records the operator's choice on 2026-10-07.
    Continuous integration runs builds and tests; Warden posts reviews for the Mac lane scripts to read and fix locally.
 7. **2026-10-07 — Stage canonical rules:** Warden stages `rules/` from the qualified commit through the change identified as `9f1568b`.
    The House Rules staged-path guard widens to `rules/` once that change is deployed.
-8. **2026-12-21 — Scope read-only roles narrowly:** Read-only `auditor` and `reviewer` role packs omit authoring-only `prompts/skills/local-builds.md`, `prompts/skills/test-discipline.md` (loaded instead on `prompts/lenses/waste.md`, `triager`, `checker`, `audit-fixer`, `audit-reproducer`, and authoring roles), and `rules/git.md`. All read-only and sandboxed roles omit `prompts/skills/local-builds.md`. Non-interactive task profiles in `prompts/packs.json` omit those modules unless the requested profile requires them (`security_audit` and `pr_review` omit all three; `arch_inventory` omits `local-builds.md` and `rules/git.md`, retaining `test-discipline.md` only for `design-canon`'s expected-test-value rule).
+8. **2026-12-21 — Scope read-only roles narrowly:** Read-only `auditor` and `reviewer` role packs omit authoring-only `prompts/skills/local-builds.md`, `prompts/skills/test-discipline.md` (loaded instead on `prompts/lenses/waste.md`, `prompts/lenses/naming-readability.md`, `triager`, `checker`, `audit-fixer`, `audit-reproducer`, and authoring roles), and `rules/git.md`. All read-only and sandboxed roles omit `prompts/skills/local-builds.md`. Non-interactive task profiles in `prompts/packs.json` omit those modules unless the requested profile requires them (`security_audit` and `pr_review` omit all three; `arch_inventory` omits `local-builds.md` and `rules/git.md`, retaining `test-discipline.md` only for `design-canon`'s expected-test-value rule).
 
 Decisions owned by other designs remain the short cross-references in §9.
 

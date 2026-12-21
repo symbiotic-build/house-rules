@@ -627,6 +627,8 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
     target_info = None
     doc_manifest = None
     emitted_parts = [prefix_bytes] if prefix_bytes else []
+    if profile == "pr_review" and plan is None:
+        plan = review_plan(["generalist-a"])
     if target is not None:
         if isinstance(source, Commit) and target.repo.resolve() == source.repo.resolve():
             target.batch_owner = source.batch_owner
@@ -634,17 +636,29 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
         emitted_parts.append(ending(repo_bytes))
         context = documentation_context(source, target, assignment, base=target_base, plan=plan)
         if context is not None:
+            spec_blocks = compile_profile_modules(
+                expansion, ("rules/specifications.md",), excluded, "documentation", module_entries)
+            for block in spec_blocks:
+                emitted_parts.append(ending(block))
             doc_manifest = {k: v for k, v in context.items() if k != "content"}
             emitted_parts.append(ending(documentation_part(context)))
     elif assignment is not None:
         raise PromptError("documentation assignment requires --target")
 
     task_manifest = []
+    task_blobs = []
     for file, name in tasks:
         data = Path(file).read_bytes()
         data.decode("utf-8")
         task_manifest.append({"source": logical_source(name), **fingerprint(data)})
         if data:
+            task_blobs.append(data)
+    for idx, data in enumerate(task_blobs):
+        if idx < len(task_blobs) - 1:
+            trimmed = data.rstrip(b"\n")
+            if trimmed:
+                emitted_parts.append(trimmed + b"\n")
+        else:
             emitted_parts.append(ending(data))
 
     pack = b"\n".join(emitted_parts)
@@ -837,6 +851,8 @@ def main(argv=None):
                 raise PromptError("--out and --manifest are mutually exclusive")
             if args.out is not None and args.rev is None:
                 raise PromptError("--out requires --rev for dispatch publication")
+            if not sys.stdin.isatty() and sys.stdin.buffer.read(1):
+                raise PromptError("standard-input text cannot be combined with pack parts; pass input via --task")
             with ExitStack() as stack:
                 repo_root = Path(args.repo) if args.repo is not None else ROOT
                 source = (stack.enter_context(Commit(repo_root, args.rev))

@@ -384,6 +384,11 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/util/static-review.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/util/targeted-lens.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."

@@ -26,7 +26,9 @@ when supplied. Paths outside the repository, section references and cycles fail 
 The default compile for writing, authoring, and triage roles includes [writing rules](../rules/writing.md),
 [Git rules](../rules/git.md) and [priority labels](../rules/priority-labels.md); read-only
 `auditor` and `reviewer` role packs omit [Git rules](../rules/git.md) and
-[test discipline](skills/test-discipline.md), and all read-only/sandboxed role packs omit
+[test discipline](skills/test-discipline.md) (loaded instead on [waste lens](lenses/waste.md),
+[naming-readability lens](lenses/naming-readability.md), `triager`, `checker`, `audit-fixer`,
+`audit-reproducer`, and authoring roles), and all read-only/sandboxed role packs omit
 [local builds](skills/local-builds.md).
 Warden uses this complete pack without reading a live House Rules checkout.
 Warden reviewers use a read-only pull-request copy, contact only the model provider and run no builds or tests.
@@ -130,9 +132,10 @@ reader from one-call pack assembly (preserving whitespace-only files and leading
 ignoring `CONTEXT.md`, and emitting `Repository rules: this repository has no rules of its own.`
 when neither exists). `--target` and `--no-target` are mutually exclusive.
 
-`--exclude` filters both direct modules and nested `@rule` includes. Task bytes from `--task`
+`--exclude` filters both direct modules and nested `@rule` includes. Piped non-empty standard
+input is refused in `--profile` mode (pass task text via `--task`). Task bytes from `--task`
 are fingerprinted verbatim in the `format: 2` manifest alongside `prefix.sha256`, while emitted
-nonempty task parts always end with a newline and have one empty line between adjacent parts.
+nonempty task parts end with a newline and adjacent task parts have one empty line between them.
 `--out <dir>` publishes dispatch artifacts (`pack.txt` + `manifest.json`) and requires `--rev`;
 omitting `--rev` runs local stdout or `--manifest` preview against the working tree while still
 recording the running compiler's fingerprint. `--list` lists resolved modules and cannot be
@@ -140,4 +143,7 @@ combined with `--out` or `--manifest`.
 
 When `--target` points to a repository with both `docs/ENTITIES.json` and
 `docs/DOCUMENTS.json`, mandatory documentation context runs the same checker contract: supply
-`--assignment <file>` (and `--target-base <rev>` whenever `--reviewers` sets a review plan).
+`--assignment <file>` (and `--target-base <rev>` whenever `--reviewers` sets a review plan or
+`--profile pr_review` runs, where the review plan defaults to `generalist-a` unless `--reviewers`
+overrides it), and `rules/specifications.md` is included automatically before the selected
+documentation context.

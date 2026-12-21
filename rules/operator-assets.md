@@ -1,6 +1,6 @@
 # Operator assets and policy correction rules
 
-Scope: operator account entitlements, billing/credentials/logins, stop/correction commands, and authoring or updating shared House Rules.
+Scope: operator account entitlements, billing/credentials/logins, destructive steps beyond routine deploys, host safety-control launch blocks, stop/correction commands, and authoring or updating shared House Rules.
 
 ## Protected operator assets
 
