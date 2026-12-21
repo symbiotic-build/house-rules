@@ -124,6 +124,11 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/lenses/correctness-security-concurrency.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/lenses/design-spec.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
@@ -185,6 +190,11 @@
     },
     {
       "path": "prompts/lenses/security.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
+      "path": "prompts/lenses/spec-architecture-quality.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
