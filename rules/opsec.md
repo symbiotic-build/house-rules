@@ -71,8 +71,12 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
   untrusted code. Avoid placing third-party TLS proxies in front of
   control-plane infrastructure unless explicitly approved.
 
-## Automated secret and trace scanning
+## Automated secret, infrastructure, and trace scanning
 
+- Private audit or incident reports tracked in a private repository solely for private historical consumption (for example under `docs/reports/` or `audits/`) are exempt from the infrastructure-document publication limit; public repositories have no report-path exemption, and commit messages remain checked even when a private report file is staged.
+- Exempt RFC 5737 documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), RFC 1918 private, loopback, link-local, RFC 6598 shared, unspecified, and multicast IPv4 ranges pass the IPv4 scan automatically; synthetic examples matching a provider-hostname or configured pattern need the line-scoped `infra-leak-guard: allow` marker (never for real infrastructure identifiers).
+- In every public and private repository, scan tracked or staged files with `python3 -B <house-rules>/scripts/check_public_infra_leaks.py --repo .` in CI or `--git-staged` in pre-commit (from the target project checkout, substituting your installed House Rules path); pass `--exclude-prefix <dir/>` strictly in private repositories for `docs/reports/` or `audits/` (never in public repositories).
+- Before publishing from a public or private repository, scan exact outgoing PR titles/bodies, issue text, and comments with `python3 -B <house-rules>/scripts/check_public_infra_leaks.py --stdin`, and commit messages with `--commit-msg <file>`, supplying deployment-specific patterns via `--extra-patterns` or `INFRA_LEAK_EXTRA_PATTERNS`. Note built-in scanning covers IPv4 addresses and known provider hostnames only (avoid public IPv6 host addresses manually), and `.github/workflows/checks.yml` runs tracked-file CI checks only, not outgoing text/commit scans.
 - Run `python3 -B <house-rules>/scripts/scan_secret_leaks.py --git-staged`
   from the target project checkout in pre-commit hooks, substituting your
   configured House Rules checkout path for `<house-rules>`.

@@ -12,10 +12,10 @@ concrete scenario.
 - Design: would an expert in the underlying engine or library build it this way? See
   Cost and design findings below.
 - Code quality: the smallest change that works, in the surrounding style, one way to do
-  each thing, names that say what things do and follow the declared naming conventions
-  (writing rules, Language).
-- Evidence: check absence claims in PR text, reports and test evidence against the writing
-  rules, Claim labels.
+  each thing, names that say what things do and follow declared naming conventions
+  (readable domain names).
+- Evidence: check absence claims in PR text, reports and test evidence against claim-label
+  standards (`FACT` with cited source/run evidence vs `ASSESSMENT` for interpretation).
 - Waste, as a blocking class: tests that guard no real behavior or defect, duplicate or
   tautological checks, monolithic >120-line test functions or >500-line test file growth
   without shared helpers, speculative abstractions, dead code, drive-by refactors, docs longer

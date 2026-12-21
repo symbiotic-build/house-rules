@@ -621,7 +621,9 @@ class ProfilePackTest(unittest.TestCase):
             self.assertTrue(text_a.startswith("# Core rules"))
             self.assertNotIn("House Rules revision:", text_a)
             self.assertNotRegex(text_a, r"(?m)^@rule ")
-            self.assertIn("rules/outcome.md", mod_paths)
+            self.assertNotIn("rules/writing.md", mod_paths)
+            self.assertNotIn("rules/priority-labels.md", mod_paths)
+            self.assertNotIn("rules/outcome.md", mod_paths)
             self.assertNotIn("prompts/skills/test-discipline.md", mod_paths)
             self.assertNotIn("rules/operator-assets.md", mod_paths)
             self.assertNotIn("rules/session-context.md", mod_paths)
@@ -717,8 +719,12 @@ class ProfilePackTest(unittest.TestCase):
             self.assertNotIn("First paragraph\n\n\nSecond task", text)
             self.assertEqual(man["tasks"][0]["bytes"], len(b"First paragraph\n\n"))
             self.assertEqual(man["tasks"][0]["sha256"], hashlib.sha256(b"First paragraph\n\n").hexdigest())
-            self.assertIn("rules/operator-assets.md", [m["path"] for m in man["modules"]])
-            self.assertIn("rules/session-context.md", [m["path"] for m in man["modules"]])
+            edit_mods = [m["path"] for m in man["modules"]]
+            self.assertNotIn("rules/writing.md", edit_mods)
+            self.assertNotIn("rules/priority-labels.md", edit_mods)
+            self.assertNotIn("rules/outcome.md", edit_mods)
+            self.assertNotIn("rules/operator-assets.md", edit_mods)
+            self.assertNotIn("rules/session-context.md", edit_mods)
             self.assertIn("Repository rules: this repository has no rules of its own.\n", empty_pack.decode("utf-8"))
 
     def test_profile_pack_provenance_and_cli_guards(self):
@@ -738,8 +744,15 @@ class ProfilePackTest(unittest.TestCase):
                 self.assertIn("prompts/skills/native-first.md", mods)
             self.assertNotIn("skills/failure-forensics/SKILL.md", sec_local)
             self.assertIn("prompts/util/static-review.md", pr_mods)
-            self.assertIn("rules/outcome.md", pr_mods)
-            self.assertIn("rules/outcome.md", arch_mods)
+            self.assertIn("prompts/util/static-review.md", arch_mods)
+            for forbidden in ("rules/writing.md", "rules/priority-labels.md", "rules/outcome.md", "prompts/skills/test-discipline.md"):
+                self.assertNotIn(forbidden, pr_mods)
+                self.assertNotIn(forbidden, arch_mods)
+            for prof in ("security_audit", "pr_review", "edit_and_test", "arch_inventory"):
+                compiled_text = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile=prof, tier="frontier")[0].decode("utf-8")
+                for marker in ("rules/writing.md", "skills/operator-writing/SKILL.md", "check_public_infra_leaks.py"):
+                    self.assertNotIn(marker, compiled_text)
 
             for args, err_fragment in (
                 (("--profile", "pr_review"), "--task"),

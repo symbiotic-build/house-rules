@@ -18,7 +18,7 @@ model stack in an unrelated application.
   bytes. A transactional database may be canonical, not merely a cache.
 - **Earlier output is diagnostic.** Establish its correctness with independent evidence
   and its required equivalence before using it as a correctness specification.
-  Expected test values follow [Test discipline](../../prompts/skills/test-discipline.md#every-test).
+  When writing or modifying tests, expected test values follow [Test discipline](../../prompts/skills/test-discipline.md#every-test).
   Before adding a comparison adapter, name the real regression it detects.
   Do not preserve known defects or obsolete representations merely to obtain equality.
   Explicit byte-compatibility contracts still apply.
@@ -53,7 +53,7 @@ model stack in an unrelated application.
   database"), the gap is fixed in the module that owns the mechanism, and the consumer
   adapts to that. A local copy in the consumer is a new duplicate, however temporary it
   is called. A change that adds behaviour to a known duplicate is blocked in review until
-  the duplicate's removal is tracked (rules/delivery.md §Work tracking & continuity), and it
+  the duplicate's removal is tracked ([delivery rules §Work tracking & continuity](../../rules/delivery.md#work-tracking--continuity)), and it
   should land on the shared mechanism instead where that is practical. Boundary:
   covers infrastructure that has, or should have, one owner (queues, transports,
   provider wrappers, storage backends); product-specific behaviour built on top of it
@@ -122,4 +122,4 @@ must exist and be satisfying.
 ## Docs
 
 - Two tiers: one clean system map for high-level understanding + deep dives per feature.
-- Doc sweeps after design changes (same-commit rule: rules/git.md).
+- Doc sweeps after design changes (same-commit rule when authoring commits).

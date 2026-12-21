@@ -2,6 +2,9 @@
 
 ## Format
 
+- [writing rules](writing.md) governs all operator-facing text; follow `operator-writing` §Communication rules for operator-facing replies.
+- Check every operator-facing reply against [writing rules §Checks before sending](writing.md#checks-before-sending) and `operator-writing` before sending it; apply this check to every reply for the whole session, not only after loading the rules.
+- Reopen a settled decision only on new verified evidence ([writing rules §Claim labels](writing.md#claim-labels)).
 - Size work per [rules/core.md prime rule 13](core.md#prime-rules).
 
 - Operator documents (briefs, status, ledgers, reports) are Markdown files. Do not author

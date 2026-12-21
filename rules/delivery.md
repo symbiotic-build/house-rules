@@ -32,7 +32,7 @@
 - Require a specialized agent to verify UI work visually with screenshots.
 - Do not rely only on programmatic assertions.
 - Follow `../prompts/skills/test-discipline.md` §Test discipline for what each test must prove, which browser automated tests and UI checks may start, tests for systems that keep durable state, duration, hanging-test removal, build-queue hold limits, and scale-test replacement.
-- Follow `../skills/pr-ready/references/guards.md` for guard/test upkeep and daily whole-system audits.
+- Follow `../skills/pr-ready/references/guards.md` for guard/test upkeep and daily whole-system audits; resolve House Rules cross-references at build time through §Guard upkeep.
 - Make the cost, token and runtime ceilings of external or paid runs configurable.
 - Leave those ceilings off while testing or debugging inside an approved task; the run's progress decides when it stops.
 - In all other cases, set the ceilings the approved envelope names before launch.
@@ -131,6 +131,7 @@
 
 ## Work tracking & continuity
 
+- Use the workspace's configured tracker, defaulting to Git work-branch records with Git-host issues on a project board through `work-tracking`; use another tracker only when explicitly selected, and never maintain two writable trackers (apart from the single-file workspace tracker below for items without a repository).
 - Apply these invariants with any tracker.
 - Follow `work-tracking` for default mechanics.
 - Assign one owner per work item.

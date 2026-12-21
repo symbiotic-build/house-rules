@@ -127,6 +127,12 @@ python3 -B skills/pr-ready/scripts/prompt.py --profile security_audit --tier fro
 Output sections follow strict prefix-cache-first order with zero revision headers, host paths,
 or timestamps above shared modules: `[1. Universal Invariants]` -> `[2. Task Profile]`
 -> `[3. Repository Context (only when `--target` is passed)]` -> `[4. Volatile Task / Diff]`.
+Non-writing worker profiles (`security_audit`, `pr_review`, `edit_and_test`, `arch_inventory`)
+include only universal `rules/core.md` plus task-matched modules—never unconditionally
+injecting `rules/writing.md`, `rules/priority-labels.md`, `rules/outcome.md`,
+`rules/session-context.md`, or `rules/operator-assets.md` (which remain in `agents_base` /
+operator-facing sessions or opt-in `--include`); read-only `arch_inventory` also omits
+`prompts/skills/test-discipline.md`.
 When `--target` is passed, target rules reuse the exact `.agents/rules.md` and `AGENTS.md`
 reader from one-call pack assembly (preserving whitespace-only files and leading indentation,
 ignoring `CONTEXT.md`, and emitting `Repository rules: this repository has no rules of its own.`

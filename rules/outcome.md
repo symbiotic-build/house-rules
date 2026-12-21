@@ -30,7 +30,7 @@
 - Accept relevant security issues, existing-user-data risks, or explicitly required correctness guarantees as such evidence.
 - Do not defer required hardening because it carries an optional-work label.
 - Establish security necessity through the boundary and impact defined in rules/core.md §Security.
-- Reassess removing or deferring repeatedly failing supporting work before repairing it again under §Three-occurrence reassessment.
+- Reassess removing or deferring repeatedly failing supporting work before repairing it again under §Three-occurrence reassessment; apply §Three-occurrence reassessment on the third consecutive failure.
 - Record optional work separately.
 - Keep its acceptance criteria outside the main deliverable.
 - Apply these requirements to dependency modifications, expanded guarantees, and optional hardening.
@@ -67,5 +67,15 @@
 - The third occurrence alone does not require operator approval.
 - Allow obvious fixes aligned with the requested outcome.
 - Do not attempt a blind fourth iteration.
-- Escalate only when the resolution requires a decision under rules/core.md §Autonomy.
+- Escalate only when the resolution requires a decision under [core rules §Autonomy](core.md#autonomy) or §Collaboration & decision authority.
+
+## Collaboration & decision authority
+
+- Use the recorded collaboration mode at the beginning of substantive work; do not ask for it every turn, after it is chosen, or on simple questions, and continue independent inspection while a choice is pending without creating a new work item or worktree for a decision fork.
+- In autonomous mode, proceed only with at least 90% confidence (a judgment threshold, not calibrated probability or authority) and evidence of reversibility inside the approved outcome, risk boundaries, and resource envelope; present options and a recommendation below that threshold or when evidence is missing.
+- In decision-fork mode, ask before consequential design choices and continue ordinary implementation of selected options without repeated confirmation.
+- Send design-changing or important decisions to the council when they do not conform to recorded rules or confidence falls below 90%; otherwise choose the simplest option and list it.
+- Obtain a decision in either mode for changes to product scope, shipped product defaults, material risk, external-write authority, or resource envelopes while preserving the separate confirmation requirement for protected operator assets (`rules/operator-assets.md` §Protected operator assets).
+- Require a design record before planned P0/P1 implementation through `design-flow`, keep pull requests strictly aligned with recorded approved goals or decisions (never merely for activity), and follow `operator-protocol` §Decisions, `priority-labels.md`, `pr-ready` §3 (stalled review loops), and `pr-ready` §4 (landing approved changes).
+- While the operator is away, keep approved primary lanes moving, limit unattended work to approved work (no added scope, destructive steps, or protected-asset actions), and escalate approved-design, security-boundary, scope, or resource-envelope changes with a written brief.
 
