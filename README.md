@@ -104,12 +104,17 @@ build scope and the release-profile rule of
 run` without a package and a test-name filter (a harness option value such as `--test-threads 4`
 is not a filter), `cargo clippy` without a package and exactly one target, a cargo build without
 `--release`, and any profile other than a release profile or the debugging profile
-(`--profile debugging`, renamed with `--debug-profile`). The default name needs a
-`[profile.debugging]` in the repository's Cargo manifest; a repository that debugs on the
-development profile passes `--debug-profile dev`. It also refuses `ctest` without a test
-selection and the `test` and `check` targets of `make`, `ninja` and `cmake --build`. It splits
-the text at unquoted separators, joins backslash line continuations and ignores redirections.
-Help, version, listing and dry-run calls pass. A repository
+(`--profile debugging`, renamed with `--debug-profile`). The standalone release-profile check
+applies to the standing release-profile rule; workers using the external-repository
+debug-profile exception in [Local builds](prompts/skills/local-builds.md) use the installed
+[build_hook.py](scripts/checks/build_hook.py) for scope checks (which refuses workspace-wide
+`crate_wide_test` and `crate_wide_clippy` calls and logs crate-local scope, `whole_suite`,
+and `debug_build` findings as warnings while letting the command run). The default debugging
+profile name needs a `[profile.debugging]` in the repository's Cargo manifest; a repository
+that debugs on the development profile passes `--debug-profile dev`. It also refuses `ctest`
+without a test selection and the `test` and `check` targets of `make`, `ninja` and
+`cmake --build`. It splits the text at unquoted separators, joins backslash line continuations
+and ignores redirections. Help, version, listing and dry-run calls pass. A repository
 without pull-request CI runs its full local gate under `pr-ready` §4 without this check.
 
 The checks import no shared types. Their names match the shared decision schema where it
