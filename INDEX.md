@@ -32,7 +32,7 @@ At session start and after every reset or compaction, read these files in full:
 - Features, design documents, prototypes, spikes, or feature closeout: load [design-flow](skills/design-flow/SKILL.md).
 - Managed repository bootstrap, bible (`.agents/rules.md`), `CONTEXT.md`, or tracker handoffs: load [session context rules](rules/session-context.md).
 - New or changed benchmark, evaluation, A/B test, or tuning plans: load [experiment-planning](skills/experiment-planning/SKILL.md).
-- Operational security, secret hygiene, file sharing, encrypted comms, or trace scanning: load [OPSEC rules](rules/opsec.md).
+- Operational security, secret hygiene, publishing infrastructure-leak scans, file sharing, encrypted comms, or trace scanning: load [OPSEC rules](rules/opsec.md).
 - Operator entitlements (resets, vouchers, purchases, subscriptions, credentials, logins), destructive steps beyond routine deploys, blocked host launches, or stop/rule corrections: load [operator asset rules](rules/operator-assets.md).
 - Concrete failures, regressions, incorrect results, or unexpected performance: load [failure-forensics](skills/failure-forensics/SKILL.md).
 - Ambiguous work, specs, agent prompts, surprising output, or significant merges: load [finding-unknowns](skills/finding-unknowns/SKILL.md).

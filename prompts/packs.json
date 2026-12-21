@@ -2,14 +2,11 @@
   "version": 1,
   "pack_profiles": {
     "security_audit": {
-      "description": "Read-only static security and correctness audit without test-authoring or git clutter",
+      "description": "Read-only static security and correctness audit without writing-prose, test-authoring, or git clutter",
       "universal": [
-        "rules/core.md",
-        "rules/writing.md",
-        "rules/priority-labels.md"
+        "rules/core.md"
       ],
       "modules": [
-        "rules/outcome.md",
         "prompts/util/static-review.md",
         "prompts/util/external-writes.md",
         "prompts/util/finding-rules.md",
@@ -36,14 +33,11 @@
       }
     },
     "pr_review": {
-      "description": "Read-only pull-request review without local build or git commit clutter",
+      "description": "Read-only pull-request review without writing-prose, local build, or git commit clutter",
       "universal": [
-        "rules/core.md",
-        "rules/writing.md",
-        "rules/priority-labels.md"
+        "rules/core.md"
       ],
       "modules": [
-        "rules/outcome.md",
         "prompts/util/static-review.md",
         "prompts/util/review-bar.md",
         "prompts/util/finding-rules.md",
@@ -70,15 +64,10 @@
     "edit_and_test": {
       "description": "Code modification, build, targeted testing, and commit delivery",
       "universal": [
-        "rules/core.md",
-        "rules/writing.md",
-        "rules/priority-labels.md"
+        "rules/core.md"
       ],
       "modules": [
-        "rules/outcome.md",
         "rules/git.md",
-        "rules/session-context.md",
-        "rules/operator-assets.md",
         "prompts/util/external-writes.md",
         "prompts/skills/code-canon.md",
         "prompts/skills/rust-canon.md",
@@ -104,15 +93,12 @@
     "arch_inventory": {
       "description": "Read-only architecture mapping and system design review",
       "universal": [
-        "rules/core.md",
-        "rules/writing.md",
-        "rules/priority-labels.md"
+        "rules/core.md"
       ],
       "modules": [
-        "rules/outcome.md",
+        "prompts/util/static-review.md",
         "prompts/skills/code-canon.md",
         "prompts/skills/native-first.md",
-        "prompts/skills/test-discipline.md",
         "prompts/skills/naming-defaults.md",
         "skills/design-canon/SKILL.md"
       ],

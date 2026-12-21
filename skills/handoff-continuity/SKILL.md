@@ -38,13 +38,13 @@ standing rule; follow rules/operator-assets.md §Operator correction.
 ## The bible (repository .agents/rules.md)
 
 Reading order: rules/session-context.md §Session start. Append settled repo-wide decisions to the bible
-(timing: rules/core.md prime rule 11) so they're never re-litigated: chosen models, rejected
+(timing: rules/session-writing.md and rules/session-context.md §Filing destinations) so they're never re-litigated: chosen models, rejected
 alternatives (with the evidence), credential-provider locations, owned defaults,
 environment facts that were forgotten twice.
 
 ## Filing
 
-Destinations for findings (rules/core.md prime rule 11):
+Destinations for findings (rules/session-writing.md and rules/session-context.md §Filing destinations):
 
 - experiments/results → the work item's record and the campaign ledger
 - audits/reviews → dated `docs/reports/<YYYY-MM-DD>-<topic>.md`
@@ -55,7 +55,7 @@ Destinations for findings (rules/core.md prime rule 11):
 
 Paths for runs, reports, ledgers, debug evidence, and scratch: `STRUCTURE.md`.
 
-- Follow rules/core.md prime rule 11 for decision and finding timing and destinations.
+- Follow rules/session-writing.md and rules/session-context.md §Filing destinations for decision and finding timing and destinations.
 - Cross-check cleanup or supersession against the active work record and newer docs/code.
 - Record old-to-new mappings and verification evidence in the work item.
 

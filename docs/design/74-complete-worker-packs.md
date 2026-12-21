@@ -355,8 +355,8 @@ This design does not create a second Warden rollout or assume that staging deplo
 
 ## 10. Decisions
 
-Items 1–7 below record the operator's historical choices on 2026-10-07; Item 8 records the
-2026-12-21 role-based exclusions on read-only `auditor` and `reviewer` packs.
+Items 1–7 below record the operator's historical choices on 2026-10-07; Items 8–9 record the
+2026-12-21 role-based exclusions and worker-profile hardening.
 
 1. **2026-10-07 — One shared home:** writing rules with claim labels, Git rules and priority labels live in separate files under `rules/`.
    Rule text is not copied under `prompts/util/`.
@@ -372,7 +372,8 @@ Items 1–7 below record the operator's historical choices on 2026-10-07; Item 8
    Continuous integration runs builds and tests; Warden posts reviews for the Mac lane scripts to read and fix locally.
 7. **2026-10-07 — Stage canonical rules:** Warden stages `rules/` from the qualified commit through the change identified as `9f1568b`.
    The House Rules staged-path guard widens to `rules/` once that change is deployed.
-8. **2026-12-21 — Scope read-only roles narrowly:** Read-only `auditor` and `reviewer` role packs omit authoring-only `prompts/skills/local-builds.md`, `prompts/skills/test-discipline.md` (loaded instead on `prompts/lenses/waste.md`, `prompts/lenses/naming-readability.md`, `triager`, `checker`, `audit-fixer`, `audit-reproducer`, and authoring roles), and `rules/git.md`. All read-only and sandboxed roles omit `prompts/skills/local-builds.md`. Non-interactive task profiles in `prompts/packs.json` omit those modules unless the requested profile requires them (`security_audit` and `pr_review` omit all three; `arch_inventory` omits `local-builds.md` and `rules/git.md`, retaining `test-discipline.md` only for `design-canon`'s expected-test-value rule).
+8. **2026-12-21 — Scope read-only roles narrowly:** Read-only `auditor` and `reviewer` role packs omit authoring-only `prompts/skills/local-builds.md`, `prompts/skills/test-discipline.md` (loaded instead on `prompts/lenses/waste.md`, `prompts/lenses/naming-readability.md`, `triager`, `checker`, `audit-fixer`, `audit-reproducer`, and authoring roles), and `rules/git.md`. All read-only and sandboxed roles omit `prompts/skills/local-builds.md`. Non-interactive task profiles in `prompts/packs.json` omit those modules unless the requested profile requires them (`security_audit`, `pr_review`, and `arch_inventory` omit all three).
+9. **2026-12-21 — Harden non-writing task profiles against writing, session, and scanner bloat:** Non-writing worker profiles (`security_audit`, `pr_review`, `edit_and_test`, `arch_inventory`) include lean universal `rules/core.md` without unconditionally injecting `rules/writing.md`, `rules/priority-labels.md`, `rules/outcome.md`, `rules/session-context.md`, or `rules/operator-assets.md`, and keep external-repo packs free of internal `rules/writing.md`, `skills/operator-writing/SKILL.md`, and `check_public_infra_leaks.py` discovery triggers (which remain in `rules/session-writing.md`, `rules/opsec.md`, and `agents_base`).
 
 Decisions owned by other designs remain the short cross-references in §9.
 

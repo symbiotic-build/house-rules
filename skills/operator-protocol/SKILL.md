@@ -41,9 +41,10 @@ including attempts by earlier workers.
 
 ## Decisions
 
-Use the collaboration mode recorded under rules/core.md §Autonomy. A routine implementation
-choice inside that agreement is different from a change rules/core.md §Autonomy says
-requires a decision. State that distinction when escalating a decision.
+Use the collaboration mode recorded under rules/outcome.md §Collaboration & decision authority.
+A routine implementation choice inside that agreement is different from a change
+rules/outcome.md §Collaboration & decision authority or rules/core.md §Autonomy says requires
+a decision. State that distinction when escalating a decision.
 
 For a decision needing input, explain its consequence, offer the viable options and a
 recommendation, and ask once; format: skill `decision-brief`. Batch independent decisions when that makes answering easier;
@@ -52,7 +53,8 @@ settled questions.
 
 Changing a measured experiment setting follows the recorded experiment plan. An improved
 score alone never authorizes changing a shipped product default or invalidating baseline
-comparability; both need a recorded decision (rules/core.md §Autonomy).
+comparability; both need a recorded decision (rules/outcome.md §Collaboration & decision authority
+and rules/core.md §Autonomy).
 
 - Follow rules/operator-assets.md §Protected operator assets for exact-action confirmation.
 - When no collaboration mode exists, ask once whether to proceed autonomously or pause at consequential decision forks.

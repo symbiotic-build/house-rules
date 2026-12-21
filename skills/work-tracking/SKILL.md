@@ -266,7 +266,8 @@ gh issue list -R OWNER/REPO --state open --label waits-on-operator
 
 Bodies are drafted in `.tmp/` (`STRUCTURE.md`); `--body-file -` reads standard input
 instead. Before publishing from a public or private repository, follow rules/core.md §Security
-to scan outgoing text and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
+and rules/opsec.md §Automated secret, infrastructure, and trace scanning to scan outgoing text
+and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
 
 `gh project item-add` returns the item ID, adding the issue first if it is not on
 the project yet. Never use `gh issue comment --edit-last` or `--delete-last` on a mirrored
