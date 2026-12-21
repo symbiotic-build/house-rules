@@ -243,8 +243,8 @@
 - Apply this passthrough rule to OpenAI, Codex, Anthropic, DeepSeek, Google, and equivalent external model providers.
 - Never mutate, inject, forge, or re-serialize client headers or JSON request body bytes in transit to external model providers.
 - Forward client request body bytes and native provider headers unmodified.
-- Permit proxies, gateways, and bridges only to attach real upstream authentication credentials and strip hop-by-hop or local headers.
-- Strip only hop-by-hop headers, inbound `Authorization` and `Cookie`, `x-forwarded-*`, and internal proxy `x-*` headers.
+- Permit proxies, gateways, and bridges only to set outgoing `Host` or `:authority` for the upstream target, attach real upstream authentication credentials, and strip hop-by-hop or proxy-bound local headers.
+- Strip `Authorization` and `Cookie` only when bound for the local proxy, alongside `x-forwarded-*` and internal proxy `x-*` headers, preserving provider-directed credentials.
 - Exclude non-model internal endpoints that do not forward requests to external AI model providers.
 - When an agent CLI drops a flag under a custom provider, fix the CLI invocation (such as a native provider URL override) rather than rewriting requests in transit.
 - In both public and private repositories, no public repository file, or potentially shareable GitHub document, issue, pull request, comment, or commit message, may name direct host or machine names, IPv4 or IPv6 host/server addresses, cloud or VPS provider hostnames, internal server configuration paths (when public or outside packaging), or live infrastructure state.
