@@ -38,10 +38,9 @@ Derive progress displays from existing work records, under
 When repairs recur, use the campaign count under
 [rules/outcome.md §Three-occurrence reassessment](../../rules/outcome.md#three-occurrence-reassessment),
 including attempts by earlier workers.
-Verify deployed-vs-target digest parity (`DEPLOYED` vs `MAIN`) on the running artifact before
-reporting `main` as live; tag any cached status or metric `STALE (<age>)`, and report any
-active temporary override together with its auto-revert TTL timer
-([rules/delivery.md §Verification](../../rules/delivery.md#verification)).
+For progress reports on deployed systems or active temporary overrides, apply
+[rules/delivery.md §Verification](../../rules/delivery.md#verification) and report the active
+rollback timer details; omit deployment checks during ordinary local-only file edits.
 
 ## Decisions
 

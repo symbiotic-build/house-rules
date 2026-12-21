@@ -124,15 +124,25 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
      progressing paid work under
      [rules/delivery.md §Verification](../../rules/delivery.md#verification))—never silently fall
      back to a degraded or baseline arm and keep burning paid API or subscription tokens.
-     Enforce these pre-flight invariants in runner code so any launch exits nonzero before a paid
-     model call when `max_turns < 250` (`MIN_MAX_TURNS >= 250` on real agent evaluations unless an
-     explicit smoke-test override such as `--allow-short-turns-smoke` is passed), a required tool
-     or MCP readiness gate (such as `--require-<tool>-mcp` binary and handshake check) fails on a
-     tool-assisted arm, or a staged binary/pack/tarball digest diverges from its expected pin
-     (`deployed_bin_sha != expected_sha` or archive filename/digest mismatches `commit_pins`). Any run
-     that exhausts `max_turns` must emit structured `max_turns_exhausted: true` (`error_code:
-     "max_turns_exhausted"`) and surface an explicit error/alert in telemetry instead of treating
-     exhaustion as a clean completion.
+     Enforce pre-flight invariants in runner code so any launch exits nonzero before a paid
+     model call when: (a) the configured turn limit is below the default 250-turn floor on real
+     agent evaluations (for example, `MIN_MAX_TURNS = 250` unless an approved resource envelope
+     explicitly names a lower ceiling under
+     [rules/outcome.md §Resource envelopes](../../rules/outcome.md#resource-envelopes) and
+     [rules/delivery.md §Verification](../../rules/delivery.md#verification)), (b) a required tool
+     or MCP readiness gate fails on a tool-assisted arm (for example, a `--require-<tool>-mcp`
+     check verifying binary presence and protocol handshake), or (c) a staged binary, compiled
+     pack, or archive filename/digest diverges from its pinned target revision (for example,
+     comparing the deployed binary SHA-256 against the expected digest or archive entries against
+     a pin manifest). An explicit smoke-test override flag (for example,
+     `--allow-short-turns-smoke`) relaxes only the 250-turn floor for intentional short smoke
+     tests; tool/MCP handshake verification and binary/archive digest-pin checks remain required
+     for those runs unless explicitly disabled for a non-tool smoke run. Any evaluated agent run
+     that exhausts its turn limit must record a structured exhaustion flag and error code (for
+     example, `max_turns_exhausted: true` and `error_code: "max_turns_exhausted"`) and emit an
+     explicit error or alert in telemetry instead of treating turn exhaustion as a clean
+     completion. Applicable scope: multi-step agent benchmark and evaluation harnesses; excludes
+     single-prompt probes, deterministic unit tests, and non-agent microbenchmarks.
   2. **Stage 1 — Tiny Trial Pass (`1–2` items) + Mandatory Post-Pass Physical Inspection:**
      Run only `1–2` items end-to-end (reusing valid trial outputs), then **stop and physically
      inspect** raw outputs, tool traces, timings, spend, error logs, and actual model writings
