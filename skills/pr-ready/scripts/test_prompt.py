@@ -99,7 +99,7 @@ class PromptTest(unittest.TestCase):
         heads = [(ROOT / f"prompts/roles/{role}.md").read_text().split("\n\n", 1)[0].splitlines()
                  for role in ("reviewer", "triager")]
         self.assertEqual(heads[0], heads[1])
-        self.assertEqual(len(heads[0]), 13)
+        self.assertEqual(len(heads[0]), 12)
         for line in heads[0]:
             self.assertIsNotNone(prompt.INCLUDE.fullmatch(line))
 
@@ -109,7 +109,7 @@ class PromptTest(unittest.TestCase):
                   "prompts/util/cost-defect.md", "prompts/util/cost-and-design.md",
                   "prompts/util/external-writes.md", "prompts/skills/code-canon.md",
                   "prompts/skills/rust-canon.md", "prompts/skills/native-first.md", "prompts/skills/no-fortification.md",
-                  "prompts/skills/naming-defaults.md", "prompts/skills/private-ci-runners.md"]
+                  "prompts/skills/naming-defaults.md"]
         own = {"reviewer": ["prompts/util/code-intel-review.md", "prompts/util/review-bar.md", "prompts/util/review-report.md"],
                "triager": ["prompts/util/triage-classes.md", "prompts/util/triage-rules.md",
                            "prompts/util/issue-report.md", "prompts/skills/test-discipline.md",
@@ -744,7 +744,6 @@ class ProfilePackTest(unittest.TestCase):
                 self.assertIn("prompts/skills/native-first.md", mods)
             self.assertNotIn("skills/failure-forensics/SKILL.md", sec_local)
             self.assertIn("prompts/util/static-review.md", pr_mods)
-            self.assertIn("prompts/skills/private-ci-runners.md", pr_mods)
             self.assertIn("prompts/util/static-review.md", arch_mods)
             for forbidden in ("rules/writing.md", "rules/priority-labels.md", "rules/outcome.md", "prompts/skills/test-discipline.md"):
                 self.assertNotIn(forbidden, pr_mods)
