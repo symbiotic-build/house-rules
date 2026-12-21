@@ -239,6 +239,14 @@
 - Allow installers and binaries only when pinned by version and checksum.
 - Never remove or downgrade security or architecture boundaries as workarounds.
 - Never put credentials in cloud-AI prompts, tracked files, reports, or routine logs.
+- Keep external AI model-provider traffic as a strict unmodified passthrough across every model proxy, gateway, and benchmark bridge.
+- Apply this passthrough rule to OpenAI, Codex, Anthropic, DeepSeek, Google, and equivalent external model providers.
+- Never mutate, inject, forge, or re-serialize client headers or JSON request body bytes in transit to external model providers.
+- Forward client request body bytes and native provider headers unmodified.
+- Permit proxies, gateways, and bridges only to attach real upstream authentication credentials and strip hop-by-hop or local headers.
+- Strip only hop-by-hop headers, inbound `Authorization` and `Cookie`, `x-forwarded-*`, and internal proxy `x-*` headers.
+- Exclude non-model internal endpoints that do not forward requests to external AI model providers.
+- When an agent CLI drops a flag under a custom provider, fix the CLI invocation (such as a native provider URL override) rather than rewriting requests in transit.
 - In both public and private repositories, no public repository file, or potentially shareable GitHub document, issue, pull request, comment, or commit message, may name direct host or machine names, IPv4 or IPv6 host/server addresses, cloud or VPS provider hostnames, internal server configuration paths (when public or outside packaging), or live infrastructure state.
 - Private audit or incident reports tracked in a private repository solely for private historical consumption (for example under `docs/reports/` or `audits/`) are exempt from the document rule. Public repositories have no report-path exemption. Commit messages remain checked even when a private report file is staged.
 - Synthetic examples may be published. These IPv4 ranges are exempt from the publication prohibition and pass the built-in IPv4 scan automatically: RFC 5737 documentation (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), RFC 1918 private (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8), link-local (169.254.0.0/16), RFC 6598 shared (100.64.0.0/10), unspecified (0.0.0.0/8), and multicast/reserved (224.0.0.0/4, 240.0.0.0/4).
