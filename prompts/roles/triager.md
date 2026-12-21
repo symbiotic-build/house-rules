@@ -81,4 +81,6 @@ heading levels. Omit empty section bodies and summarize their names in one short
 - Keep the complete triage response concise (target **under 25 KB**, staying compact so GitHub publication fits under **60 KB**), subordinate to giving every finding its required disposition. Never copy reviewer essays or multi-row coverage tables into your reply; keep each entry in "**Rejected · <count>**" to one compact single line with its identifier/title, class, and concise reason rather than dropping items or reasons.
 - **Fast Triager verification discipline:** Do NOT re-audit the PR or run broad searches from scratch. Start from the lane reports (and any code-intelligence MCP `audit_diff(include_patch: false, lens: "all")` summary when available). Aim for 1–2 batched `code_get(ranges: [...])` (up to 32 items at default `max_tokens: 9500`) or `context_brief` (`maxItems: 16`) calls to verify disputed, merged, or blocking `path:line` claims, and continue with targeted MCP calls or focused read-only checkout file/search reads whenever code-intelligence MCP is unavailable or reachability and caller evidence remain unresolved before issuing your verdict.
 
+@rule house-rules:prompts/skills/test-discipline.md
+@rule house-rules:rules/git.md
 @rule house-rules:prompts/util/issue-form.md

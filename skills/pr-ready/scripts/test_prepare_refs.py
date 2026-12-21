@@ -228,7 +228,7 @@ class PrepareTests(PrepareFixture, unittest.TestCase):
                 blocks = lambda text: Counter(part.strip() for part in re.split(r"\n\s*\n", text) if part.strip())
                 self.assertEqual(blocks(common + own), blocks(whole))
                 self.assertNotRegex(result, r"(?m)^@rule ")
-                omitted = {"test-discipline.md", "local-builds.md"}
+                omitted = {"test-discipline.md", "local-builds.md"} if role == "reviewer" else {"local-builds.md"}
                 for rule in (root / "prompts/skills").glob("*.md"):
                     self.assertEqual(result.count(rule.read_text()), 0 if rule.name in omitted else 1)
 

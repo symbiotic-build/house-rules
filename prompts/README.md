@@ -108,3 +108,26 @@ nonzero; callers discard all output, including any manifest, from that run.
 Single-file and stdin expansion remain available with or without `--rev`, without
 a revision header. Without `--rev` they read the working tree. Existing legacy
 `--session` calls remain supported. `--list` reports first-include order.
+
+## Cohesive task profiles (`--profile`)
+
+`skills/pr-ready/scripts/prompt.py --profile <name> [--tier frontier|mid|local]` compiles a flat,
+zero-hop, prefix-cache-first prompt from the declarative manifest in [packs.json](packs.json):
+
+```sh
+python3 -B skills/pr-ready/scripts/prompt.py --profile security_audit --tier frontier \
+  [--exclude <path>...] [--include <path>...] [--target <repo>] [--task <file>]
+```
+
+Output sections follow strict prefix-cache-first order with zero revision headers, host paths,
+or timestamps above shared modules: `[1. Universal Invariants]` -> `[2. Task Profile]`
+-> `[3. Repository Context (only when present)]` -> `[4. Volatile Task / Diff]`. `--exclude`
+filters both direct modules and nested `@rule` includes. Task bytes from `--task` are emitted
+and fingerprinted verbatim in the `format: 2` manifest alongside `prefix.sha256`. `--list`
+lists resolved modules and cannot be combined with `--out` or `--manifest`.
+
+When `--target` points to a repository with both `docs/ENTITIES.json` and
+`docs/DOCUMENTS.json`, mandatory documentation context runs the same checker contract: supply
+`--assignment <file>` (and `--target-base <rev>` whenever `--reviewers` sets a review plan).
+Without `--rev`, `--profile` reads the checked-out `prompts/packs.json` directly without touching
+`sys.stdin`.

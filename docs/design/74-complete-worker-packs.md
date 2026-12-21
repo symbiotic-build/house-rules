@@ -367,6 +367,7 @@ Each item records the operator's choice on 2026-10-07.
    Continuous integration runs builds and tests; Warden posts reviews for the Mac lane scripts to read and fix locally.
 7. **2026-10-07 — Stage canonical rules:** Warden stages `rules/` from the qualified commit through the change identified as `9f1568b`.
    The House Rules staged-path guard widens to `rules/` once that change is deployed.
+8. **2026-12-21 — Scope read-only roles narrowly:** Read-only `auditor` and `reviewer` role packs omit authoring-only `prompts/skills/local-builds.md`, `prompts/skills/test-discipline.md` (loaded instead on `prompts/lenses/waste.md`, `triager`, `checker`, `audit-fixer`, `audit-reproducer`, and authoring roles), and `rules/git.md`. All read-only and sandboxed roles omit `prompts/skills/local-builds.md`. Non-interactive task profiles in `prompts/packs.json` omit those modules unless the requested profile requires them.
 
 Decisions owned by other designs remain the short cross-references in §9.
 

@@ -97,7 +97,7 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
                     self.assertEqual(instructions.count((source / "prompts/skills/test-discipline.md").read_text()), 1)
         triager = compile_pack("--role", "triager")
         self.assertEqual(triager.count((source / "prompts/util/triage-classes.md").read_text()), 1)
-        self.assertEqual(triager.count((source / "prompts/skills/test-discipline.md").read_text()), 0)
+        self.assertEqual(triager.count((source / "prompts/skills/test-discipline.md").read_text()), 1)
 
     def test_file_replaced_by_directory_lists_deleted_file_and_shows_child_whole(self):
         (self.repo / "src/core.py").unlink()
