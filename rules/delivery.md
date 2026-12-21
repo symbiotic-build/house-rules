@@ -14,6 +14,8 @@
 - Include test output with results.
 - Reserve end-to-end claims for the real stack.
 - Classify mocked-stack tests as integration tests.
+- Verify deployed-vs-target digest parity (`DEPLOYED` vs `MAIN` or target revision) on the running artifact before claiming a change is live; tag cached status or metrics `STALE (<age>)` with the observed digest.
+- Attach an auto-reverting TTL timer (such as `systemd-run --on-active=<duration>`) to every temporary symlink, bridge, or runtime override so no manual override persists unbounded.
 - Run the complete required gate on the resulting candidate or whenever changes invalidate prior full-gate evidence.
 - Where CI owns the full suite, use CI’s run on the pushed head.
 - Do not repeat the full matrix after changes that cannot affect it.

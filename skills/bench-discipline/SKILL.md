@@ -124,6 +124,15 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
      progressing paid work under
      [rules/delivery.md §Verification](../../rules/delivery.md#verification))—never silently fall
      back to a degraded or baseline arm and keep burning paid API or subscription tokens.
+     Enforce these pre-flight invariants in runner code so any launch exits nonzero before a paid
+     model call when `max_turns < 250` (`MIN_MAX_TURNS >= 250` on real agent evaluations unless an
+     explicit smoke-test override such as `--allow-short-turns-smoke` is passed), a required tool
+     or MCP readiness gate (such as `--require-<tool>-mcp` binary and handshake check) fails on a
+     tool-assisted arm, or a staged binary/pack/tarball digest diverges from its expected pin
+     (`deployed_bin_sha != expected_sha` or archive filename/digest mismatches `commit_pins`). Any run
+     that exhausts `max_turns` must emit structured `max_turns_exhausted: true` (`error_code:
+     "max_turns_exhausted"`) and surface an explicit error/alert in telemetry instead of treating
+     exhaustion as a clean completion.
   2. **Stage 1 — Tiny Trial Pass (`1–2` items) + Mandatory Post-Pass Physical Inspection:**
      Run only `1–2` items end-to-end (reusing valid trial outputs), then **stop and physically
      inspect** raw outputs, tool traces, timings, spend, error logs, and actual model writings
