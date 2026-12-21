@@ -23,43 +23,42 @@ class CheckSkillGraphTests(unittest.TestCase):
             self.write(
                 root,
                 "skills/top/SKILL.md",
-                "# Top\n\nUse [leaf](../leaf/SKILL.md) and `python3 -B skills/leaf/scripts/tool.sh`.\n",
+                "# Top\n\nUse [leaf](../leaf/SKILL.md), `python3 -B skills/leaf/scripts/tool.sh`, and `python3 -B <house-rules>/scripts/ok.py`.\n",
             )
-            self.write(root, "prompts/role.md", "@rule house-rules:rules/git.md\n  @rule house-rules:missing.md\n")
+            self.write(root, "scripts/ok.py", "print(1)\n")
+            self.write(root, "prompts/role.md", "@rule house-rules:rules/git.md\n")
             errors, stats = guard.check_repo(root)
             self.assertEqual(errors, [])
             self.assertEqual((stats["skills"], stats["edges"], stats["cycles"]), (2, 1, 0))
 
-    def test_detects_skill_cycle_broken_commands_fences_and_rule_includes(self):
+    def test_detects_skill_cycle_broken_commands_and_fences(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.write(root, "rules/core.md", "# Core\n\n```sh\npython3 ~/house-rules/scripts/x.py\n```\n")
             self.write(
                 root,
                 "skills/alpha/SKILL.md",
-                "# Alpha\n\nUse [beta](../beta/SKILL.md#missing) and `python3 -B scripts/nope.py`.\n",
+                "# Alpha\n\nUse [beta](../beta/SKILL.md#missing), `python3 -B scripts/nope.py`, and `<house-rules>/scripts/missing.py`.\n",
             )
             self.write(root, "skills/beta/SKILL.md", "# Beta\n\nAlso follow skill `alpha`.\n")
-            self.write(root, "prompts/bad.md", "See [alpha](../skills/alpha/SKILL.md).\n@rule house-rules:rules/nope.md\n")
+            self.write(root, "prompts/bad.md", "See [alpha](../skills/alpha/SKILL.md).\n")
             errors, stats = guard.check_repo(root)
             joined = "\n".join(errors)
             self.assertEqual(stats["cycles"], 1)
             self.assertIn("skill dependency cycle detected: alpha <-> beta", joined)
             self.assertIn("broken anchor `#missing` in `skills/beta/SKILL.md`", joined)
             self.assertIn("missing path in backticks `scripts/nope.py`", joined)
+            self.assertIn("missing path in backticks `<house-rules>/scripts/missing.py`", joined)
             self.assertIn("private home path `~/house-rules/scripts/x.py`", joined)
             self.assertIn("prompt must not link into skills", joined)
-            self.assertIn("broken @rule target `house-rules:rules/nope.md`", joined)
 
     def test_git_inventory_includes_tracked_testdata_and_skips_untracked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for cmd in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"], ["config", "user.email", "t@example.com"]):
-                subprocess.run(["git", *cmd], cwd=root, check=True, stdin=subprocess.DEVNULL)
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, stdin=subprocess.DEVNULL)
             self.write(root, "skills/s/scripts/testdata/fixture.md", "# Tracked fixture\n\n[ok](../../../../README.md)\n")
             self.write(root, "README.md", "# Root\n")
             subprocess.run(["git", "add", "README.md", "skills/s/scripts/testdata/fixture.md"], cwd=root, check=True, stdin=subprocess.DEVNULL)
-            subprocess.run(["git", "commit", "-qm", "init"], cwd=root, check=True, stdin=subprocess.DEVNULL)
             self.write(root, "scratch.md", "[broken](does-not-exist.md)\n")
             errors, stats = guard.check_repo(root)
             self.assertEqual(errors, [])

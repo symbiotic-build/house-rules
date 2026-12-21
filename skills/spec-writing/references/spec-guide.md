@@ -104,7 +104,7 @@ flowchart TD
   reader --> simplify["8. Simplification pass"]
   simplify -- "draft changed" --> check
   simplify --> brief["9. Brief and rendered specification"]
-  brief --> approve{"10. Operator approves?"}
+  brief --> approve{"10. Approved under gate?"}
   approve -- "no, with notes" --> write
   approve -- "yes" --> implement["Implementation and closeout"]
 ```
@@ -135,8 +135,8 @@ Stage 10 is the final approval, on the two outputs of stage 9.
    - When the pass changes the draft, repeat stage 5 and the affected reviews of stages 6 and 7 before stage 9.
 9. **Prepare the operator's package.** Follow the procedure under [What the operator receives](#what-the-operator-receives).
    - The operator gets the decision brief and the rendered specification together.
-10. **Wait for the operator's final approval.** The [design-flow](../../design-flow/SKILL.md) gate decides who may approve.
-    - Apply review notes through stages 4 to 9 again. Start implementation only after approval.
+10. **Apply the final approval gate.** The [design-flow](../../design-flow/SKILL.md) gate decides whether the operator or delegated authority approves.
+    - Apply review notes through stages 4 to 9 again. Start implementation only after approval under that gate.
 
 > **Detail — lens review (stage 6)**
 >

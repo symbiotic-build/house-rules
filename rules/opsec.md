@@ -81,10 +81,8 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
   or `--files`. The scanner excludes build/cache directories, template env
   filenames, and binary/media suffixes. Explicit archive inputs are rejected
   with exit code `2`; unpack and scan their contents.
-- Periodically run `python3 -B <house-rules>/scripts/scan_secret_leaks.py
-  --traces <paths> --state <owner-only-state-file>` over local agent transcripts
-  and logs. For example, keep `~/.local/state/secret-scan/state.json` inside
-  a mode `0700` directory.
+- Periodically run `python3 -B <house-rules>/scripts/scan_secret_leaks.py --traces <paths> --state <owner-only-state-file>`
+  over local agent transcripts and logs. For example, keep `~/.local/state/secret-scan/state.json` inside a mode `0700` directory.
 - Keep scan alerts strictly focused on real secrets (private key blocks,
   recognized provider token formats, high-entropy auth headers, and
   non-placeholder credential assignments). Never alert on `.env.example`,

@@ -22,7 +22,9 @@ flowchart TD
 ## 1. Issue first
 
 Every feature starts as a work item: an issue, or a `<slug>` branch until the host is
-reachable (syncing once reachable). The work item owns the feature's
+reachable (when reachable again: `git fetch`, adopt a matching open issue or create one,
+rename the branch/design-doc/prototype directory to `<issue>-<slug>`, and record a
+replacement claim with `Work-Item: <issue>` and `Replaces: <slug>`). The work item owns the feature's
 artifacts: its number (or slug) prefixes the design doc and prototype dir, and its
 definition links the design doc. No orphan design docs.
 
@@ -99,8 +101,10 @@ explicit deletions. Finding disposition follows the
 
 ## 6. Closeout — the PR merge closes the issue
 
-A feature is done when the code shipped AND the paper trail moved. The PR closes the issue
-on merge (with `Closes #<issue>`) and carries this checklist:
+A feature is done when the code shipped AND the paper trail moved. In the owning
+repository, the PR closes the issue on merge (`Closes #<issue>`); PRs in other
+repositories reference the issue as `OWNER/REPO#<issue>` without a closing keyword. Every
+PR carries this checklist:
 
 - pre-merge quiz passed on significant work (skill `finding-unknowns`)
 - **CI closing check: design doc.** CI checks the design doc status is `implemented` or

@@ -27,10 +27,9 @@ ANCHOR_RE = re.compile(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', re.IGNORECASE)
 LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
 INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).+?\1(?!`)")
 PATH_TOKEN_RE = re.compile(
-    r"(?<![A-Za-z0-9_./:-])((?:\.\./|\./|~/house-rules/)?(?:rules|skills|prompts|scripts|plugins)/[A-Za-z0-9_./#-]+)"
+    r"(?<![A-Za-z0-9_./:-])((?:<house-rules>/|\.\./|\./|~/house-rules/)?(?:rules|skills|prompts|scripts|plugins)/[A-Za-z0-9_./#-]+)"
 )
 SCRIPT_CALL_RE = re.compile(r"(?:\.\./)?(?:skills/)?[a-z0-9-]+/scripts/[^\s`'\")]+")
-PROMPT_INCLUDE_RE = re.compile(r"^@rule house-rules:(.*)$")
 
 
 def github_slug(heading_text: str) -> str:
@@ -178,28 +177,13 @@ def check_path_tokens(root: Path, rel: str, path: Path, lineno: int, snippet: st
         if raw_bp.startswith("~/house-rules/"):
             errors.append(f"{rel}:{lineno}: private home path `{raw_bp}`; use `<house-rules>/...`")
             continue
-        tp = raw_bp.partition("#")[0]
+        tp = raw_bp.removeprefix("<house-rules>/").partition("#")[0]
         if any(ch in tp for ch in ("*", "<", ">", "{", "}")) or tp.endswith("/"):
             continue
         rel_candidate = (path.parent / tp).resolve()
         root_candidate = (root / tp).resolve()
         if not rel_candidate.exists() and not root_candidate.exists():
             errors.append(f"{rel}:{lineno}: missing path in backticks `{raw_bp}`")
-
-
-def check_prompt_include(root: Path, rel: str, lineno: int, raw_inc: str, errors: list[str]) -> None:
-    """Validate unindented @rule house-rules:<path> with the same rules as prompt.py."""
-    if not raw_inc or "\x00" in raw_inc or "#" in raw_inc or raw_inc.startswith("/") or ".." in Path(raw_inc).parts:
-        errors.append(f"{rel}:{lineno}: invalid @rule target `house-rules:{raw_inc}`")
-        return
-    resolved = (root / raw_inc).resolve()
-    try:
-        resolved.relative_to(root)
-    except ValueError:
-        errors.append(f"{rel}:{lineno}: @rule target escapes repository root `{raw_inc}`")
-        return
-    if not resolved.is_file():
-        errors.append(f"{rel}:{lineno}: broken @rule target `house-rules:{raw_inc}`")
 
 
 def check_repo(root: Path) -> tuple[list[str], dict[str, object]]:
@@ -232,12 +216,7 @@ def check_repo(root: Path) -> tuple[list[str], dict[str, object]]:
                         check_path_tokens(root, rel, path, lineno, stripped, errors)
                 continue
 
-            # 1. @rule directives match prompt.py grammar exactly (unindented lines, whole-file targets)
-            inc = PROMPT_INCLUDE_RE.fullmatch(line.removesuffix("\r"))
-            if inc:
-                check_prompt_include(root, rel, lineno, inc.group(1), errors)
-
-            # 2. Markdown links outside inline code spans
+            # 1. Markdown links outside inline code spans (prompt @rule directives are validated by prompt.py/staging)
             line_no_code = INLINE_CODE_RE.sub("", line)
             for lm in LINK_RE.finditer(line_no_code):
                 raw_target = lm.group(2).strip().split()[0]
