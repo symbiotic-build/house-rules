@@ -65,7 +65,6 @@ End your final message with the output block the task part specifies, and nothin
 @rule house-rules:prompts/skills/no-fortification.md
 @rule house-rules:prompts/skills/test-discipline.md
 @rule house-rules:prompts/skills/naming-defaults.md
-@rule house-rules:prompts/skills/private-ci-runners.md
 
 @rule house-rules:rules/writing.md
 @rule house-rules:rules/git.md

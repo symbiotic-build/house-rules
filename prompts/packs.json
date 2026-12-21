@@ -48,8 +48,7 @@
         "prompts/skills/rust-canon.md",
         "prompts/skills/native-first.md",
         "prompts/skills/no-fortification.md",
-        "prompts/skills/naming-defaults.md",
-        "prompts/skills/private-ci-runners.md"
+        "prompts/skills/naming-defaults.md"
       ],
       "tier_modules": {
         "frontier": [],
@@ -76,8 +75,7 @@
         "prompts/skills/no-fortification.md",
         "prompts/skills/test-discipline.md",
         "prompts/skills/local-builds.md",
-        "prompts/skills/naming-defaults.md",
-        "prompts/skills/private-ci-runners.md"
+        "prompts/skills/naming-defaults.md"
       ],
       "tier_modules": {
         "frontier": [],

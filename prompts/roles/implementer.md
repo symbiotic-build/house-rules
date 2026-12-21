@@ -49,7 +49,6 @@ How to work:
 @rule house-rules:prompts/skills/test-discipline.md
 @rule house-rules:prompts/skills/local-builds.md
 @rule house-rules:prompts/skills/naming-defaults.md
-@rule house-rules:prompts/skills/private-ci-runners.md
 
 Final message: what changed per task item (fixed, already fixed, or does not hold, with
 evidence), files touched, the gate commands with counts, and anything left undone.
