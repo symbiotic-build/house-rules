@@ -257,6 +257,10 @@ class DocumentationReviewTests(DocumentationFixture, unittest.TestCase):
         with prompt.Commit(self.rules, self.rule_revision) as source, prompt.Commit(self.repo, self.revision) as target:
             with self.assertRaisesRegex(prompt.PromptError, 'D26'):
                 prompt.documentation_context(source, target, ASSIGNMENT, base=self.revision, plan=prompt.review_plan(['security']))
+            two_slot = prompt.documentation_context(
+                source, target, ASSIGNMENT, base=self.revision,
+                plan=prompt.review_plan(['correctness-security-concurrency', 'spec-architecture-quality']))
+            self.assertIn(b'# Complete registry', two_slot['content'])
 
     def test_review_comparison_rejects_malformed_assignment_before_deriving_tests(self):
         with prompt.Commit(self.rules, self.rule_revision) as source, prompt.Commit(self.repo, self.revision) as target:

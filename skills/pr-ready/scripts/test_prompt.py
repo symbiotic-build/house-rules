@@ -847,6 +847,7 @@ class ProfilePackTest(unittest.TestCase):
                 "prompts/lenses/spec.md",
                 "prompts/lenses/waste.md",
                 "prompts/lenses/design.md",
+                "prompts/lenses/naming-readability.md",
             ]),
         ):
             with self.subTest(lens=lens):
@@ -866,7 +867,7 @@ class ProfilePackTest(unittest.TestCase):
         plan = prompt.review_plan(["correctness-security-concurrency", "spec-architecture-quality"])
         self.assertEqual(plan, [
             {"id": "correctness-security-concurrency", "responsibilities": ["technical", "failure/recovery"]},
-            {"id": "spec-architecture-quality", "responsibilities": ["technical", "design/cost", "whole-scenario"]},
+            {"id": "spec-architecture-quality", "responsibilities": ["technical", "readability", "design/cost", "whole-scenario"]},
         ])
 
 

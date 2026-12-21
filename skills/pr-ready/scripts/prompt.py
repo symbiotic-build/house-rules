@@ -295,7 +295,7 @@ def review_plan(lenses):
     specialists = {"naming-readability": ["readability"],
                    "design-spec": all_roles,
                    "correctness-security-concurrency": ["technical", "failure/recovery"],
-                   "spec-architecture-quality": ["technical", "design/cost", "whole-scenario"]}
+                   "spec-architecture-quality": ["technical", "readability", "design/cost", "whole-scenario"]}
     return [{"id": lens, "responsibilities": all_roles if lens.startswith("generalist-") or lens == "generic"
              else specialists.get(lens, ["technical"])} for lens in lenses]
 

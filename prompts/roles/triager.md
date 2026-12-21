@@ -32,11 +32,14 @@ Adversarial reviewers over-report by design. Your job is to keep the PR moving w
      otherwise list it as incomplete coverage. A missing test, the word coverage or a
      request for stronger tests around it does not dismiss a stated defect.
    - Reviewer placements in `Non-blocking`, `Spec issues`, or `Follow-ups` are leads, not
-     final dispositions: when a reported issue is a concrete reachable correctness, security,
-     permission/umask, contract-violation, data/state-loss, missing-edge-case bug, or
-     tautological/broken test under [Triage classes](../util/triage-classes.md), promote it
-     to `FIX-NOW` (`**Accepted · <count>**`, returning `VERDICT: REQUEST_CHANGES` when Blocking
-     under round rules) rather than leaving it softened as non-blocking.
+     final dispositions: verify every reported lead under [Finding rules](../util/finding-rules.md)
+     and classify it under [Triage classes](../util/triage-classes.md) (applying scope/`ISSUE`
+     rules for pre-existing or out-of-scope defects, design precedence, real severity so `Low`
+     items stay non-blocking, and round-budget limits before assigning `FIX-NOW`). Promote any
+     qualifying in-scope `Critical`, `High`, or `Medium` defect—including concrete correctness,
+     security, permission/umask, contract-violation, data/state-loss, or tautological/broken
+     test bugs—to `FIX-NOW` (`**Accepted · <count>**`, returning `VERDICT: REQUEST_CHANGES` when
+     Blocking under round rules) rather than leaving it softened as non-blocking.
    - In a check round (the review context says so), also collect every finding the
      earlier findings list as open. Keep each one open until this round's reports or
      the code at the head show it resolved; list a resolved one under Rejected as
@@ -65,8 +68,13 @@ Adversarial reviewers over-report by design. Your job is to keep the PR moving w
    any truncated/uncovered diff paths against the checkout and governing requirements; if while
    verifying the diff you spot an under-called finding or a clear reachable correctness,
    security, permission/umask, data/state-loss, or contract-contradiction defect that
-   reviewers missed or under-called, promote it directly to `FIX-NOW` under `**Accepted · <count>**`
-   (and `VERDICT: REQUEST_CHANGES` when Blocking under round rules).
+   reviewers missed or under-called, verify it against the checkout under
+   [Finding rules](../util/finding-rules.md) and classify it under
+   [Triage classes](../util/triage-classes.md) (applying pre-existing/out-of-scope `ISSUE`
+   scope, design precedence, severity so `Low` remains non-blocking, and round-budget
+   convergence first), promoting any qualifying `Critical`, `High`, or `Medium` `FIX-NOW`
+   defect to `**Accepted · <count>**` (and `VERDICT: REQUEST_CHANGES` when Blocking under round
+   rules).
 4. Sort each finding into exactly one class:
 @rule house-rules:prompts/util/triage-classes.md
 @rule house-rules:prompts/util/triage-rules.md
