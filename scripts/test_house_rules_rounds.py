@@ -363,6 +363,16 @@ class RoundThreeTests(Fixture):
         self.assertEqual(context[:len(listed)], listed)
         self.assertTrue(all((repo / path).is_file() for path in context), context)
 
+    def test_ruleset_pack_profiles_validate_and_reject_unknown_tiers(self):
+        repo = Path(__file__).resolve().parents[1]
+        parsed = hr.ruleset((repo / hr.RULESET).read_bytes(), hr.RULESET)
+        self.assertIn("security_audit", parsed["pack_profiles"])
+        with self.assertRaisesRegex(hr.Failure, "allowed tiers"):
+            hr.ruleset(json.dumps({
+                "version": 1,
+                "pack_profiles": {"audit": {"tier_modules": {"giant": ["rules/core.md"]}}},
+            }).encode(), hr.RULESET)
+
     def test_profiles_apply_after_the_top_level_and_budgets_replace_per_stage(self):
         config, _ = self.tour()
         self.push("team-rules", {hr.RULESET: {"version": 1, "context": ["rules/team.md"],

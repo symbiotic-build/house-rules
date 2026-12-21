@@ -82,4 +82,4 @@ Significant work means P0/P1, or any diff spanning multiple modules.
   House Rules skills and repo bibles after major model changes and delete rules that now just
   add noise. Rules are load-bearing or they're clutter.
 - Recurring interview answers and blindspot findings should produce proactive proposals
-  for improving the design, bible, or skills. Persistence follows rules/core.md §Operator correction.
+  for improving the design, bible, or skills. Persistence follows rules/operator-assets.md §Operator correction.
