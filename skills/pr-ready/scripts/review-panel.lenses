@@ -1,4 +1,5 @@
 concurrency-restarts b read-only
+correctness-security-concurrency a read-only
 correctness-security a read-only
 design-spec a read-only
 design a read-only
@@ -14,6 +15,7 @@ performance a read-only
 reliability-concurrency b read-only
 rule-preservation b read-only
 security a read-only
+spec-architecture-quality b read-only
 spec-quality a read-only
 spec-waste a read-only
 spec a read-only

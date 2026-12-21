@@ -22,6 +22,9 @@ Changes to documents, specifications, rules, prompts or skills add
 [`design-spec`](../../../prompts/lenses/design-spec.md), which checks each changed
 rule's premise and the reader requirements. A panel limited to three targets uses
 [`spec-waste`](../../../prompts/lenses/spec-waste.md) in place of `spec` and `waste`.
+A panel limited to two targets uses
+[`correctness-security-concurrency`](../../../prompts/lenses/correctness-security-concurrency.md)
+and [`spec-architecture-quality`](../../../prompts/lenses/spec-architecture-quality.md).
 
 The report-required `rule-preservation` lens audits every item of a non-empty rule report
 alongside the normal panel; it alone writes the dispositions. The lane dispatcher selects

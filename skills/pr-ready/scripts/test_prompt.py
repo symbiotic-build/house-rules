@@ -833,6 +833,43 @@ class ProfilePackTest(unittest.TestCase):
             self.assertNotIn("rules/writing.md", reg_text)
             self.assertLess(reg_text.index(spec_payload), reg_text.index("# Mandatory documentation context"))
 
+    def test_consolidated_two_slot_lenses_deduplicate_includes_and_plan(self):
+        norm_file = lambda p: " ".join((ROOT / p).read_text(encoding="utf-8").split())
+        targeted = norm_file("prompts/util/targeted-lens.md")
+        procedure = norm_file("prompts/util/review-procedure.md")
+        premise = norm_file("prompts/util/premise-check.md")
+        for lens, expected_extra in (
+            ("correctness-security-concurrency", [
+                "prompts/lenses/correctness-security.md",
+                "prompts/lenses/concurrency-restarts.md",
+            ]),
+            ("spec-architecture-quality", [
+                "prompts/lenses/spec.md",
+                "prompts/lenses/waste.md",
+                "prompts/lenses/design.md",
+                "prompts/lenses/naming-readability.md",
+            ]),
+        ):
+            with self.subTest(lens=lens):
+                listed = PromptTest().run_prompt("--list", f"prompts/lenses/{lens}.md")
+                self.assertEqual(listed.returncode, 0, listed.stderr)
+                lines = listed.stdout.splitlines()
+                self.assertEqual(lines.count("prompts/util/targeted-lens.md"), 1)
+                self.assertEqual(lines.count("prompts/util/review-procedure.md"), 1)
+                for path in expected_extra:
+                    self.assertEqual(lines.count(path), 1)
+                expanded, _ = prompt.expand(file=f"prompts/lenses/{lens}.md")
+                norm = " ".join(expanded.split())
+                self.assertEqual(norm.count(targeted), 1)
+                self.assertEqual(norm.count(procedure), 1)
+                if lens == "spec-architecture-quality":
+                    self.assertEqual(norm.count(premise), 1)
+        plan = prompt.review_plan(["correctness-security-concurrency", "spec-architecture-quality"])
+        self.assertEqual(plan, [
+            {"id": "correctness-security-concurrency", "responsibilities": ["technical", "failure/recovery"]},
+            {"id": "spec-architecture-quality", "responsibilities": ["technical", "readability", "design/cost", "whole-scenario"]},
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,6 +31,15 @@ Adversarial reviewers over-report by design. Your job is to keep the PR moving w
      required output, or behavior outside a stated only, never or always restriction;
      otherwise list it as incomplete coverage. A missing test, the word coverage or a
      request for stronger tests around it does not dismiss a stated defect.
+   - Reviewer placements in `Non-blocking`, `Spec issues`, or `Follow-ups` are leads, not
+     final dispositions: verify every reported lead under [Finding rules](../util/finding-rules.md)
+     and classify it under [Triage classes](../util/triage-classes.md) (applying scope/`ISSUE`
+     rules for pre-existing or out-of-scope defects, design precedence, real severity so `Low`
+     items stay non-blocking, and round-budget limits before assigning `FIX-NOW`). Promote any
+     qualifying in-scope `Critical`, `High`, or `Medium` defect—including concrete correctness,
+     security, permission/umask, contract-violation, data/state-loss, or tautological/broken
+     test bugs—to `FIX-NOW` (`**Accepted · <count>**`, returning `VERDICT: REQUEST_CHANGES` when
+     Blocking under round rules) rather than leaving it softened as non-blocking.
    - In a check round (the review context says so), also collect every finding the
      earlier findings list as open. Keep each one open until this round's reports or
      the code at the head show it resolved; list a resolved one under Rejected as
@@ -53,7 +62,19 @@ Adversarial reviewers over-report by design. Your job is to keep the PR moving w
    and is its trigger reachable in real use under the finding rules? Check the cited
    path yourself in the checkout before dismissing a finding as unreachable. A finding
    that the current head already fixes is resolved, not FALSE: list it under Rejected as
-   resolved, with the fixing line.
+   resolved, with the fixing line. When a panel under-calls `APPROVE` (for example, all
+   reviewers returned `APPROVE`, a slot truncated or returned empty, or reviewers left real
+   defects in `Spec`, `Follow-up`, or `Non-blocking` notes), check those reported leads and
+   any truncated/uncovered diff paths against the checkout and governing requirements; if while
+   verifying the diff you spot an under-called finding or a clear reachable correctness,
+   security, permission/umask, data/state-loss, or contract-contradiction defect that
+   reviewers missed or under-called, verify it against the checkout under
+   [Finding rules](../util/finding-rules.md) and classify it under
+   [Triage classes](../util/triage-classes.md) (applying pre-existing/out-of-scope `ISSUE`
+   scope, design precedence, severity so `Low` remains non-blocking, and round-budget
+   convergence first), promoting any qualifying `Critical`, `High`, or `Medium` `FIX-NOW`
+   defect to `**Accepted · <count>**` (and `VERDICT: REQUEST_CHANGES` when Blocking under round
+   rules).
 4. Sort each finding into exactly one class:
 @rule house-rules:prompts/util/triage-classes.md
 @rule house-rules:prompts/util/triage-rules.md
@@ -79,7 +100,7 @@ heading levels. Omit empty section bodies and summarize their names in one short
 
 **Publication budget and check-round convergence:**
 - Keep the complete triage response concise (target **under 25 KB**, staying compact so GitHub publication fits under **60 KB**), subordinate to giving every finding its required disposition. Never copy reviewer essays or multi-row coverage tables into your reply; keep each entry in "**Rejected · <count>**" to one compact single line with its identifier/title, class, and concise reason rather than dropping items or reasons.
-- **Fast Triager verification discipline:** Do NOT re-audit the PR or run broad searches from scratch. Start from the lane reports (and any code-intelligence MCP `audit_diff(include_patch: false, lens: "all")` summary when available). Aim for 1–2 batched `code_get(ranges: [...])` (up to 32 items at default `max_tokens: 9500`) or `context_brief` (`maxItems: 16`) calls to verify disputed, merged, or blocking `path:line` claims, and continue with targeted MCP calls or focused read-only checkout file/search reads whenever code-intelligence MCP is unavailable or reachability and caller evidence remain unresolved before issuing your verdict.
+- **Fast Triager verification discipline:** Do NOT re-audit the PR or run broad searches from scratch. Start from the lane reports (and any code-intelligence MCP `audit_diff(include_patch: false, lens: "all")` summary when available). Aim for 1–2 batched `code_get(ranges: [...])` (up to 32 items at default `max_tokens: 9500`) or `context_brief` (`maxItems: 16`) calls to verify disputed, merged, under-called (`Spec`/`Follow-up`/`Non-blocking`), truncated-slot, or blocking `path:line` claims, and continue with targeted MCP calls or focused read-only checkout file/search reads whenever code-intelligence MCP is unavailable or reachability and caller evidence remain unresolved before issuing your verdict.
 
 @rule house-rules:prompts/skills/test-discipline.md
 @rule house-rules:rules/git.md
