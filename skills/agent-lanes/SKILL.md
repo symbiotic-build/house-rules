@@ -153,7 +153,7 @@ git worktree remove <wt> && git branch -D <branch>; git worktree prune
 - **Noninteractive worker control.** A batch worker's brief names instruction reread points,
   the acknowledgement channel and how blockers reach the lead. Do not rely on editing a
   live brief without an acknowledgement or a defined reread point before affected work.
-  For urgent corrections, halt affected work under rules/core.md §Operator correction
+  For urgent corrections, halt affected work under rules/operator-assets.md §Operator correction
   and resume from preserved state with the correction acknowledged.
   Put unresolved questions in a lead-visible handoff; continue independent authorized work.
   Deliver completion, blocked state and unexpected exit to the lead through the attached harness.

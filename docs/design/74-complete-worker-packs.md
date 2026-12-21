@@ -26,8 +26,8 @@ Tests cover shared-rule ownership, both prompt variants and the checker's identi
 
 - **Role pack:** the compiled output of [skills/pr-ready/scripts/prompt.py](../../skills/pr-ready/scripts/prompt.py)
   for a role file under `prompts/roles/`.
-- **Shared rule:** a rule every agent needs, with one owner under `rules/`.
-  Writing rules, claim labels, Git rules and priority labels are shared rules.
+- **Shared rule:** a rule shared across agents, with one owner under `rules/`.
+  Writing rules with claim labels and priority labels load on all roles; Git rules load on writing, authoring, and triage roles and are omitted on read-only `auditor` and `reviewer` role packs per Decision 8.
 - **Session rule:** a rule for a normal chat session, such as talking to the operator,
   formatting operator questions or running lanes.
   Warden role prompts do not include session-rule files.
@@ -70,9 +70,11 @@ Historical lane-load reports from earlier design revisions are not new runtime e
 ### 4.1 One owner for shared rules
 
 `DECISION` The operator chose “one place for everything” on 2026-10-07.
-Rules every agent needs become separate, clearly organized files under `rules/`.
+Shared rules live in separate, clearly organized files under `rules/`, with role-based loading
+per Decision 8 (`rules/writing.md` and `rules/priority-labels.md` on every role; `rules/git.md`
+on writing, authoring, and triage roles, omitted on read-only `auditor` and `reviewer` packs).
 Sessions and subagents load those files through the House Rules index.
-Warden role prompts include those files with `@rule house-rules:rules/<file>.md` lines.
+Warden role prompts include the role's applicable files with `@rule house-rules:rules/<file>.md` lines.
 
 The proposed shared owners are:
 
@@ -113,7 +115,9 @@ Role prompts do not forbid those normal sessions from loading House Rules.
 
 The proposed compiler option is `--session`.
 The default compile includes shared-rule files for an agent that has no House Rules session loader.
-Each default role pack includes all three shared owners from §4.1.
+Each default role pack includes all three shared owners from §4.1 except read-only `auditor`
+and `reviewer` packs, which omit `rules/git.md` (alongside authoring-only `test-discipline.md`
+and `local-builds.md`, per Decision 8 in §10).
 A compile with `--session` omits the shared-rule includes because the session loads their canonical owners.
 Both variants read the same role file.
 The compiler does not infer the loading path from a tool-home name or filesystem search.
@@ -351,12 +355,13 @@ This design does not create a second Warden rollout or assume that staging deplo
 
 ## 10. Decisions
 
-Each item records the operator's choice on 2026-10-07.
+Items 1–7 below record the operator's historical choices on 2026-10-07; Item 8 records the
+2026-12-21 role-based exclusions on read-only `auditor` and `reviewer` packs.
 
 1. **2026-10-07 — One shared home:** writing rules with claim labels, Git rules and priority labels live in separate files under `rules/`.
    Rule text is not copied under `prompts/util/`.
 2. **2026-10-07 — Load shared rules for every agent:** sessions and subagents load shared rules through the House Rules index.
-   Warden role prompts include the canonical files with `@rule house-rules:rules/<file>.md` lines.
+   Warden role prompts include the canonical files with `@rule house-rules:rules/<file>.md` lines (superseded for `rules/git.md` on read-only `auditor` and `reviewer` packs by Decision 8).
 3. **2026-10-07 — Keep session rules separate:** instructions for talking to the operator, formatting questions and running lanes stay in their own files.
    Warden role prompts do not include those files.
 4. **2026-10-07 — Normal lane sessions:** lane workers use the operator's normal Codex home with the House Rules block, skills and guardian escalation path.
@@ -367,6 +372,7 @@ Each item records the operator's choice on 2026-10-07.
    Continuous integration runs builds and tests; Warden posts reviews for the Mac lane scripts to read and fix locally.
 7. **2026-10-07 — Stage canonical rules:** Warden stages `rules/` from the qualified commit through the change identified as `9f1568b`.
    The House Rules staged-path guard widens to `rules/` once that change is deployed.
+8. **2026-12-21 — Scope read-only roles narrowly:** Read-only `auditor` and `reviewer` role packs omit authoring-only `prompts/skills/local-builds.md`, `prompts/skills/test-discipline.md` (loaded instead on `prompts/lenses/waste.md`, `prompts/lenses/naming-readability.md`, `triager`, `checker`, `audit-fixer`, `audit-reproducer`, and authoring roles), and `rules/git.md`. All read-only and sandboxed roles omit `prompts/skills/local-builds.md`. Non-interactive task profiles in `prompts/packs.json` omit those modules unless the requested profile requires them (`security_audit` and `pr_review` omit all three; `arch_inventory` omits `local-builds.md` and `rules/git.md`, retaining `test-discipline.md` only for `design-canon`'s expected-test-value rule).
 
 Decisions owned by other designs remain the short cross-references in §9.
 

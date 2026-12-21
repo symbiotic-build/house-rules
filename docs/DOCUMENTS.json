@@ -384,6 +384,11 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/util/static-review.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/util/targeted-lens.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
@@ -424,12 +429,22 @@
       "reason": "Shared operating rule owner, not a specification or design document."
     },
     {
+      "path": "rules/operator-assets.md",
+      "kind": "other",
+      "reason": "Shared operating rule owner, not a specification or design document."
+    },
+    {
       "path": "rules/outcome.md",
       "kind": "other",
       "reason": "Shared operating rule owner, not a specification or design document."
     },
     {
       "path": "rules/priority-labels.md",
+      "kind": "other",
+      "reason": "Shared operating rule owner, not a specification or design document."
+    },
+    {
+      "path": "rules/session-context.md",
       "kind": "other",
       "reason": "Shared operating rule owner, not a specification or design document."
     },

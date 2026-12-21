@@ -159,7 +159,7 @@ The tracker is worked every session, not only written to at the end.
    for 7 days comments on it and asks the owner, or the operator if there is no owner,
    to resume, release, or close it.
 
-- Follow rules/core.md §Session start for reading order.
+- Follow rules/session-context.md §Session start for conditional reading order.
 
 ## Offline and sync
 

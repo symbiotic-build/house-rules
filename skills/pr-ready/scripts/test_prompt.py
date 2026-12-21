@@ -41,20 +41,37 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(len(result.stderr.splitlines()), 1)
         self.assertIn(message, result.stderr)
 
-    def test_every_role_expands_with_all_code_change_rules(self):
+    def test_every_role_expands_with_scoped_code_change_rules(self):
         roles = sorted((ROOT / "prompts/roles").glob("*.md"))
+        authoring_roles = {"implementer", "fixer"}
+        narrow_roles = {"auditor", "reviewer"}
         self.assertEqual({role.stem for role in roles}, {
             "advisor", "audit-fixer", "audit-gap-check", "audit-map", "audit-rater",
             "audit-relations", "audit-reproducer", "audit-triager",
             "auditor", "checker", "fixer", "implementer", "reviewer", "triager",
         })
+        shared_skills = {p.name: p for p in (ROOT / "prompts/skills").glob("*.md")}
+        common_skills = [p for name, p in shared_skills.items()
+                         if name not in ("test-discipline.md", "local-builds.md")]
         for role in roles:
             with self.subTest(role=role.name):
                 result = self.run_prompt(str(role.relative_to(ROOT)))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotRegex(result.stdout, r"(?m)^@rule ")
-                for rule in (ROOT / "prompts/skills").glob("*.md"):
+                for rule in common_skills:
                     self.assertEqual(result.stdout.count(rule.read_text()), 1)
+                if role.stem in authoring_roles:
+                    self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 1)
+                    self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 1)
+                    self.assertEqual(result.stdout.count((ROOT / "rules/git.md").read_text()), 1)
+                elif role.stem in narrow_roles:
+                    self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 0)
+                    self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 0)
+                    self.assertEqual(result.stdout.count((ROOT / "rules/git.md").read_text()), 0)
+                else:
+                    self.assertEqual(result.stdout.count(shared_skills["test-discipline.md"].read_text()), 1)
+                    self.assertEqual(result.stdout.count(shared_skills["local-builds.md"].read_text()), 0)
+                    self.assertEqual(result.stdout.count((ROOT / "rules/git.md").read_text()), 1)
 
     def test_checker_uses_shared_classes_with_cost_exception_once(self):
         role = ROOT / "prompts/roles/checker.md"
@@ -82,21 +99,21 @@ class PromptTest(unittest.TestCase):
         heads = [(ROOT / f"prompts/roles/{role}.md").read_text().split("\n\n", 1)[0].splitlines()
                  for role in ("reviewer", "triager")]
         self.assertEqual(heads[0], heads[1])
-        self.assertEqual(len(heads[0]), 15)
+        self.assertEqual(len(heads[0]), 12)
         for line in heads[0]:
             self.assertIsNotNone(prompt.INCLUDE.fullmatch(line))
 
     def test_panel_role_sections_and_stdin_keep_complete_expansion(self):
-        shared = ["prompts/util/panel-loading.md", "rules/writing.md", "rules/git.md",
+        shared = ["prompts/util/panel-loading.md", "rules/writing.md",
                   "rules/priority-labels.md", "prompts/util/finding-rules.md",
                   "prompts/util/cost-defect.md", "prompts/util/cost-and-design.md",
                   "prompts/util/external-writes.md", "prompts/skills/code-canon.md",
                   "prompts/skills/rust-canon.md", "prompts/skills/native-first.md", "prompts/skills/no-fortification.md",
-                  "prompts/skills/test-discipline.md", "prompts/skills/local-builds.md",
                   "prompts/skills/naming-defaults.md"]
         own = {"reviewer": ["prompts/util/code-intel-review.md", "prompts/util/review-bar.md", "prompts/util/review-report.md"],
                "triager": ["prompts/util/triage-classes.md", "prompts/util/triage-rules.md",
-                           "prompts/util/issue-report.md", "prompts/util/issue-form.md"]}
+                           "prompts/util/issue-report.md", "prompts/skills/test-discipline.md",
+                           "rules/git.md", "prompts/util/issue-form.md"]}
         for role in own:
             with self.subTest(role=role):
                 path = f"prompts/roles/{role}.md"
@@ -230,7 +247,7 @@ class CompleteWorkerPackTest(unittest.TestCase):
 
     fixture = PromptTest.fixture
     assert_failure = PromptTest.assert_failure
-    shared = ("rules/writing.md", "rules/git.md", "rules/priority-labels.md")
+    shared = ("rules/writing.md", "rules/priority-labels.md")
 
     def test_stdin_role_text_has_the_same_loading_header_as_file_input(self):
         for role in sorted((ROOT / "prompts/roles").glob("*.md")):
@@ -557,8 +574,9 @@ class RuleIndexTest(unittest.TestCase):
         targets = re.findall(r"\[[^]]+\]\(([^)]+)\)", index)
         required = {"rules/core.md", "rules/outcome.md", "rules/delivery.md", "rules/writing.md",
                     "rules/git.md", "rules/priority-labels.md", "rules/session-writing.md",
-                    "rules/opsec.md", "rules/specifications.md", "prompts/skills/code-canon.md",
-                    "STRUCTURE.md", "PREFERENCES.md"}
+                    "rules/opsec.md", "rules/operator-assets.md", "rules/session-context.md",
+                    "rules/specifications.md", "prompts/skills/code-canon.md",
+                    "prompts/skills/local-builds.md", "STRUCTURE.md", "PREFERENCES.md"}
         required.update(str(path.relative_to(ROOT))
                         for path in (ROOT / "skills").glob("*/SKILL.md"))
         self.assertEqual(set(targets), required)
@@ -569,6 +587,236 @@ class RuleIndexTest(unittest.TestCase):
                 self.assertNotRegex(target, r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
                 self.assertTrue((ROOT / target).is_file())
 
+
+
+class ProfilePackTest(unittest.TestCase):
+    def test_profiles_compile_flat_and_prefix_cache_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_a = root / "repo-a"
+            repo_b = root / "repo-b"
+            for repo, body in ((repo_a, "# Alpha repo rules\n"), (repo_b, "# Beta repo rules\n")):
+                repo.mkdir()
+                (repo / ".agents").mkdir()
+                (repo / ".agents" / "rules.md").write_text(body, encoding="utf-8")
+                for git_args in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"],
+                                 ["config", "user.email", "test@example.com"], ["add", ".agents/rules.md"],
+                                 ["commit", "-qm", "init"]):
+                    subprocess.run(["git", *git_args], cwd=repo, check=True, stdin=subprocess.DEVNULL)
+            task_a = root / "task-a.md"
+            task_b = root / "task-b.md"
+            task_a.write_text("# Task Alpha\nAudit auth.\n\n", encoding="utf-8")
+            task_b.write_text("\n", encoding="utf-8")
+
+            with prompt.Commit(repo_a, "HEAD") as target_a, prompt.Commit(repo_b, "HEAD") as target_b:
+                pack_a, man_a = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="security_audit", tier="frontier",
+                    tasks=[(str(task_a), "inline")], target=target_a)
+                pack_b, man_b = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="security_audit", tier="frontier",
+                    tasks=[(str(task_b), "inline")], target=target_b)
+            text_a = pack_a.decode("utf-8")
+            mod_paths = [m["path"] for m in man_a["modules"]]
+            self.assertEqual(man_a["prefix"]["sha256"], man_b["prefix"]["sha256"])
+            self.assertTrue(text_a.startswith("# Core rules"))
+            self.assertNotIn("House Rules revision:", text_a)
+            self.assertNotRegex(text_a, r"(?m)^@rule ")
+            self.assertIn("rules/outcome.md", mod_paths)
+            self.assertNotIn("prompts/skills/test-discipline.md", mod_paths)
+            self.assertNotIn("rules/operator-assets.md", mod_paths)
+            self.assertNotIn("rules/session-context.md", mod_paths)
+            self.assertTrue(pack_a.endswith(task_a.read_bytes()))
+            self.assertTrue(pack_b.endswith(b"\n\n"))
+            self.assertEqual(man_a["tasks"][0]["sha256"], hashlib.sha256(task_a.read_bytes()).hexdigest())
+            self.assertEqual(man_b["tasks"][0]["sha256"], hashlib.sha256(task_b.read_bytes()).hexdigest())
+            self.assertLess(text_a.index("Repository rules (<target>/.agents/rules.md at "),
+                            text_a.index("# Task Alpha"))
+
+    def test_profile_cli_nested_exclude_list_refusal_and_agents_base_triggers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = Path(tmp) / "manifest.json"
+            cli = PromptTest().run_prompt(
+                "--profile", "security_audit", "--tier", "mid",
+                "--include", "prompts/lenses/waste.md",
+                "--exclude", "prompts/skills/test-discipline.md",
+                "--manifest", str(manifest_path),
+            )
+            self.assertEqual(cli.returncode, 0, cli.stderr)
+            manifest = json.loads(manifest_path.read_text())
+            self.assertEqual(manifest["format"], 2)
+            self.assertEqual(manifest["excluded"], ["prompts/skills/test-discipline.md"])
+            self.assertNotIn("prompts/skills/test-discipline.md", [m["path"] for m in manifest["modules"]])
+            self.assertLess(len(cli.stdout), len(PromptTest().run_prompt(
+                "--profile", "security_audit", "--tier", "mid", "--include", "prompts/lenses/waste.md").stdout))
+            PromptTest().assert_failure(
+                PromptTest().run_prompt("--profile", "security_audit", "--list", "--manifest", str(manifest_path)),
+                "--list",
+            )
+
+        _, man_f = prompt.build_profile_pack(prompt.WorkingTree(ROOT), profile="security_audit", tier="frontier")
+        mid, man_m = prompt.build_profile_pack(prompt.WorkingTree(ROOT), profile="security_audit", tier="mid")
+        self.assertNotIn("skills/reasoning-moves/SKILL.md", [m["path"] for m in man_f["modules"]])
+        self.assertIn("skills/reasoning-moves/SKILL.md", [m["path"] for m in man_m["modules"]])
+        self.assertEqual(len(mid), man_m["pack"]["bytes"])
+
+        agents, man_ag = prompt.build_profile_pack(
+            prompt.WorkingTree(ROOT), profile="agents_base", tier="frontier")
+        ag_text = agents.decode("utf-8")
+        ag_paths = [m["path"] for m in man_ag["modules"]]
+        expected_precedence = [
+            line.strip()
+            for line in (ROOT / "INDEX.md").read_text().split("## Always load", 1)[0].splitlines()
+            if line.strip().startswith("- ")
+        ]
+        self.assertIn("## Instruction precedence", ag_text)
+        precedence_block = ag_text.split("## Instruction precedence\n\n", 1)[1].split("\n\n#", 1)[0]
+        self.assertEqual(precedence_block.splitlines(), expected_precedence)
+        self.assertIn("## Available skills and task rules (load only when triggered)", ag_text)
+        self.assertIn("prompts/skills/local-builds.md", ag_text)
+        for mandatory in ("rules/core.md", "rules/outcome.md", "rules/delivery.md", "rules/writing.md",
+                          "rules/git.md", "rules/priority-labels.md", "rules/session-writing.md"):
+            self.assertIn(mandatory, ag_paths)
+        self.assertNotIn("rules/session-context.md", ag_paths)
+        self.assertEqual([m["section"] for m in man_ag["modules"]][-1], "triggers")
+
+    def _init_git(self, repo):
+        for git_args in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"],
+                         ["config", "user.email", "test@example.com"], ["add", "."],
+                         ["commit", "-qm", "init"]):
+            subprocess.run(["git", *git_args], cwd=repo, check=True, stdin=subprocess.DEVNULL)
+
+    def test_profile_pack_preserves_target_rules_and_task_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target"
+            (target / ".agents").mkdir(parents=True)
+            (target / ".agents" / "rules.md").write_text("    indented code block\n", encoding="utf-8")
+            (target / "AGENTS.md").write_text("   \n", encoding="utf-8")
+            (target / "CONTEXT.md").write_text("SECRET CONTEXT SHOULD NOT APPEAR\n", encoding="utf-8")
+            empty_target = root / "empty-target"
+            empty_target.mkdir()
+            (empty_target / "README.md").write_text("hi\n", encoding="utf-8")
+            for repo in (target, empty_target):
+                self._init_git(repo)
+
+            task1, task2 = root / "task1.md", root / "task2.md"
+            task1.write_bytes(b"First paragraph\n\n")
+            task2.write_bytes(b"Second task")
+            with prompt.Commit(target, "HEAD") as tc, prompt.Commit(empty_target, "HEAD") as ec:
+                pack, man = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="edit_and_test", tier="frontier",
+                    tasks=[(str(task1), "first"), (str(task2), "second")], target=tc)
+                empty_pack, _ = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier", target=ec)
+
+            text = pack.decode("utf-8")
+            self.assertIn("    indented code block\n", text)
+            self.assertIn("Repository rules (<target>/AGENTS.md at ", text)
+            self.assertNotIn("SECRET CONTEXT SHOULD NOT APPEAR", text)
+            self.assertIn("First paragraph\n\nSecond task\n", text)
+            self.assertNotIn("First paragraph\n\n\nSecond task", text)
+            self.assertEqual(man["tasks"][0]["bytes"], len(b"First paragraph\n\n"))
+            self.assertEqual(man["tasks"][0]["sha256"], hashlib.sha256(b"First paragraph\n\n").hexdigest())
+            self.assertIn("rules/operator-assets.md", [m["path"] for m in man["modules"]])
+            self.assertIn("rules/session-context.md", [m["path"] for m in man["modules"]])
+            self.assertIn("Repository rules: this repository has no rules of its own.\n", empty_pack.decode("utf-8"))
+
+    def test_profile_pack_provenance_and_cli_guards(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sec_mid = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="security_audit", tier="mid")[1]["modules"]]
+            sec_local = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="security_audit", tier="local")[1]["modules"]]
+            pr_mods = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier")[1]["modules"]]
+            arch_mods = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="arch_inventory", tier="frontier")[1]["modules"]]
+            for mods in (sec_mid, sec_local):
+                self.assertIn("prompts/util/static-review.md", mods)
+                self.assertIn("prompts/util/cost-and-design.md", mods)
+                self.assertIn("prompts/skills/native-first.md", mods)
+            self.assertNotIn("skills/failure-forensics/SKILL.md", sec_local)
+            self.assertIn("prompts/util/static-review.md", pr_mods)
+            self.assertIn("rules/outcome.md", pr_mods)
+            self.assertIn("rules/outcome.md", arch_mods)
+
+            for args, err_fragment in (
+                (("--profile", "pr_review"), "--task"),
+                (("--profile", "security_audit", "--target", str(ROOT), "--no-target"), "--no-target"),
+                (("--profile", "security_audit", "--out", str(root / "out")), "--rev"),
+            ):
+                PromptTest().assert_failure(
+                    PromptTest().run_prompt(*args, text="piped task\n" if err_fragment == "--task" else ""),
+                    err_fragment,
+                )
+
+            other_repo = root / "other-hr"
+            shutil.copytree(ROOT / "prompts", other_repo / "prompts")
+            shutil.copytree(ROOT / "rules", other_repo / "rules")
+            (other_repo / "skills" / "pr-ready" / "scripts").mkdir(parents=True)
+            (other_repo / "skills" / "pr-ready" / "scripts" / "prompt.py").write_text("# stale\n", encoding="utf-8")
+            alt_man = root / "alt-manifest.json"
+            cli = PromptTest().run_prompt(
+                "--profile", "security_audit", "--repo", str(other_repo), "--manifest", str(alt_man),
+            )
+            self.assertEqual(cli.returncode, 0, cli.stderr)
+            self.assertEqual(
+                json.loads(alt_man.read_text())["compiler"]["sha256"],
+                hashlib.sha256((ROOT / "skills/pr-ready/scripts/prompt.py").read_bytes()).hexdigest(),
+            )
+
+    def test_registered_pr_review_requires_base_and_specifications(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixtures = ROOT / "skills/spec-writing/scripts/fixtures/miniature"
+            reg_repo = root / "reg-repo"
+            (reg_repo / "docs/example").mkdir(parents=True)
+            for name in ("ENTITIES.json", "DOCUMENTS.json"):
+                shutil.copyfile(fixtures / name, reg_repo / "docs" / name)
+            manifest = json.loads((reg_repo / "docs/DOCUMENTS.json").read_text(encoding="utf-8"))
+            manifest["documents"][0].pop("approval", None)
+            manifest["documents"][0]["status"] = "draft"
+            (reg_repo / "docs/DOCUMENTS.json").write_text(json.dumps(manifest), encoding="utf-8")
+            for name in ("acceptance.md", "settings.md"):
+                shutil.copyfile(fixtures / name, reg_repo / "docs/example" / name)
+            spec = prompt.importlib.util.spec_from_file_location("_test_spec_docs", ROOT / prompt.DOC_TOOL)
+            checker = prompt.importlib.util.module_from_spec(spec)
+            sys.modules["_test_spec_docs"] = checker
+            self.addCleanup(sys.modules.pop, "_test_spec_docs", None)
+            spec.loader.exec_module(checker)
+            corpus = checker.load_corpus({p.relative_to(reg_repo).as_posix(): p.read_bytes()
+                                          for p in reg_repo.rglob("*") if p.is_file()})
+            for nav_path, nav_bytes in checker.generate_navigation(corpus).items():
+                dest = reg_repo / nav_path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(nav_bytes)
+            self._init_git(reg_repo)
+            base_rev = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=reg_repo, text=True, stdin=subprocess.DEVNULL
+            ).strip()
+            assign = root / "assign.json"
+            assign.write_text('{"version": 1, "sections": ["example-demo#acceptance"], "required_test_reviews": ["example-demo#test-stale-revision"]}\n', encoding="utf-8")
+            with prompt.Commit(reg_repo, "HEAD") as rc:
+                with self.assertRaisesRegex(prompt.PromptError, "--target-base"):
+                    prompt.build_profile_pack(
+                        prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier",
+                        target=rc, assignment=assign.read_bytes())
+                with self.assertRaisesRegex(prompt.PromptError, "--exclude|cannot exclude"):
+                    prompt.build_profile_pack(
+                        prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier",
+                        excludes=["rules/specifications.md"],
+                        target=rc, assignment=assign.read_bytes(), target_base=base_rev)
+                reg_pack, reg_man = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier",
+                    target=rc, assignment=assign.read_bytes(), target_base=base_rev)
+            reg_text = reg_pack.decode("utf-8")
+            spec_payload = prompt.flatten_relative_links(
+                (ROOT / "rules/specifications.md").read_text(encoding="utf-8")
+            ).strip()
+            self.assertIn("rules/specifications.md", [m["path"] for m in reg_man["modules"]])
+            self.assertIn(spec_payload, reg_text)
+            self.assertLess(reg_text.index(spec_payload), reg_text.index("# Mandatory documentation context"))
 
 
 if __name__ == "__main__":

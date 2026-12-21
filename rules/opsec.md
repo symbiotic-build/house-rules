@@ -20,7 +20,7 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
 - On accidental exposure, stop immediately, never repeat the value, record only
   the variable name, surface, line or revision, and timestamp, and queue the
   credential for rotation after explicit operator confirmation
-  ([core rules](core.md#protected-operator-assets)).
+  ([operator asset rules](operator-assets.md#protected-operator-assets)).
 
 ## Secret storage and discovery
 
@@ -91,7 +91,7 @@ Publication limits for infrastructure identifiers and sandbox rules remain in
   only). Quarantine confirmed hits in `0700` storage. Immediately before
   rotating or revoking a credential, state the exact asset and effect and
   obtain explicit confirmation for that action
-  ([core rules](core.md#protected-operator-assets)). Complete and confirm
+  ([operator asset rules](operator-assets.md#protected-operator-assets)). Complete and confirm
   rotation or revocation before deleting raw records. Delete only with separate
   explicit approval that identifies the exact target records.
 

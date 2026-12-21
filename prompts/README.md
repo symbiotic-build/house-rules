@@ -23,8 +23,13 @@ when supplied. Paths outside the repository, section references and cycles fail 
 
 ## Loading paths
 
-The default compile includes [writing rules](../rules/writing.md),
-[Git rules](../rules/git.md) and [priority labels](../rules/priority-labels.md).
+The default compile for writing, authoring, and triage roles includes [writing rules](../rules/writing.md),
+[Git rules](../rules/git.md) and [priority labels](../rules/priority-labels.md); read-only
+`auditor` and `reviewer` role packs omit [Git rules](../rules/git.md) and
+[test discipline](skills/test-discipline.md) (loaded instead on [waste lens](lenses/waste.md),
+[naming-readability lens](lenses/naming-readability.md), `triager`, `checker`, `audit-fixer`,
+`audit-reproducer`, and authoring roles), and all read-only/sandboxed role packs omit
+[local builds](skills/local-builds.md).
 Warden uses this complete pack without reading a live House Rules checkout.
 Warden reviewers use a read-only pull-request copy, contact only the model provider and run no builds or tests.
 Continuous integration runs builds and tests. The Warden service posts reviews.
@@ -108,3 +113,37 @@ nonzero; callers discard all output, including any manifest, from that run.
 Single-file and stdin expansion remain available with or without `--rev`, without
 a revision header. Without `--rev` they read the working tree. Existing legacy
 `--session` calls remain supported. `--list` reports first-include order.
+
+## Cohesive task profiles (`--profile`)
+
+`skills/pr-ready/scripts/prompt.py --profile <name> [--tier frontier|mid|local]` compiles a flat,
+zero-hop, prefix-cache-first prompt from the declarative manifest in [packs.json](packs.json):
+
+```sh
+python3 -B skills/pr-ready/scripts/prompt.py --profile security_audit --tier frontier \
+  [--exclude <path>...] [--include <path>...] [--target <repo> | --no-target] [--task <file>]
+```
+
+Output sections follow strict prefix-cache-first order with zero revision headers, host paths,
+or timestamps above shared modules: `[1. Universal Invariants]` -> `[2. Task Profile]`
+-> `[3. Repository Context (only when `--target` is passed)]` -> `[4. Volatile Task / Diff]`.
+When `--target` is passed, target rules reuse the exact `.agents/rules.md` and `AGENTS.md`
+reader from one-call pack assembly (preserving whitespace-only files and leading indentation,
+ignoring `CONTEXT.md`, and emitting `Repository rules: this repository has no rules of its own.`
+when neither exists). `--target` and `--no-target` are mutually exclusive.
+
+`--exclude` filters both direct modules and nested `@rule` includes. Piped non-empty standard
+input is refused in `--profile` mode (pass task text via `--task`). Task bytes from `--task`
+are fingerprinted verbatim in the `format: 2` manifest alongside `prefix.sha256`, while emitted
+nonempty task parts end with a newline and adjacent task parts have one empty line between them.
+`--out <dir>` publishes dispatch artifacts (`pack.txt` + `manifest.json`) and requires `--rev`;
+omitting `--rev` runs local stdout or `--manifest` preview against the working tree while still
+recording the running compiler's fingerprint. `--list` lists resolved modules and cannot be
+combined with `--out` or `--manifest`.
+
+When `--target` points to a repository with both `docs/ENTITIES.json` and
+`docs/DOCUMENTS.json`, mandatory documentation context runs the same checker contract: supply
+`--assignment <file>` (and `--target-base <rev>` whenever `--reviewers` sets a review plan or
+`--profile pr_review` runs, where the review plan defaults to `generalist-a` unless `--reviewers`
+overrides it), and `rules/specifications.md` is included automatically (and cannot be excluded
+via `--exclude`) before the selected documentation context.

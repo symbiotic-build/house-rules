@@ -21,6 +21,11 @@ DOC_INPUTS = ("skills/pr-ready/scripts/prepare.py", DOC_TOOL, "skills/spec-writi
 DOC_METADATA = ("docs/ENTITIES.json", "docs/DOCUMENTS.json")
 INCLUDE = re.compile(r"@rule house-rules:(.*)")
 NAME = re.compile(r"[a-z0-9-]+")
+PROFILE_TIERS = ("frontier", "mid", "local")
+FENCE = re.compile(r"^\s*(?:>\s*)*(```+|~~~+)")
+INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).+?\1(?!`)")
+MARKDOWN_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
+SCHEME_LINK = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
 class PromptError(Exception):
@@ -73,6 +78,11 @@ class WorkingTree:
             return None
         data = path.read_bytes()
         return data, {"path": name, **fingerprint(data)}
+
+    def compiler(self):
+        """Fingerprint the running compiler file for working-tree previews."""
+        data = Path(__file__).read_bytes()
+        return {"path": COMPILER, **fingerprint(data)}
 
 
 class Commit:
@@ -167,11 +177,12 @@ class Commit:
 
 
 class Expansion:
-    """One compilation: cycle check, omission, repeat check, then recursive render."""
+    """One compilation: cycle check, exclusion, omission, repeat check, then recursive render."""
 
-    def __init__(self, source, session=False):
+    def __init__(self, source, session=False, excludes=()):
         self.source = source
         self.session = session
+        self.excludes = {relative_path(p) for p in excludes}
         self.files = []
         self.seen = set()
         self.omitted = []
@@ -181,6 +192,8 @@ class Expansion:
 
     def visit(self, name, stack=(), *, entry_file=False):
         name = relative_path(name)
+        if name in self.excludes:
+            return ""
         if name in stack:
             raise PromptError("include cycle: " + name)
         data, entry = self.source.read(name)
@@ -446,6 +459,241 @@ def structured_task(data):
     return data.rstrip(b"\n").endswith(b"\n# 7. Lens instructions")
 
 
+def extract_skill_triggers(index_text):
+    """Extract canonical INDEX.md precedence rules and 1-hop trigger list."""
+    sections = []
+    if "## Always load" in index_text:
+        preamble = index_text.split("## Always load", 1)[0]
+        precedence = [line.strip() for line in preamble.splitlines() if line.strip().startswith("- ")]
+        if precedence:
+            sections.append("## Instruction precedence\n\n" + "\n".join(precedence))
+    if "## Load when the task needs it" in index_text:
+        body = index_text.split("## Load when the task needs it", 1)[1].split("\n## ", 1)[0]
+        rows = []
+        for line in body.splitlines():
+            match = re.match(r"^- ([^:]+): load \[([^]]+)\]\(([^)]+)\)\.$", line.strip())
+            if match:
+                rows.append(f"- {match.group(1)}: `{match.group(3)}` ({match.group(2)})")
+        if rows:
+            sections.append("## Available skills and task rules (load only when triggered)\n\n" + "\n".join(rows))
+    return "\n\n".join(sections) + "\n" if sections else ""
+
+
+def flatten_relative_links(text):
+    """Strip local Markdown pointer links to plain labels while preserving code blocks and URLs."""
+    out = []
+    in_fence = False
+    fence_char = ""
+
+    def replace_links(segment):
+        def _sub(match):
+            label, target = match.group(1), match.group(2)
+            if SCHEME_LINK.match(target):
+                return match.group(0)
+            return label
+
+        return MARKDOWN_LINK.sub(_sub, segment)
+
+    for line in text.splitlines(keepends=True):
+        fence_match = FENCE.match(line)
+        if fence_match:
+            ch = fence_match.group(1)[0]
+            if not in_fence:
+                in_fence = True
+                fence_char = ch
+            elif ch == fence_char:
+                in_fence = False
+            out.append(line)
+            continue
+        if in_fence:
+            out.append(line)
+            continue
+        parts = []
+        pos = 0
+        for code in INLINE_CODE.finditer(line):
+            parts.append(replace_links(line[pos:code.start()]))
+            parts.append(code.group(0))
+            pos = code.end()
+        parts.append(replace_links(line[pos:]))
+        out.append("".join(parts))
+    return "".join(out)
+
+
+def compile_profile_modules(expansion, paths, excluded, section_name, module_entries):
+    """Expand and flatten one ordered group of cohesive modules."""
+    blocks = []
+    for raw_path in paths:
+        path = relative_path(raw_path)
+        if path in excluded or path in expansion.seen:
+            continue
+        before = len(expansion.files)
+        expanded = expansion.visit(path)
+        for entry in expansion.files[before:]:
+            module_entries.append({**entry, "section": section_name})
+        text = flatten_relative_links(expanded).strip()
+        if text:
+            blocks.append(text.encode("utf-8"))
+    return blocks
+
+
+PACKS_MANIFEST = "prompts/packs.json"
+PACK_PROFILE_FIELDS = {"description", "universal", "modules", "tier_modules", "include_skill_triggers"}
+
+
+def load_pack_profiles(source):
+    """Read and validate the compiler's own prompts/packs.json declaration."""
+    packs_data, _ = source.read(PACKS_MANIFEST)
+    try:
+        parsed = json.loads(packs_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PromptError(f"invalid {PACKS_MANIFEST}: {exc}") from exc
+    if not isinstance(parsed, dict) or parsed.get("version") != 1:
+        raise PromptError(f"{PACKS_MANIFEST}: version must be 1")
+    unknown_top = sorted(set(parsed) - {"version", "pack_profiles"})
+    if unknown_top:
+        raise PromptError(f"{PACKS_MANIFEST}: unknown field {unknown_top[0]}")
+    profiles = parsed.get("pack_profiles")
+    if not isinstance(profiles, dict) or not profiles:
+        raise PromptError(f"{PACKS_MANIFEST}: pack_profiles must be a non-empty object")
+    for pname, entry in profiles.items():
+        if not isinstance(entry, dict):
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname} must be an object")
+        unknown = sorted(set(entry) - PACK_PROFILE_FIELDS)
+        if unknown:
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}: unknown field {unknown[0]}")
+        for list_field in ("universal", "modules"):
+            items = entry.get(list_field, [])
+            if not isinstance(items, list) or not all(isinstance(p, str) and p.endswith(".md") for p in items):
+                raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.{list_field} must list .md paths")
+            for p in items:
+                relative_path(p)
+        tiers = entry.get("tier_modules", {})
+        if not isinstance(tiers, dict):
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.tier_modules must be an object")
+        for tier_name, tier_items in tiers.items():
+            if tier_name not in PROFILE_TIERS:
+                raise PromptError(
+                    f"{PACKS_MANIFEST}: pack_profiles.{pname}.tier_modules.{tier_name}: invalid tier; allowed: {', '.join(PROFILE_TIERS)}")
+            if not isinstance(tier_items, list) or not all(isinstance(p, str) and p.endswith(".md") for p in tier_items):
+                raise PromptError(
+                    f"{PACKS_MANIFEST}: pack_profiles.{pname}.tier_modules.{tier_name} must list .md paths")
+            for p in tier_items:
+                relative_path(p)
+        triggers = entry.get("include_skill_triggers", False)
+        if not isinstance(triggers, bool):
+            raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.include_skill_triggers must be boolean")
+    return profiles
+
+
+def build_profile_pack(source, *, profile, tier="frontier", includes=(), excludes=(),
+                       tasks=(), target=None, assignment=None, target_base=None,
+                       plan=None, budget_bytes=None):
+    """Compile a flat, zero-hop, prefix-cache-first pack from prompts/packs.json."""
+    if tier not in PROFILE_TIERS:
+        raise PromptError(f"invalid tier {tier!r}; allowed: {', '.join(PROFILE_TIERS)}")
+    profiles = load_pack_profiles(source)
+    if profile not in profiles:
+        available = ", ".join(sorted(profiles)) or "none"
+        raise PromptError(f"unknown pack profile {profile!r}; available: {available}")
+    spec = profiles[profile]
+    excluded = {relative_path(p) for p in excludes}
+    expansion = Expansion(source, session=False, excludes=excluded)
+    module_entries = []
+
+    universal_blocks = compile_profile_modules(
+        expansion, spec.get("universal", ()), excluded, "universal", module_entries)
+    task_blocks = compile_profile_modules(
+        expansion, spec.get("modules", ()), excluded, "profile", module_entries)
+    tier_paths = (spec.get("tier_modules") or {}).get(tier, ())
+    task_blocks.extend(compile_profile_modules(
+        expansion, tier_paths, excluded, "tier", module_entries))
+    if includes:
+        task_blocks.extend(compile_profile_modules(
+            expansion, includes, excluded, "include", module_entries))
+    if spec.get("include_skill_triggers") and "INDEX.md" not in excluded:
+        index_data, index_entry = source.read("INDEX.md")
+        triggers = extract_skill_triggers(index_data.decode("utf-8")).strip()
+        if triggers:
+            module_entries.append({**index_entry, "section": "triggers"})
+            task_blocks.append(triggers.encode("utf-8"))
+
+    non_task_parts = []
+    if universal_blocks:
+        non_task_parts.append(b"\n\n".join(universal_blocks))
+    if task_blocks:
+        non_task_parts.append(b"\n\n".join(task_blocks))
+    prefix_bytes = ending(b"\n\n".join(non_task_parts))
+
+    target_info = None
+    doc_manifest = None
+    emitted_parts = [prefix_bytes] if prefix_bytes else []
+    if profile == "pr_review" and plan is None:
+        plan = review_plan(["generalist-a"])
+    if target is not None:
+        if isinstance(source, Commit) and target.repo.resolve() == source.repo.resolve():
+            target.batch_owner = source.batch_owner
+        repo_bytes, target_info = target_rules(target)
+        emitted_parts.append(ending(repo_bytes))
+        context = documentation_context(source, target, assignment, base=target_base, plan=plan)
+        if context is not None:
+            if "rules/specifications.md" in excluded:
+                raise PromptError("cannot exclude rules/specifications.md when mandatory documentation is selected")
+            spec_blocks = compile_profile_modules(
+                expansion, ("rules/specifications.md",), excluded, "documentation", module_entries)
+            for block in spec_blocks:
+                emitted_parts.append(ending(block))
+            doc_manifest = {k: v for k, v in context.items() if k != "content"}
+            emitted_parts.append(ending(documentation_part(context)))
+    elif assignment is not None:
+        raise PromptError("documentation assignment requires --target")
+
+    task_manifest = []
+    task_blobs = []
+    for file, name in tasks:
+        data = Path(file).read_bytes()
+        data.decode("utf-8")
+        task_manifest.append({"source": logical_source(name), **fingerprint(data)})
+        if data:
+            task_blobs.append(data)
+    for idx, data in enumerate(task_blobs):
+        if idx < len(task_blobs) - 1:
+            trimmed = data.rstrip(b"\n")
+            if trimmed:
+                emitted_parts.append(trimmed + b"\n")
+        else:
+            emitted_parts.append(ending(data))
+
+    pack = b"\n".join(emitted_parts)
+    if budget_bytes is not None:
+        if type(budget_bytes) is not int or budget_bytes < 0:
+            raise PromptError("pack byte budget must be a nonnegative integer")
+        if len(pack) > budget_bytes:
+            raise PromptError(
+                f"D25 complete pack requires {len(pack)} UTF-8 bytes; available budget is {budget_bytes}")
+
+    compiler_entry = source.compiler()
+    manifest = {
+        "format": 2,
+        "mode": "profile",
+        "profile": profile,
+        "tier": tier,
+        "compiler": compiler_entry,
+        "house_rules_revision": getattr(source, "revision", None),
+        "prefix": fingerprint(prefix_bytes),
+        "modules": module_entries,
+        "excluded": sorted(excluded),
+        "skipped_repeats": expansion.repeats,
+        "target": target_info,
+        "tasks": task_manifest,
+        "pack": fingerprint(pack),
+    }
+    if doc_manifest is not None:
+        manifest["documentation"] = doc_manifest
+    if budget_bytes is not None:
+        manifest["budget_bytes"] = budget_bytes
+    return pack, manifest
+
+
 def append_tasks(pack, manifest, tasks):
     """Finish a compiled pack with literal tasks, without rereading pinned inputs."""
     parts = []
@@ -566,8 +814,10 @@ def main(argv=None):
     parser.add_argument("--preparer-context", help=argparse.SUPPRESS)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--session", action="store_true")
-    for option in ("rev", "repo", "role", "lens", "target", "target-rev", "target-base", "out", "manifest", "assignment"):
+    for option in ("rev", "repo", "role", "lens", "profile", "target", "target-rev", "target-base", "out", "manifest", "assignment"):
         parser.add_argument("--" + option)
+    parser.add_argument("--tier", choices=PROFILE_TIERS)
+    parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--budget-bytes", type=int)
     parser.add_argument("--reviewers", nargs="+", help="complete round reviewer list for shared documentation context")
     parser.add_argument("--include", action="append", default=[])
@@ -587,47 +837,80 @@ def main(argv=None):
         if args.preparer_context is not None:
             sys.stdout.write(json.dumps(preparer_context(json.loads(args.preparer_context))))
             return 0
-        for option in ("rev", "repo", "target", "target_rev", "target_base", "out", "manifest", "assignment"):
+        for option in ("rev", "repo", "profile", "target", "target_rev", "target_base", "out", "manifest", "assignment"):
             if getattr(args, option) == "":
                 raise PromptError("--" + option.replace("_", "-") + " must not be empty")
-        pack_mode = bool(args.role is not None or args.lens is not None or args.include or args.tasks or
-                         args.target is not None or args.no_target or args.out is not None or
-                         args.assignment is not None or args.budget_bytes is not None or args.reviewers is not None)
-        if (pack_mode or args.manifest is not None or args.target_rev is not None or args.repo is not None) and args.rev is None:
-            raise PromptError("--rev is required for pack mode and manifest output")
-        if args.out is not None and args.manifest is not None:
-            raise PromptError("--out and --manifest are mutually exclusive")
-        if pack_mode and args.file is not None:
-            raise PromptError("entry file cannot be combined with pack parts")
-        if pack_mode and ((args.target is not None) + args.no_target != 1):
-            raise PromptError("pack mode requires exactly one of --target or --no-target")
-        if (args.target_rev is not None or args.target_base is not None) and args.target is None:
-            raise PromptError("--target-rev and --target-base require --target")
-        if pack_mode and not sys.stdin.isatty() and sys.stdin.buffer.read(1):
-            raise PromptError("standard-input text cannot be combined with pack parts")
-        with ExitStack() as stack:
-            source = (stack.enter_context(Commit(args.repo if args.repo is not None else ROOT, args.rev))
-                      if args.rev is not None else WorkingTree(ROOT))
-            if pack_mode:
+        if args.profile is not None:
+            if args.role is not None or args.lens is not None or args.file is not None or args.session:
+                raise PromptError("--profile cannot be combined with --role, --lens, --session, or an entry file")
+            if args.target is not None and args.no_target:
+                raise PromptError("--target and --no-target are mutually exclusive")
+            if args.list and (args.out is not None or args.manifest is not None):
+                raise PromptError("--list cannot be combined with --out or --manifest")
+            if (args.target_rev is not None or args.target_base is not None) and args.target is None:
+                raise PromptError("--target-rev and --target-base require --target")
+            if args.out is not None and args.manifest is not None:
+                raise PromptError("--out and --manifest are mutually exclusive")
+            if args.out is not None and args.rev is None:
+                raise PromptError("--out requires --rev for dispatch publication")
+            if not sys.stdin.isatty() and sys.stdin.buffer.read(1):
+                raise PromptError("standard-input text cannot be combined with pack parts; pass input via --task")
+            with ExitStack() as stack:
+                repo_root = Path(args.repo) if args.repo is not None else ROOT
+                source = (stack.enter_context(Commit(repo_root, args.rev))
+                          if args.rev is not None else WorkingTree(repo_root))
+                if args.rev is not None:
+                    source.compiler()
                 target = (stack.enter_context(Commit(args.target, args.target_rev if args.target_rev is not None else "HEAD"))
                           if args.target is not None else None)
-                output, manifest = build_pack(source, role=args.role, lens=args.lens, includes=args.include,
-                                              tasks=args.tasks or (), target=target, omit_shared_rules=args.session,
-                                              assignment=Path(args.assignment).read_bytes() if args.assignment else None,
-                                              budget_bytes=args.budget_bytes, target_base=args.target_base,
-                                              plan=review_plan(args.reviewers) if args.reviewers else None)
-                used = [e["path"] for e in manifest["files"]]
-            else:
-                compiler = source.compiler() if args.rev is not None else None
-                text = None if args.file else sys.stdin.buffer.read().decode("utf-8")
-                expansion = Expansion(source, args.session)
-                result = expansion.expand(text, args.file)
-                output = result.encode("utf-8")
-                used = [e["path"] for e in expansion.files]
-                manifest = {"format": 1, "compiler": compiler, "house_rules_revision": source.revision if args.rev is not None else None,
-                            "files": expansion.files, "parts": [], "target": None,
-                            "omitted_shared_rules": expansion.omitted, "skipped_repeats": expansion.repeats,
-                            "pack": fingerprint(output)}
+                output, manifest = build_profile_pack(
+                    source, profile=args.profile, tier=args.tier or "frontier",
+                    includes=args.include, excludes=args.exclude, tasks=args.tasks or (),
+                    target=target, assignment=Path(args.assignment).read_bytes() if args.assignment else None,
+                    target_base=args.target_base, plan=review_plan(args.reviewers) if args.reviewers else None,
+                    budget_bytes=args.budget_bytes)
+                used = [e["path"] for e in manifest["modules"]]
+        else:
+            if args.tier is not None or args.exclude:
+                raise PromptError("--tier and --exclude require --profile")
+            pack_mode = bool(args.role is not None or args.lens is not None or args.include or args.tasks or
+                             args.target is not None or args.no_target or args.out is not None or
+                             args.assignment is not None or args.budget_bytes is not None or args.reviewers is not None)
+            if (pack_mode or args.manifest is not None or args.target_rev is not None or args.repo is not None) and args.rev is None:
+                raise PromptError("--rev is required for pack mode and manifest output")
+            if args.out is not None and args.manifest is not None:
+                raise PromptError("--out and --manifest are mutually exclusive")
+            if pack_mode and args.file is not None:
+                raise PromptError("entry file cannot be combined with pack parts")
+            if pack_mode and ((args.target is not None) + args.no_target != 1):
+                raise PromptError("pack mode requires exactly one of --target or --no-target")
+            if (args.target_rev is not None or args.target_base is not None) and args.target is None:
+                raise PromptError("--target-rev and --target-base require --target")
+            if pack_mode and not sys.stdin.isatty() and sys.stdin.buffer.read(1):
+                raise PromptError("standard-input text cannot be combined with pack parts")
+            with ExitStack() as stack:
+                source = (stack.enter_context(Commit(args.repo if args.repo is not None else ROOT, args.rev))
+                          if args.rev is not None else WorkingTree(ROOT))
+                if pack_mode:
+                    target = (stack.enter_context(Commit(args.target, args.target_rev if args.target_rev is not None else "HEAD"))
+                              if args.target is not None else None)
+                    output, manifest = build_pack(source, role=args.role, lens=args.lens, includes=args.include,
+                                                  tasks=args.tasks or (), target=target, omit_shared_rules=args.session,
+                                                  assignment=Path(args.assignment).read_bytes() if args.assignment else None,
+                                                  budget_bytes=args.budget_bytes, target_base=args.target_base,
+                                                  plan=review_plan(args.reviewers) if args.reviewers else None)
+                    used = [e["path"] for e in manifest["files"]]
+                else:
+                    compiler = source.compiler() if args.rev is not None else None
+                    text = None if args.file else sys.stdin.buffer.read().decode("utf-8")
+                    expansion = Expansion(source, args.session)
+                    result = expansion.expand(text, args.file)
+                    output = result.encode("utf-8")
+                    used = [e["path"] for e in expansion.files]
+                    manifest = {"format": 1, "compiler": compiler, "house_rules_revision": source.revision if args.rev is not None else None,
+                                "files": expansion.files, "parts": [], "target": None,
+                                "omitted_shared_rules": expansion.omitted, "skipped_repeats": expansion.repeats,
+                                "pack": fingerprint(output)}
         # Close and check every Git reader before any output is written.
         if args.list:
             output = "".join(path + "\n" for path in used).encode()

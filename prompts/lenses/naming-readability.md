@@ -44,6 +44,7 @@ parts no naming pattern expresses, such as word order, by reading. A clean check
 does not establish that names follow their conventions.
 
 @rule house-rules:rules/specifications.md
+@rule house-rules:prompts/skills/test-discipline.md
 
 Check that identifier and filename links reach their specific defining subsection or row,
 rather than a broad component home when a more precise definition exists.
