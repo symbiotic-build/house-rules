@@ -24,7 +24,10 @@ flowchart TD
 Every feature starts as a work item: an issue, or a `<slug>` branch until the host is
 reachable (when reachable again: `git fetch`, adopt a matching open issue or create one,
 rename the branch/design-doc/prototype directory to `<issue>-<slug>`, and record a
-replacement claim with `Work-Item: <issue>` and `Replaces: <slug>`). The work item owns the feature's
+replacement claim with `Work-Item: <issue>` and `Replaces: <slug>` — stopping to
+coordinate before continuing or publishing if a matching issue is assigned to someone else,
+has another remote branch, or carries another agent's claim; never merge another agent's
+claim, and push, assign, and mirror unposted records once clear). The work item owns the feature's
 artifacts: its number (or slug) prefixes the design doc and prototype dir, and its
 definition links the design doc. No orphan design docs.
 

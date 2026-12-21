@@ -9,7 +9,7 @@ license: MIT
 Plan each campaign's decision, arms, stopping boundaries, and metrics before running;
 this skill executes and interprets controlled comparisons. If conditions change enough during
 execution to invalidate the plan, stop relying on new results, revise and record the updated
-plan as current in the work item (preserving earlier claims in history) before continuing, and
+plan as a new claim in the work item (preserving earlier claims in history) before continuing, and
 label exploratory findings honestly.
 
 Paid experiments run autonomously inside the approved envelope (rules/outcome.md §Resource envelopes); crossing it requires a proposed expansion, never a silent reduction of rigor.

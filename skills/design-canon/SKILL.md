@@ -109,11 +109,12 @@ model stack in an unrelated application.
 ## Spec-first UX
 
 For complex products, specify and prototype UX before the engine is wired to the frontend.
+Prototypes are never the implementation; high-fidelity prototype code may be quarried, never merged wholesale.
 For work that needs both prototype stages:
 1. System map + mermaid/md micro-specs per screen/flow in the design doc.
 2. Lofi in `prototypes/<issue>-feature/lofi/` (flows, wireframes, single-file HTML sketches).
 3. Hifi in `prototypes/<issue>-feature/hifi/` using the project UI stack (`PREFERENCES.md`) + mock data, building the shared component library (shared sizes/tokens, no per-screen one-offs) before screens.
-4. Record operator picks/decisions back into the design doc before frontend wiring (hifi prototype code may be quarried, never merged wholesale).
+4. Record operator picks/decisions back into the design doc before frontend wiring.
 Function before polish — a confusing broken flow
 outranks theming every time. Design against personas: every persona's consumption path
 must exist and be satisfying.

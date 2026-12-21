@@ -49,8 +49,8 @@ theater: asking to continue work that is already authorized (never ask permissio
 - **Implementation notes**: every deviation from the plan (edge case forced a different
   approach) gets the what + why in the message of the commit that deviates, as it happens;
   in a squash-merge repository, also in the next handoff record. Design-doc-affecting
-  deviations propose a design-doc update in the same commit, and update tests in the same
-  commit when affected behavior or cited test selectors call for it (never mandate unrelated test edits on doc-only fixes).
+  deviations propose a design-doc update in the same commit, list each deviation for acceptance,
+  and update tests in the same commit when affected behavior or cited test selectors call for it (never mandate unrelated test edits on doc-only fixes).
   Removing a requirement sentence from a design or spec needs a recorded decision ID; changing a spec
   mechanism to match existing code requires a decision within the project's approval gate, not editorial justification.
 - **Output as signal**: when a result surprises you or the operator, treat it as a map gap
