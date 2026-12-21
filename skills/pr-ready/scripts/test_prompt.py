@@ -726,12 +726,17 @@ class ProfilePackTest(unittest.TestCase):
             root = Path(tmp)
             sec_mid = [m["path"] for m in prompt.build_profile_pack(
                 prompt.WorkingTree(ROOT), profile="security_audit", tier="mid")[1]["modules"]]
+            sec_local = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="security_audit", tier="local")[1]["modules"]]
             pr_mods = [m["path"] for m in prompt.build_profile_pack(
                 prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier")[1]["modules"]]
             arch_mods = [m["path"] for m in prompt.build_profile_pack(
                 prompt.WorkingTree(ROOT), profile="arch_inventory", tier="frontier")[1]["modules"]]
-            self.assertIn("prompts/util/static-review.md", sec_mid)
-            self.assertIn("prompts/util/cost-and-design.md", sec_mid)
+            for mods in (sec_mid, sec_local):
+                self.assertIn("prompts/util/static-review.md", mods)
+                self.assertIn("prompts/util/cost-and-design.md", mods)
+                self.assertIn("prompts/skills/native-first.md", mods)
+            self.assertNotIn("skills/failure-forensics/SKILL.md", sec_local)
             self.assertIn("prompts/util/static-review.md", pr_mods)
             self.assertIn("rules/outcome.md", pr_mods)
             self.assertIn("rules/outcome.md", arch_mods)

@@ -27,8 +27,10 @@ selected collaboration mode come from rules/core.md; these checkpoints do not re
   will be confirmed (skill `failure-forensics` §Establish what failed).
 - Before changing shared files, resources, or live processes, identify their owner and
   the likely impact. Apply the existing authority, security, and resource boundaries.
-- For an ambiguous diagnosis, use skill `failure-forensics`; do not force a fixed number
-  of hypotheses.
+- For an ambiguous diagnosis in an authorized investigation, use skill `failure-forensics`
+  without forcing a fixed number of hypotheses; in a static review or read-only audit,
+  trace the supplied evidence and report any cause you cannot establish without editing or
+  running target code.
 - Support a claimed blocker with observed evidence. Do not attempt a prohibited or
   destructive action merely to prove a known permission or safety boundary.
 

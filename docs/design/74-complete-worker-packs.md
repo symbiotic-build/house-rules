@@ -355,8 +355,8 @@ This design does not create a second Warden rollout or assume that staging deplo
 
 ## 10. Decisions
 
-Each item below records the operator's historical choice on 2026-10-07 (see Decision 8 for later
-2026-12-21 role-based exclusions on read-only `auditor` and `reviewer` packs).
+Items 1–7 below record the operator's historical choices on 2026-10-07; Item 8 records the
+2026-12-21 role-based exclusions on read-only `auditor` and `reviewer` packs.
 
 1. **2026-10-07 — One shared home:** writing rules with claim labels, Git rules and priority labels live in separate files under `rules/`.
    Rule text is not copied under `prompts/util/`.
