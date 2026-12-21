@@ -33,11 +33,11 @@ When preparing a handoff, capture consequential near misses caught by chance: wh
 almost went wrong, what caught it, and which gap remains. Use the existing work record
 and link it from the handoff; no separate incident log or entry is needed when there
 is nothing material to preserve. A near miss does not automatically justify a new
-standing rule; follow rules/core.md §Operator correction.
+standing rule; follow rules/operator-assets.md §Operator correction.
 
 ## The bible (repository .agents/rules.md)
 
-Reading order: rules/core.md §Session start. Append settled repo-wide decisions to the bible
+Reading order: rules/session-context.md §Session start. Append settled repo-wide decisions to the bible
 (timing: rules/core.md prime rule 11) so they're never re-litigated: chosen models, rejected
 alternatives (with the evidence), credential-provider locations, owned defaults,
 environment facts that were forgotten twice.

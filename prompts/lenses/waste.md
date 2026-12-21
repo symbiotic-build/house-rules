@@ -23,6 +23,7 @@ Out of scope (owning lens):
 
 @rule house-rules:prompts/util/targeted-lens.md
 @rule house-rules:prompts/util/review-procedure.md
+@rule house-rules:prompts/skills/test-discipline.md
 
 ### Inventories for simplicity and waste
 

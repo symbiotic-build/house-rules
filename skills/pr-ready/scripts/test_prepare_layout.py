@@ -93,10 +93,11 @@ class StructuredLayoutTests(PrepareFixture, unittest.TestCase):
                 self.assertEqual(instructions.count(procedure), 0 if lens == "generic" else 1)
                 if lens == "generic":
                     self.assertIn((source / "prompts/lenses/generic.md").read_text(), instructions)
+                if lens == "waste":
+                    self.assertEqual(instructions.count((source / "prompts/skills/test-discipline.md").read_text()), 1)
         triager = compile_pack("--role", "triager")
-        for rule in ("prompts/util/triage-classes.md", "prompts/skills/test-discipline.md"):
-            with self.subTest(rule=rule):
-                self.assertEqual(triager.count((source / rule).read_text()), 1)
+        self.assertEqual(triager.count((source / "prompts/util/triage-classes.md").read_text()), 1)
+        self.assertEqual(triager.count((source / "prompts/skills/test-discipline.md").read_text()), 0)
 
     def test_file_replaced_by_directory_lists_deleted_file_and_shows_child_whole(self):
         (self.repo / "src/core.py").unlink()

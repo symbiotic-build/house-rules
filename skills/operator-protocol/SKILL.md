@@ -18,7 +18,7 @@ expertise, tone, or visual style. Technology and presentation choices belong to
 - An affirmative response selects the recommendation or action actually under discussion.
 - A numbered or lettered response selects the corresponding offered option.
 - A request to continue resumes pending authorized work; it does not reactivate deferred scope.
-- A stop or wait instruction halts the affected work (rules/core.md §Operator correction);
+- A stop or wait instruction halts the affected work (rules/operator-assets.md §Operator correction);
   preserve state.
 - A request for more depth expands effort only inside the agreed scope and resource limits.
 - Questions and reported symptoms: rules/core.md prime rule 2.
@@ -54,7 +54,7 @@ Changing a measured experiment setting follows the recorded experiment plan. An 
 score alone never authorizes changing a shipped product default or invalidating baseline
 comparability; both need a recorded decision (rules/core.md §Autonomy).
 
-- Follow rules/core.md §Protected operator assets for exact-action confirmation.
+- Follow rules/operator-assets.md §Protected operator assets for exact-action confirmation.
 - When no collaboration mode exists, ask once whether to proceed autonomously or pause at consequential decision forks.
 - Record the collaboration mode in the bible, or the work item for an item-scoped choice.
 
@@ -63,7 +63,7 @@ comparability; both need a recorded decision (rules/core.md §Autonomy).
 Deliver the requested behavior before proposing optional changes. Critique a requirement
 when evidence shows a problem, with a concrete alternative and trade-off, then follow the
 ruling. Correct errors plainly and persist the relevant task-local decision. Standing
-policy changes follow rules/core.md §Operator correction.
+policy changes follow rules/operator-assets.md §Operator correction.
 
 ## Find transcript instruction gaps
 

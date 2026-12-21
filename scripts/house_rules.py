@@ -88,8 +88,10 @@ PROFILE_MARKERS = (("rust", ("Cargo.toml",)), ("typescript", ("package.json", "t
                    ("python", ("pyproject.toml",)), ("svelte", ("svelte.config.js",)),
                    ("specs", ("docs/ENTITIES.json",)))
 REPOSITORY_FIELDS = ("version", "sources", "profiles", "budgets", "checks")
-RULESET_FIELDS = ("version", "context", "checks", "budgets", "profiles")
+RULESET_FIELDS = ("version", "context", "checks", "budgets", "profiles", "pack_profiles")
 PROFILE_FIELDS = ("context", "checks", "budgets")
+PACK_PROFILE_FIELDS = ("description", "universal", "modules", "tier_modules", "include_skill_triggers")
+PACK_TIERS = ("frontier", "mid", "local")
 GLOBAL_FIELDS = ("version", "sources", "budgets")
 BUDGET_FIELDS = ("seconds", "reason")
 
@@ -385,14 +387,48 @@ def check_printable(value, where):
         raise Failure(f"house-rules: {where}: the file holds text that cannot be printed or passed to a program") from None
 
 
+def check_markdown_list(value, field, where):
+    if not isinstance(value, list) or not all(isinstance(p, str) and p.endswith(".md") and not p.startswith("/")
+                                             and ".." not in Path(p).parts for p in value):
+        raise Failure(f"house-rules: {where}: {field} must list Markdown files inside the layer")
+    return value
+
+
 def ruleset_entry(value, where):
     """The context, checks and budgets of a ruleset's top level or one profile entry."""
-    context = value.get("context", [])
-    if not isinstance(context, list) or not all(isinstance(p, str) and p.endswith(".md") and not p.startswith("/")
-                                                and ".." not in Path(p).parts for p in context):
-        raise Failure(f"house-rules: {where}: context must list Markdown files inside the layer")
+    context = check_markdown_list(value.get("context", []), "context", where)
     return {"checks": check_map(value.get("checks", {}), "checks", where),
             "budgets": check_budgets(value.get("budgets", {}), where), "context": context}
+
+
+def check_pack_profiles(profiles, where):
+    """Validate optional compiled prompt pack profiles and model-tier slices."""
+    entries = {}
+    for name, entry in profiles.items():
+        if not re.fullmatch(r"[a-z0-9]+(?:[_-][a-z0-9]+)*", name):
+            raise Failure(f"house-rules: {where}: pack_profiles.{name}: profile name must be snake_case or kebab-case")
+        at = f"{where}: pack_profiles.{name}"
+        known_fields(entry, PACK_PROFILE_FIELDS, at)
+        universal = check_markdown_list(entry.get("universal", []), "universal", at)
+        modules = check_markdown_list(entry.get("modules", []), "modules", at)
+        raw_tiers = entry.get("tier_modules", {})
+        if not isinstance(raw_tiers, dict):
+            raise Failure(f"house-rules: {at}: tier_modules must map each tier to a Markdown file list")
+        tiers = {}
+        for tier, items in raw_tiers.items():
+            if tier not in PACK_TIERS:
+                raise Failure(f"house-rules: {at}: tier_modules.{tier}: allowed tiers: {', '.join(PACK_TIERS)}")
+            tiers[tier] = check_markdown_list(items, f"tier_modules.{tier}", at)
+        triggers = entry.get("include_skill_triggers", False)
+        if not isinstance(triggers, bool):
+            raise Failure(f"house-rules: {at}: include_skill_triggers must be boolean")
+        entries[name] = {"universal": universal, "modules": modules, "tier_modules": tiers,
+                         "include_skill_triggers": triggers}
+        if "description" in entry:
+            if not isinstance(entry["description"], str) or not entry["description"].strip():
+                raise Failure(f"house-rules: {at}: description must be text")
+            entries[name]["description"] = entry["description"]
+    return entries
 
 
 def ruleset(data, where):
@@ -410,7 +446,8 @@ def ruleset(data, where):
             raise Failure(f"house-rules: {where}: profiles.{name}: a profile name is lower kebab case")
         known_fields(entry, PROFILE_FIELDS, f"{where}: profiles.{name}")
         entries[name] = ruleset_entry(entry, f"{where}: profiles.{name}")
-    return {"top": ruleset_entry(value, where), "profiles": entries}
+    pack_profiles = check_pack_profiles(check_map(value.get("pack_profiles", {}), "pack_profiles", where), where)
+    return {"top": ruleset_entry(value, where), "profiles": entries, "pack_profiles": pack_profiles}
 
 
 def global_path():
