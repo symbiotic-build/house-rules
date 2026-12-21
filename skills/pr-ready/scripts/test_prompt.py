@@ -629,7 +629,7 @@ class ProfilePackTest(unittest.TestCase):
             self.assertTrue(pack_b.endswith(b"\n\n"))
             self.assertEqual(man_a["tasks"][0]["sha256"], hashlib.sha256(task_a.read_bytes()).hexdigest())
             self.assertEqual(man_b["tasks"][0]["sha256"], hashlib.sha256(task_b.read_bytes()).hexdigest())
-            self.assertLess(text_a.index("## Repository context: .agents/rules.md"),
+            self.assertLess(text_a.index("Repository rules (<target>/.agents/rules.md at "),
                             text_a.index("# Task Alpha"))
 
     def test_profile_cli_nested_exclude_list_refusal_and_agents_base_triggers(self):
@@ -661,13 +661,85 @@ class ProfilePackTest(unittest.TestCase):
 
         agents, man_ag = prompt.build_profile_pack(
             prompt.WorkingTree(ROOT), profile="agents_base", tier="frontier")
+        ag_text = agents.decode("utf-8")
         ag_paths = [m["path"] for m in man_ag["modules"]]
-        self.assertIn("## Available skills and task rules (load only when triggered)", agents.decode("utf-8"))
+        self.assertIn("## Instruction precedence", ag_text)
+        self.assertIn("- Repository instructions and explicit operator choices override House Rules when they conflict.", ag_text)
+        self.assertIn("## Available skills and task rules (load only when triggered)", ag_text)
         for mandatory in ("rules/core.md", "rules/outcome.md", "rules/delivery.md", "rules/writing.md",
                           "rules/git.md", "rules/priority-labels.md", "rules/session-writing.md"):
             self.assertIn(mandatory, ag_paths)
         self.assertNotIn("rules/session-context.md", ag_paths)
         self.assertEqual([m["section"] for m in man_ag["modules"]][-1], "triggers")
+
+    def test_profile_pack_preserves_target_rules_task_boundaries_and_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target"
+            target.mkdir()
+            (target / ".agents").mkdir()
+            (target / ".agents" / "rules.md").write_text("    indented code block\n", encoding="utf-8")
+            (target / "AGENTS.md").write_text("   \n", encoding="utf-8")
+            (target / "CONTEXT.md").write_text("SECRET CONTEXT SHOULD NOT APPEAR\n", encoding="utf-8")
+            empty_target = root / "empty-target"
+            empty_target.mkdir()
+            (empty_target / "README.md").write_text("hi\n", encoding="utf-8")
+            for repo in (target, empty_target):
+                for git_args in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"],
+                                 ["config", "user.email", "test@example.com"], ["add", "."],
+                                 ["commit", "-qm", "init"]):
+                    subprocess.run(["git", *git_args], cwd=repo, check=True, stdin=subprocess.DEVNULL)
+
+            task1 = root / "task1.md"
+            task2 = root / "task2.md"
+            task1.write_bytes(b"First paragraph without newline")
+            task2.write_bytes(b"Second task")
+            with prompt.Commit(target, "HEAD") as tc, prompt.Commit(empty_target, "HEAD") as ec:
+                pack, man = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="edit_and_test", tier="frontier",
+                    tasks=[(str(task1), "first"), (str(task2), "second")], target=tc)
+                empty_pack, _ = prompt.build_profile_pack(
+                    prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier", target=ec)
+
+            text = pack.decode("utf-8")
+            self.assertIn("    indented code block\n", text)
+            self.assertIn("Repository rules (<target>/AGENTS.md at ", text)
+            self.assertNotIn("SECRET CONTEXT SHOULD NOT APPEAR", text)
+            self.assertIn("First paragraph without newline\n\nSecond task\n", text)
+            self.assertEqual(man["tasks"][0]["bytes"], len(b"First paragraph without newline"))
+            self.assertEqual(man["tasks"][0]["sha256"], hashlib.sha256(b"First paragraph without newline").hexdigest())
+            self.assertIn("rules/operator-assets.md", [m["path"] for m in man["modules"]])
+            self.assertIn("Repository rules: this repository has no rules of its own.\n", empty_pack.decode("utf-8"))
+
+            pr_mods = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier")[1]["modules"]]
+            arch_mods = [m["path"] for m in prompt.build_profile_pack(
+                prompt.WorkingTree(ROOT), profile="arch_inventory", tier="frontier")[1]["modules"]]
+            self.assertIn("rules/outcome.md", pr_mods)
+            self.assertIn("rules/outcome.md", arch_mods)
+
+            PromptTest().assert_failure(
+                PromptTest().run_prompt("--profile", "security_audit", "--target", str(target), "--no-target"),
+                "--no-target",
+            )
+            PromptTest().assert_failure(
+                PromptTest().run_prompt("--profile", "security_audit", "--out", str(root / "out")),
+                "--rev",
+            )
+            other_repo = root / "other-hr"
+            shutil.copytree(ROOT / "prompts", other_repo / "prompts")
+            shutil.copytree(ROOT / "rules", other_repo / "rules")
+            (other_repo / "skills" / "pr-ready" / "scripts").mkdir(parents=True)
+            (other_repo / "skills" / "pr-ready" / "scripts" / "prompt.py").write_text("# stale\n", encoding="utf-8")
+            alt_man = root / "alt-manifest.json"
+            cli = PromptTest().run_prompt(
+                "--profile", "security_audit", "--repo", str(other_repo), "--manifest", str(alt_man),
+            )
+            self.assertEqual(cli.returncode, 0, cli.stderr)
+            self.assertEqual(
+                json.loads(alt_man.read_text())["compiler"]["sha256"],
+                hashlib.sha256((ROOT / "skills/pr-ready/scripts/prompt.py").read_bytes()).hexdigest(),
+            )
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@
         "rules/priority-labels.md"
       ],
       "modules": [
+        "rules/outcome.md",
         "prompts/util/review-bar.md",
         "prompts/util/finding-rules.md",
         "prompts/util/cost-defect.md",
@@ -71,6 +72,7 @@
       "modules": [
         "rules/outcome.md",
         "rules/git.md",
+        "rules/operator-assets.md",
         "prompts/util/external-writes.md",
         "prompts/skills/code-canon.md",
         "prompts/skills/rust-canon.md",
@@ -101,6 +103,7 @@
         "rules/priority-labels.md"
       ],
       "modules": [
+        "rules/outcome.md",
         "prompts/skills/code-canon.md",
         "prompts/skills/native-first.md",
         "prompts/skills/test-discipline.md",

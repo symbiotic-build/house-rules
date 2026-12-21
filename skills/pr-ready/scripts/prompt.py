@@ -79,6 +79,11 @@ class WorkingTree:
         data = path.read_bytes()
         return data, {"path": name, **fingerprint(data)}
 
+    def compiler(self):
+        """Fingerprint the running compiler file for working-tree previews."""
+        data = Path(__file__).read_bytes()
+        return {"path": COMPILER, **fingerprint(data)}
+
 
 class Commit:
     """Read only requested regular files through one replacement-protected batch."""
@@ -455,18 +460,23 @@ def structured_task(data):
 
 
 def extract_skill_triggers(index_text):
-    """Extract a flat 1-hop trigger list from INDEX.md's 'Load when the task needs it' section."""
-    if "## Load when the task needs it" not in index_text:
-        return ""
-    body = index_text.split("## Load when the task needs it", 1)[1].split("\n## ", 1)[0]
-    rows = []
-    for line in body.splitlines():
-        match = re.match(r"^- ([^:]+): load \[([^]]+)\]\(([^)]+)\)\.$", line.strip())
-        if match:
-            rows.append(f"- {match.group(1)}: `{match.group(3)}` ({match.group(2)})")
-    if not rows:
-        return ""
-    return "## Available skills and task rules (load only when triggered)\n\n" + "\n".join(rows) + "\n"
+    """Extract canonical INDEX.md precedence rules and 1-hop trigger list."""
+    sections = []
+    if "## Always load" in index_text:
+        preamble = index_text.split("## Always load", 1)[0]
+        precedence = [line.strip() for line in preamble.splitlines() if line.strip().startswith("- ")]
+        if precedence:
+            sections.append("## Instruction precedence\n\n" + "\n".join(precedence))
+    if "## Load when the task needs it" in index_text:
+        body = index_text.split("## Load when the task needs it", 1)[1].split("\n## ", 1)[0]
+        rows = []
+        for line in body.splitlines():
+            match = re.match(r"^- ([^:]+): load \[([^]]+)\]\(([^)]+)\)\.$", line.strip())
+            if match:
+                rows.append(f"- {match.group(1)}: `{match.group(3)}` ({match.group(2)})")
+        if rows:
+            sections.append("## Available skills and task rules (load only when triggered)\n\n" + "\n".join(rows))
+    return "\n\n".join(sections) + "\n" if sections else ""
 
 
 def flatten_relative_links(text):
@@ -524,21 +534,6 @@ def compile_profile_modules(expansion, paths, excluded, section_name, module_ent
         if text:
             blocks.append(text.encode("utf-8"))
     return blocks
-
-
-def profile_target_rules(source):
-    """Emit repository-local rules cleanly only when present (no empty placeholder banner)."""
-    parts = []
-    files = []
-    for path in (".agents/rules.md", "AGENTS.md", "CONTEXT.md"):
-        selected = source.read(path, optional=True)
-        if selected is not None:
-            data, entry = selected
-            text = data.decode("utf-8").strip()
-            if text:
-                parts.append(f"## Repository context: {path}\n\n{text}".encode("utf-8"))
-                files.append(entry)
-    return (b"\n\n".join(parts) + b"\n" if parts else b""), {"commit": source.revision, "files": files}
 
 
 PACKS_MANIFEST = "prompts/packs.json"
@@ -627,36 +622,32 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
         non_task_parts.append(b"\n\n".join(universal_blocks))
     if task_blocks:
         non_task_parts.append(b"\n\n".join(task_blocks))
-    prefix_bytes = b"\n\n".join(non_task_parts) + b"\n" if non_task_parts else b""
+    prefix_bytes = ending(b"\n\n".join(non_task_parts))
 
     target_info = None
     doc_manifest = None
+    emitted_parts = [prefix_bytes] if prefix_bytes else []
     if target is not None:
         if isinstance(source, Commit) and target.repo.resolve() == source.repo.resolve():
             target.batch_owner = source.batch_owner
-        repo_bytes, target_info = profile_target_rules(target)
-        if repo_bytes:
-            non_task_parts.append(repo_bytes.rstrip(b"\n"))
+        repo_bytes, target_info = target_rules(target)
+        emitted_parts.append(ending(repo_bytes))
         context = documentation_context(source, target, assignment, base=target_base, plan=plan)
         if context is not None:
             doc_manifest = {k: v for k, v in context.items() if k != "content"}
-            non_task_parts.append(documentation_part(context).rstrip(b"\n"))
+            emitted_parts.append(ending(documentation_part(context)))
     elif assignment is not None:
         raise PromptError("documentation assignment requires --target")
 
-    base_bytes = (b"\n\n".join(non_task_parts) + b"\n") if non_task_parts else b""
     task_manifest = []
-    task_blobs = []
     for file, name in tasks:
         data = Path(file).read_bytes()
         data.decode("utf-8")
         task_manifest.append({"source": logical_source(name), **fingerprint(data)})
         if data:
-            task_blobs.append(data)
+            emitted_parts.append(ending(data))
 
-    join_parts = [base_bytes] if base_bytes else []
-    join_parts.extend(task_blobs)
-    pack = b"\n".join(join_parts) if join_parts else b""
+    pack = b"\n".join(emitted_parts)
     if budget_bytes is not None:
         if type(budget_bytes) is not int or budget_bytes < 0:
             raise PromptError("pack byte budget must be a nonnegative integer")
@@ -664,7 +655,7 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
             raise PromptError(
                 f"D25 complete pack requires {len(pack)} UTF-8 bytes; available budget is {budget_bytes}")
 
-    _, compiler_entry = source.read(COMPILER)
+    compiler_entry = source.compiler()
     manifest = {
         "format": 2,
         "mode": "profile",
@@ -836,12 +827,16 @@ def main(argv=None):
         if args.profile is not None:
             if args.role is not None or args.lens is not None or args.file is not None or args.session:
                 raise PromptError("--profile cannot be combined with --role, --lens, --session, or an entry file")
+            if args.target is not None and args.no_target:
+                raise PromptError("--target and --no-target are mutually exclusive")
             if args.list and (args.out is not None or args.manifest is not None):
                 raise PromptError("--list cannot be combined with --out or --manifest")
             if (args.target_rev is not None or args.target_base is not None) and args.target is None:
                 raise PromptError("--target-rev and --target-base require --target")
             if args.out is not None and args.manifest is not None:
                 raise PromptError("--out and --manifest are mutually exclusive")
+            if args.out is not None and args.rev is None:
+                raise PromptError("--out requires --rev for dispatch publication")
             with ExitStack() as stack:
                 repo_root = Path(args.repo) if args.repo is not None else ROOT
                 source = (stack.enter_context(Commit(repo_root, args.rev))
