@@ -145,5 +145,5 @@ When `--target` points to a repository with both `docs/ENTITIES.json` and
 `docs/DOCUMENTS.json`, mandatory documentation context runs the same checker contract: supply
 `--assignment <file>` (and `--target-base <rev>` whenever `--reviewers` sets a review plan or
 `--profile pr_review` runs, where the review plan defaults to `generalist-a` unless `--reviewers`
-overrides it), and `rules/specifications.md` is included automatically before the selected
-documentation context.
+overrides it), and `rules/specifications.md` is included automatically (and cannot be excluded
+via `--exclude`) before the selected documentation context.

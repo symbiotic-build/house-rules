@@ -24,13 +24,14 @@
         "mid": [
           "skills/reasoning-moves/SKILL.md",
           "prompts/util/review-bar.md",
-          "prompts/util/cost-and-design.md"
+          "prompts/util/cost-and-design.md",
+          "prompts/skills/native-first.md"
         ],
         "local": [
           "skills/reasoning-moves/SKILL.md",
-          "skills/failure-forensics/SKILL.md",
           "prompts/util/review-bar.md",
-          "prompts/util/cost-and-design.md"
+          "prompts/util/cost-and-design.md",
+          "prompts/skills/native-first.md"
         ]
       }
     },

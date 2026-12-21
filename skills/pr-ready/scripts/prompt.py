@@ -636,6 +636,8 @@ def build_profile_pack(source, *, profile, tier="frontier", includes=(), exclude
         emitted_parts.append(ending(repo_bytes))
         context = documentation_context(source, target, assignment, base=target_base, plan=plan)
         if context is not None:
+            if "rules/specifications.md" in excluded:
+                raise PromptError("cannot exclude rules/specifications.md when mandatory documentation is selected")
             spec_blocks = compile_profile_modules(
                 expansion, ("rules/specifications.md",), excluded, "documentation", module_entries)
             for block in spec_blocks:

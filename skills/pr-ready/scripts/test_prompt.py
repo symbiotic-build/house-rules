@@ -797,12 +797,21 @@ class ProfilePackTest(unittest.TestCase):
                     prompt.build_profile_pack(
                         prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier",
                         target=rc, assignment=assign.read_bytes())
+                with self.assertRaisesRegex(prompt.PromptError, "--exclude|cannot exclude"):
+                    prompt.build_profile_pack(
+                        prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier",
+                        excludes=["rules/specifications.md"],
+                        target=rc, assignment=assign.read_bytes(), target_base=base_rev)
                 reg_pack, reg_man = prompt.build_profile_pack(
                     prompt.WorkingTree(ROOT), profile="pr_review", tier="frontier",
                     target=rc, assignment=assign.read_bytes(), target_base=base_rev)
+            reg_text = reg_pack.decode("utf-8")
+            spec_payload = prompt.flatten_relative_links(
+                (ROOT / "rules/specifications.md").read_text(encoding="utf-8")
+            ).strip()
             self.assertIn("rules/specifications.md", [m["path"] for m in reg_man["modules"]])
-            self.assertIn("# Specification rules", reg_pack.decode("utf-8"))
-            self.assertIn("# Mandatory documentation context", reg_pack.decode("utf-8"))
+            self.assertIn(spec_payload, reg_text)
+            self.assertLess(reg_text.index(spec_payload), reg_text.index("# Mandatory documentation context"))
 
 
 if __name__ == "__main__":

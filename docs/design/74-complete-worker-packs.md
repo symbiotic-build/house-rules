@@ -70,9 +70,11 @@ Historical lane-load reports from earlier design revisions are not new runtime e
 ### 4.1 One owner for shared rules
 
 `DECISION` The operator chose “one place for everything” on 2026-10-07.
-Rules every agent needs become separate, clearly organized files under `rules/`.
+Shared rules live in separate, clearly organized files under `rules/`, with role-based loading
+per Decision 8 (`rules/writing.md` and `rules/priority-labels.md` on every role; `rules/git.md`
+on writing, authoring, and triage roles, omitted on read-only `auditor` and `reviewer` packs).
 Sessions and subagents load those files through the House Rules index.
-Warden role prompts include those files with `@rule house-rules:rules/<file>.md` lines.
+Warden role prompts include the role's applicable files with `@rule house-rules:rules/<file>.md` lines.
 
 The proposed shared owners are:
 
@@ -353,12 +355,13 @@ This design does not create a second Warden rollout or assume that staging deplo
 
 ## 10. Decisions
 
-Each item records the operator's choice on 2026-10-07.
+Each item below records the operator's historical choice on 2026-10-07 (see Decision 8 for later
+2026-12-21 role-based exclusions on read-only `auditor` and `reviewer` packs).
 
 1. **2026-10-07 — One shared home:** writing rules with claim labels, Git rules and priority labels live in separate files under `rules/`.
    Rule text is not copied under `prompts/util/`.
 2. **2026-10-07 — Load shared rules for every agent:** sessions and subagents load shared rules through the House Rules index.
-   Warden role prompts include the canonical files with `@rule house-rules:rules/<file>.md` lines.
+   Warden role prompts include the canonical files with `@rule house-rules:rules/<file>.md` lines (superseded for `rules/git.md` on read-only `auditor` and `reviewer` packs by Decision 8).
 3. **2026-10-07 — Keep session rules separate:** instructions for talking to the operator, formatting questions and running lanes stay in their own files.
    Warden role prompts do not include those files.
 4. **2026-10-07 — Normal lane sessions:** lane workers use the operator's normal Codex home with the House Rules block, skills and guardian escalation path.
