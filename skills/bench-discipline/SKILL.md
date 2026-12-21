@@ -65,8 +65,10 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
 - When drift, setup failure, or a configuration error affects a run, identify the affected
   measurements, record their validity limits, and repeat only the comparisons whose evidence
   is no longer usable. Never silently fall back from a failing experimental arm to a
-  degraded or baseline arm and continue paid execution; abort immediately, preserve the
-  original artifacts, and record the failure.
+  degraded or baseline arm and continue paid execution; abort the failing arm immediately,
+  withhold unstarted queued launches for that arm, handle any separate progressing paid work
+  under [rules/delivery.md §Verification](../../rules/delivery.md#verification), and preserve
+  the original artifacts and the correction.
 
 ## Measurement and uncertainty
 
@@ -106,13 +108,32 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
 - Start with existing artifacts, a single-item probe, or a small smoke workload when it
   can answer the question. Scale when the next run provides decision-relevant evidence,
   including confirmation of a null result or a correctness check.
-- **Mandatory $0 pre-flight trial and fail-fast harness gate:** Every benchmark fixture,
-  workspace, and required tool or index build in a wave must pass `$0` verification
-  (exit `0` plus verified non-empty required artifacts such as repository indexes) and a
-  small end-to-end pilot before any paid fan-out starts. Any runtime setup, index, or
-  harness failure in an experimental arm must fail-fast and abort rather than silently
-  falling back to a degraded or baseline arm while continuing to spend paid API or
-  subscription tokens.
+- **Progressive ramp-up with mandatory post-pass physical inspection (benchmarks, evaluations, and tuning sweeps):**
+  Design every paid campaign harness to **reuse** valid prior-stage outputs so zero completed
+  work is wasted, and advance strictly through four gated stages (keeping measured performance
+  run concurrency/serialization rules in [rules/delivery.md §Parallel work](../../rules/delivery.md#parallel-work)):
+  1. **Stage 0 — `$0` Pre-Flight Verification (`100%` of target fixtures) + Inspection:**
+     Verify setup, tool/index health (exit `0` plus verified non-empty required artifacts such
+     as repository indexes), offline dependencies, prompt/config hashes, and harness wiring
+     across **every** target fixture at `$0` before spending any money, and physically inspect
+     the `$0` outputs (never trust dataset or fixture names). Under the **hard fail-fast gate**,
+     any setup, index, or tool failure in an experimental arm aborts that launch immediately
+     and withholds queued work for that arm (handling any separate progressing paid work under
+     [rules/delivery.md §Verification](../../rules/delivery.md#verification))—never silently fall
+     back to a degraded or baseline arm and keep burning paid API or subscription tokens.
+  2. **Stage 1 — Tiny Trial Pass (`1–2` items) + Mandatory Post-Pass Physical Inspection:**
+     Run only `1–2` items end-to-end (reusing valid trial outputs), then **stop and physically
+     inspect** raw outputs, tool traces, timings, spend, error logs, and actual model writings
+     or diffs—never relying on regex checks or aggregate pass counts alone.
+  3. **Stage 2 — Small Chunk (`~4–6` items) + Post-Pass Inspection:** Only after Stage 1 passes
+     physical inspection, run a small chunk (`~4–6` items, reusing Stage 1 results) and
+     re-inspect anomalies, setup error rate, variance, and actual raw outputs. Any unexpected
+     setup/tool failure or suspicious pattern triggers a **hard stop** (withholding queued
+     launches and handling progressing runs under [rules/delivery.md §Verification](../../rules/delivery.md#verification))
+     before scaling.
+  4. **Stage 3 — Progressive Parallelization (Chunked Ramp-Up):** Increase batch size and
+     parallelism progressively across chunks with physical inspection checkpoints between
+     chunks (reusing valid prior results)—never launch a full fan-out cold.
 - Reuse valid compatible artifacts and resume completed stages. A planned independent
   replicate is new evidence, not redundant work. Inspect in-flight work before launching
   duplicates; obey the approved concurrency and stop conditions. Paid runs may run in
@@ -122,11 +143,17 @@ Retrieval evaluations also apply the [retrieval rules](references/retrieval-eval
 - Validate a judge or grader against its specification and representative source-backed
   examples before trusting it. Inspect relevant raw traces when aggregate results are
   surprising; use `failure-forensics` for an unexplained failure or regression.
-- **No regex-only evaluation of writing or factualization quality:** Never treat regex or
-  literal token counts (such as `"I think"` matches or `` `FACT` `` tag counts) as proof
-  of prose, reasoning, or factualization quality. Require direct qualitative inspection of
-  actual raw model outputs or exports—alongside substantive rubric grading validated
-  against real responses when automated scoring is used.
+- **No regex or keyword-matching gates on unstructured model outputs:** Regexes, substring
+  scans, and keyword or tag counts (such as `"I think"` matches or `` `FACT` `` counts) are
+  **forbidden** as validation or acceptance gates on unstructured model outputs (prose
+  quality, factualization, hedging, reasoning quality, hallucination claims, or review
+  thoroughness). Every automated evaluation gate must use either:
+  1. **Structured validated output:** an explicit machine-readable contract (such as JSON
+     schema validation, compiler/test exit codes, or strict parser headers), **or**
+  2. **Model-based judge or pairwise ranking:** including cheap or `$0` local tiny judge
+     models, calibrated against representative source-backed examples—always paired with
+     direct physical inspection of exported raw model outputs, diffs, and traces during
+     Stage 1 and Stage 2 trials.
 - Use current provider units and pricing for estimates, and distinguish estimated cost
   from billed cost.
 
