@@ -168,6 +168,6 @@
       "omit": ["rules/writing.md", "rules/priority-labels.md"]},
     "checker": {"role": "checker", "access": "read-only", "tool_profile": "review"},
     "independent-auditor": {"profile": "independent_audit", "access": "read-only", "tool_profile": "review"},
-    "plain": {"profile": "plain", "access": "task", "tool_profile": null}
+    "plain": {"profile": "plain", "access": "task", "tool_profile": "coding"}
   }
 }

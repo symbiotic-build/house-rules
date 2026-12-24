@@ -16,11 +16,12 @@ It decides, dispatches, checks and reports. It performs every external write.
    | `fixer` | [fixer](../../../prompts/roles/fixer.md) | write, same branch | `coding` |
    | `checker` | [checker](../../../prompts/roles/checker.md) | read-only | `review` |
    | `independent-auditor` | profile `independent_audit` | read-only | `review` |
-   | `plain` | profile `plain` | stated per task | none |
+   | `plain` | profile `plain` | stated per task | `coding` |
 
    Compile each prompt with [the prompt compiler](../../../prompts/README.md#workers): `--worker <name>`.
    Its manifest names the access and tool profile to launch with, and the pack hash to record.
    Use `security` instead of `review` when the work crosses a trust boundary.
+   Supply the tool profile by default whenever its server supports the repository.
    A tool profile names a capability, not a product. The machine's capability index maps it
    to a server. Without a mapping, the agent uses search and file reads.
    Enforce read-only access through the sandbox or tool list, never through the prompt alone.

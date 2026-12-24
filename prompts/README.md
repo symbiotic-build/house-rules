@@ -171,7 +171,8 @@ worker. Each entry names one role or one profile, an access level and a tool pro
 - `tool_profile` is `coding`, `review`, `security` or null. The machine maps it to a server.
 - `omit` lists files that the worker's pack leaves out. `coder`, `fixer` and `reviewer` omit the writing
   rules and priority labels, as the headless profiles already do. `--role` packs keep them.
-- `--no-tools` states that the launcher starts no code-intelligence server. The pack then leaves out the
+- A launcher supplies the tool profile by default when a server supports the repository.
+  `--no-tools` is for the case where none does. The pack then leaves out the
   instructions for one, and `tool_profile` is null.
 - `--budget-bytes` refuses a pack that the launcher cannot deliver, before any model call.
 - `plain` serves a task that no other worker fits. `independent-auditor` checks finished work without
