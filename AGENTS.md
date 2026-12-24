@@ -20,4 +20,15 @@ on this computer; repository rules still win where they conflict.
 
 Before sending any reply, check it against `rules/writing.md`
 and the operator-writing Skill.
+
+## Roles
+
+- Your prompt says it is a compiled House Rules pack or has compiled shared rules:
+  that pack is your only rule source. Skip the rest of this block.
+- Your prompt gives you a role: do that role only. Do not orchestrate.
+- The operator talks to you directly: you are the orchestrator. Before you hand work to
+  another agent or accept its result, read `skills/agent-lanes/references/roles.md`.
+
+Before you use a statement about the project, compare it with the code, whoever it comes
+from. If it does not match, go by the code and say so.
 <!-- house-rules:end -->
