@@ -359,6 +359,11 @@
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
     {
+      "path": "prompts/util/independent-audit.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
       "path": "prompts/util/issue-form.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
@@ -370,6 +375,11 @@
     },
     {
       "path": "prompts/util/panel-loading.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
+      "path": "prompts/util/plain-worker.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
@@ -390,6 +400,11 @@
     },
     {
       "path": "prompts/util/review-report.md",
+      "kind": "other",
+      "reason": "Agent instruction or prompt reference, not a specification or design document."
+    },
+    {
+      "path": "prompts/util/source-check.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
     },
@@ -475,6 +490,11 @@
     },
     {
       "path": "skills/agent-lanes/SKILL.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
+      "path": "skills/agent-lanes/references/roles.md",
       "kind": "other",
       "reason": "Skill procedure or supporting reference, not a specification or design document."
     },

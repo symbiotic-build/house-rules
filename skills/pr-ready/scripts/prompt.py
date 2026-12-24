@@ -383,7 +383,7 @@ def documentation_part(context):
 
 
 def build_pack(source, *, role=None, lens=None, includes=(), tasks=(), target=None, omit_shared_rules=False,
-               assignment=None, budget_bytes=None, target_base=None, plan=None, structured=False):
+               assignment=None, budget_bytes=None, target_base=None, plan=None, structured=False, excludes=()):
     """Assemble revision, role, lens, extras, repository rules and literal tasks in order."""
     if target is not None and target.repo.resolve() == source.repo.resolve():
         # Different revisions in one repository still use one batch process.
@@ -391,7 +391,7 @@ def build_pack(source, *, role=None, lens=None, includes=(), tasks=(), target=No
     compiler = source.compiler()
     manifest = {"format": 1, "compiler": compiler, "house_rules_revision": source.revision,
                 "files": [], "parts": [], "skipped_repeats": [], "omitted_shared_rules": [], "target": None}
-    expansion = Expansion(source, omit_shared_rules)
+    expansion = Expansion(source, omit_shared_rules, excludes)
     structured = structured or any(structured_task(Path(file).read_bytes()) for file, _ in tasks)
     parts = [f"House Rules revision: {source.revision}\n".encode()]
     lens_index = None
@@ -551,7 +551,7 @@ def load_pack_profiles(source):
         raise PromptError(f"invalid {PACKS_MANIFEST}: {exc}") from exc
     if not isinstance(parsed, dict) or parsed.get("version") != 1:
         raise PromptError(f"{PACKS_MANIFEST}: version must be 1")
-    unknown_top = sorted(set(parsed) - {"version", "pack_profiles"})
+    unknown_top = sorted(set(parsed) - {"version", "pack_profiles", "workers"})
     if unknown_top:
         raise PromptError(f"{PACKS_MANIFEST}: unknown field {unknown_top[0]}")
     profiles = parsed.get("pack_profiles")
@@ -585,6 +585,30 @@ def load_pack_profiles(source):
         if not isinstance(triggers, bool):
             raise PromptError(f"{PACKS_MANIFEST}: pack_profiles.{pname}.include_skill_triggers must be boolean")
     return profiles
+
+
+WORKER_ACCESS = ("read-only", "write", "task")
+TOOL_PROFILES = ("coding", "review", "security", None)
+# Instructions that only help when the launcher supplies the worker's tool profile.
+TOOL_RULES = "prompts/util/code-intel-review.md"
+
+
+def load_worker(source, name):
+    """One worker's prompt, access and tool profile: what a dispatcher or harness needs to start it."""
+    load_pack_profiles(source)
+    workers = json.loads(source.read(PACKS_MANIFEST)[0].decode("utf-8")).get("workers", {})
+    if not isinstance(workers, dict) or name not in workers:
+        available = ", ".join(sorted(workers)) if isinstance(workers, dict) else ""
+        raise PromptError(f"unknown worker {name!r}; available: {available or 'none'}")
+    entry = workers[name]
+    omit = entry.get("omit", []) if isinstance(entry, dict) else None
+    if (not isinstance(omit, list) or not all(isinstance(path, str) for path in omit) or
+            set(entry) - {"omit"} not in ({"role", "access", "tool_profile"}, {"profile", "access", "tool_profile"}) or
+            entry["access"] not in WORKER_ACCESS or entry["tool_profile"] not in TOOL_PROFILES):
+        raise PromptError(f"{PACKS_MANIFEST}: workers.{name} needs role or profile, access and tool_profile")
+    for path in omit:
+        source.read(path)  # A renamed file must fail here, not silently return to the pack.
+    return entry
 
 
 def build_profile_pack(source, *, profile, tier="frontier", includes=(), excludes=(),
@@ -816,7 +840,7 @@ def main(argv=None):
     parser.add_argument("--preparer-context", help=argparse.SUPPRESS)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--session", action="store_true")
-    for option in ("rev", "repo", "role", "lens", "profile", "target", "target-rev", "target-base", "out", "manifest", "assignment"):
+    for option in ("rev", "repo", "role", "lens", "profile", "worker", "target", "target-rev", "target-base", "out", "manifest", "assignment"):
         parser.add_argument("--" + option)
     parser.add_argument("--tier", choices=PROFILE_TIERS)
     parser.add_argument("--exclude", action="append", default=[])
@@ -826,6 +850,7 @@ def main(argv=None):
     parser.add_argument("--task", dest="tasks", action=TaskOption)
     parser.add_argument("--task-source", dest="tasks", action=TaskOption)
     parser.add_argument("--no-target", action="store_true")
+    parser.add_argument("--no-tools", action="store_true", help="the launcher supplies no code-intelligence server")
     try:
         argv = list(sys.argv[1:] if argv is None else argv)
         # argparse actions see values, not intervening options: validate adjacency first.
@@ -842,6 +867,18 @@ def main(argv=None):
         for option in ("rev", "repo", "profile", "target", "target_rev", "target_base", "out", "manifest", "assignment"):
             if getattr(args, option) == "":
                 raise PromptError("--" + option.replace("_", "-") + " must not be empty")
+        worker, omitted = None, []
+        if args.no_tools and args.worker is None:
+            raise PromptError("--no-tools requires --worker")
+        if args.worker is not None:
+            if args.role is not None or args.profile is not None or args.file is not None or args.session:
+                raise PromptError("--worker cannot be combined with --role, --profile, --session, or an entry file")
+            if args.rev is None:
+                raise PromptError("--worker requires --rev")
+            with Commit(args.repo if args.repo is not None else ROOT, args.rev) as packs:
+                worker = load_worker(packs, args.worker)
+            args.role, args.profile = worker.get("role"), worker.get("profile")
+            omitted = [*worker.get("omit", []), *([TOOL_RULES] if args.no_tools else [])]
         if args.profile is not None:
             if args.role is not None or args.lens is not None or args.file is not None or args.session:
                 raise PromptError("--profile cannot be combined with --role, --lens, --session, or an entry file")
@@ -867,7 +904,7 @@ def main(argv=None):
                           if args.target is not None else None)
                 output, manifest = build_profile_pack(
                     source, profile=args.profile, tier=args.tier or "frontier",
-                    includes=args.include, excludes=args.exclude, tasks=args.tasks or (),
+                    includes=args.include, excludes=[*args.exclude, *omitted], tasks=args.tasks or (),
                     target=target, assignment=Path(args.assignment).read_bytes() if args.assignment else None,
                     target_base=args.target_base, plan=review_plan(args.reviewers) if args.reviewers else None,
                     budget_bytes=args.budget_bytes)
@@ -900,7 +937,7 @@ def main(argv=None):
                                                   tasks=args.tasks or (), target=target, omit_shared_rules=args.session,
                                                   assignment=Path(args.assignment).read_bytes() if args.assignment else None,
                                                   budget_bytes=args.budget_bytes, target_base=args.target_base,
-                                                  plan=review_plan(args.reviewers) if args.reviewers else None)
+                                                  excludes=omitted, plan=review_plan(args.reviewers) if args.reviewers else None)
                     used = [e["path"] for e in manifest["files"]]
                 else:
                     compiler = source.compiler() if args.rev is not None else None
@@ -913,6 +950,10 @@ def main(argv=None):
                                 "files": expansion.files, "parts": [], "target": None,
                                 "omitted_shared_rules": expansion.omitted, "skipped_repeats": expansion.repeats,
                                 "pack": fingerprint(output)}
+        if worker is not None:
+            manifest["worker"] = {"name": args.worker, "access": worker["access"],
+                                  "tool_profile": None if args.no_tools else worker["tool_profile"],
+                                  "omitted": omitted}
         # Close and check every Git reader before any output is written.
         if args.list:
             output = "".join(path + "\n" for path in used).encode()
