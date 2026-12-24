@@ -48,9 +48,13 @@ Current baseline locations are:
 |---|---|---|
 | Claude Code | `$CLAUDE_CONFIG_DIR/CLAUDE.md`, default `~/.claude/CLAUDE.md` | `$CLAUDE_CONFIG_DIR/skills/`, default `~/.claude/skills/` |
 | Codex | `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `~/.agents/skills/` |
+| Antigravity | `~/.gemini/config/AGENTS.md` | `~/.agents/skills/` (Antigravity also scans `~/.gemini/config/skills/`, which wins; do not install there) |
 | Kimi Code | `$KIMI_CODE_HOME/AGENTS.md`, default `~/.kimi-code/AGENTS.md` | `~/.agents/skills/` (Kimi also scans `$KIMI_CODE_HOME/skills/`; do not install there) |
 
-Verified 2026-09-28 with Claude Code 2.1, Codex CLI 0.153 and Kimi Code 0.41. `~` means
+Verified 2026-09-28 with Claude Code 2.1, Codex CLI 0.153 and Kimi Code 0.41. The Antigravity
+row follows its vendor documentation as read on 2026-12-24; discovery in a session is not yet verified.
+Antigravity adds up every global rule file, so install either the managed block or the House Rules
+plugin, never both. It gets no session-context hook, so its sessions read the rules from the block. `~` means
 the real home directory of the operating-system user running the agent. Use native
 Windows paths for Windows-native agents. Recheck these baselines against current vendor
 documentation during installation.
@@ -83,7 +87,7 @@ A product may run with several configuration homes, for example Codex accounts l
 with different `CODEX_HOME` folders. Find each one: ask the operator and check launchers,
 shell aliases and wrapper apps that set the variable. A folder is a Codex home only if it
 contains `config.toml` or `auth.json`. Every home gets its own managed block, override
-check and receipt. `~/.agents/skills/` is shared by all Codex homes and Kimi: install it
+check and receipt. `~/.agents/skills/` is shared by all Codex homes, Antigravity and Kimi: install it
 once and remove it only when no configured product still uses House Rules.
 
 ## 2. Produce a no-write plan
@@ -158,6 +162,17 @@ For each selected product and configuration home:
 
    Before sending any reply, check it against `<HOUSE_RULES_ROOT>/rules/writing.md`
    and the operator-writing Skill.
+
+   ## Roles
+
+   - Your prompt says it is a compiled House Rules pack or has compiled shared rules:
+     that pack is your only rule source. Skip the rest of this block.
+   - Your prompt gives you a role: do that role only. Do not orchestrate.
+   - The operator talks to you directly: you are the orchestrator. Before you hand work to
+     another agent or accept its result, read `<HOUSE_RULES_ROOT>/skills/agent-lanes/references/roles.md`.
+
+   Before you use a statement about the project, compare it with the code, whoever it comes
+   from. If it does not match, go by the code and say so.
    <!-- house-rules:end -->
    ```
 4. Older installations use the project's earlier names: `<!-- forge:begin -->` /
@@ -185,7 +200,7 @@ For each selected product and configuration home:
    If an override file is present in a home, place the block there; otherwise the House
    Rules block is never read. Delete or rename an override only with operator approval
    and a backup.
-8. Install each House Rules Skill into `~/.agents/skills/` for Codex and Kimi. Then
+8. Install each House Rules Skill into `~/.agents/skills/` for Codex, Antigravity and Kimi. Then
    check the other folders those products scan — `$CODEX_HOME/skills/` in every Codex
    home and `$KIMI_CODE_HOME/skills/` — for entries with a House Rules Skill name.
    Codex reads `$CODEX_HOME/skills/` first and keeps the first Skill of each name, so a
@@ -457,7 +472,8 @@ Without that option the script does not modify instruction files, hook files, Sk
 backups, receipts or the custom index. It never starts agent sessions. Runtime discovery remains the separate check in §5.
 
 Only present product homes are selected from the baseline locations in §1, respecting
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `KIMI_CODE_HOME` when set; explicit environment
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `KIMI_CODE_HOME` and `ANTIGRAVITY_CONFIG` when set (the last is this
+script's own name for `~/.gemini/config`, not a product setting); explicit environment
 homes must be existing absolute directories. An existing default
 Codex directory without `config.toml` or `auth.json` is an error. Extra homes go in
 the gitignored `custom/sync.env`, one assignment per home; repeat keys for several

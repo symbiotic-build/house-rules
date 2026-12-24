@@ -120,7 +120,7 @@
 - The queue gives each command the build budget as its thread limit: total cores minus efficiency cores minus 2, unless the operator sets another budget.
 - Builds and agents run at normal priority. Never use nice, renice or background quality-of-service classes.
 - Review panels and other read-only agents do not take the build queue.
-- Start reviewer command-line tools without the user's own tool configuration, so a reviewer starts no MCP server, plugin or hook. Reviewers need only read access.
+- Start reviewer command-line tools without the user's own tool configuration, so a reviewer starts no plugin or hook, and no MCP server except the one read-only code-intelligence server its dispatcher names. Reviewers need only read access.
 - Point reviewers at a checkout without build output. A reviewer that searches a build tree loads the machine and finds nothing.
 - Wait for a job your shell did not start by its process ID or by a file the job writes when it ends. Give that wait a deadline, and fail visibly when it passes.
 - Never wait with `pgrep -f` on a pattern that your own command line contains. The pattern matches the waiting shell itself, so the wait never ends.

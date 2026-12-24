@@ -1236,6 +1236,17 @@ on this computer; repository rules still win where they conflict.
 
 Before sending any reply, check it against `<HOUSE_RULES_ROOT>/rules/writing.md`
 and the operator-writing Skill.
+
+## Roles
+
+- Your prompt says it is a compiled House Rules pack or has compiled shared rules:
+  that pack is your only rule source. Skip the rest of this block.
+- Your prompt gives you a role: do that role only. Do not orchestrate.
+- The operator talks to you directly: you are the orchestrator. Before you hand work to
+  another agent or accept its result, read `<HOUSE_RULES_ROOT>/skills/agent-lanes/references/roles.md`.
+
+Before you use a statement about the project, compare it with the code, whoever it comes
+from. If it does not match, go by the code and say so.
 <!-- house-rules:end -->"""
 
     def test_parent_folder_cleanup_preserves_house_rules_repository_pointer(self):
@@ -1261,6 +1272,9 @@ and the operator-writing Skill.
     def test_installed_pointer_keeps_old_wording_with_renamed_index(self):
         self.assertEqual(sync.template(REPO), self.EXPECTED_BLOCK.replace(
             '<HOUSE_RULES_ROOT>', str(REPO)))
+
+    def test_block_and_worker_packs_share_one_source_check_rule(self):
+        self.assertIn((REPO / 'prompts/util/source-check.md').read_text(), sync.template(REPO))
 
     def test_house_rules_pointer_keeps_portable_old_wording(self):
         self.assertEqual((REPO / 'AGENTS.md').read_text().strip(),
