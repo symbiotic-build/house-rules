@@ -226,10 +226,12 @@ For each selected product and configuration home:
     turns it off: the installer removes the entry and verification expects none.
     `BUILD_HOOK_LOG` moves its log; the entry then passes `--log <path>`.
 
-    Then run the installer with a Python 3.9 or later interpreter that agent sessions can run:
+    Then run the unified installer with Python 3.11 or later that agent sessions can run
+    (registers Claude Code, Codex, and Kimi hooks, skills, and managed blocks; preview with
+    `--dry-run`; unmigrated checkout installs keep `sync.py --root "<HOUSE_RULES_ROOT>" --install-hooks`):
 
     ```sh
-    "<PYTHON3>" "<HOUSE_RULES_ROOT>/scripts/sync.py" --root "<HOUSE_RULES_ROOT>" --install-hooks
+    "<PYTHON3>" "<HOUSE_RULES_ROOT>/scripts/house_rules.py" install
     ```
 
     For each hook file and event it removes every earlier House Rules entry, adds the current
@@ -264,7 +266,8 @@ For each selected product and configuration home:
 
     Record each hook file and its backup in the receipt.
 
-    Register Kimi Code 2.2.0 or later by hand: print `hooks kimi`. It prints one `[[hooks]]`
+    Only for unmigrated checkout installs or if automatic Kimi registration is skipped,
+    register Kimi Code 2.2.0 or later by hand: print `hooks kimi`. It prints one `[[hooks]]`
     table in TOML for the `UserPromptSubmit` event; use Python 3.11 or later, because
     `scripts/sync.py` reads it back with Python's TOML reader. Back up `config.toml`, append
     the table at its end, and preserve every other table and setting. When the file instead
@@ -284,8 +287,11 @@ For each selected product and configuration home:
     `custom/INDEX.md`, a House Rules change for tracked files. More parts than hooks needs
     a House Rules change that raises `SLOTS` in `scripts/session_context.py`; after it,
     run the installer again.
-11. Do not install anything from `custom/` as though House Rules owned it. Follow the
-    ownership recorded in `custom/INDEX.md`.
+11. Install `custom/skills/<name>` symlinks through `house-rules install` / `house-rules refresh`
+    pointing to `~/.house-rules/custom/skills/<name>` (custom overrides same-name public
+    skills; pass `--no-custom` for public-only installs). Follow the ownership recorded in
+    `custom/INDEX.md` and do not install or overwrite third-party external capabilities as
+    though House Rules owned them.
 
 Writes should be staged in the destination directory and atomically renamed
 where the host supports it. If a multi-file operation fails, preserve backups,
@@ -319,8 +325,9 @@ sentences, the operator's direction date, and where the full record is. Longer
 policy text goes in its own file under `custom/`, linked from that section.
 Never put credentials in either.
 
-Keep one durable installation receipt per product home in `custom/installations/` (JSON
-or a small Markdown table) and list the receipts in `custom/INDEX.md`. Record the source
+Keep one durable installation receipt per product home in `~/.house-rules/installations/`
+(unified `house-rules install`; legacy checkout receipts in `custom/installations/` remain
+read-only migration inputs) and list the receipts in `custom/INDEX.md`. Record the source
 root and any previous roots, the source revision (`git rev-parse HEAD`), native instruction file, managed block, optional external-rule file,
 every link/copy destination, installed content hashes, backup locations, and
 filesystem/runtime verification. Do not record secrets. The receipt is
@@ -419,6 +426,11 @@ instruction files such as `AGENTS.md` or `CLAUDE.md`.
 Report filesystem and runtime verification separately.
 
 ## 6. Update and remove
+
+Unified `house-rules` installs (`HOUSE_RULES_HOME` default `~/.house-rules/`, clearable cache
+`~/.house-rules/cache/`, Antigravity `ANTIGRAVITY_CONFIG_DIR`) install with
+`python3 "<HOUSE_RULES_ROOT>/scripts/house_rules.py" install` (`--dry-run`) and schedule
+`house-rules refresh` (`--check-only`); unmigrated checkout installs keep `sync.py` below.
 
 `custom/` holds this machine's index, receipts, backups and any external rules, inside the
 source folder. Never use a temporary folder such as a downloads folder or a package-manager
@@ -543,7 +555,10 @@ of the same name.
 
 For a daily schedule, adapt one of these examples locally. Replace every placeholder
 with an absolute path, XML-escape plist values, and keep the installed schedule and
-logs outside tracked files. These examples are documentation, not installed jobs.
+logs outside tracked files. These examples assume the default `~/.house-rules/` layout;
+when using `HOUSE_RULES_HOME`, `HOUSE_RULES_CACHE`, or custom agent-home overrides, pass
+them in launchd `EnvironmentVariables` or systemd `Environment=` lines. These examples
+are documentation, not installed jobs.
 
 macOS launchd, saved locally as `~/Library/LaunchAgents/org.house-rules.sync.plist`:
 
@@ -553,8 +568,8 @@ macOS launchd, saved locally as `~/Library/LaunchAgents/org.house-rules.sync.pli
 <plist version="1.0"><dict>
   <key>Label</key><string>org.house-rules.sync</string>
   <key>ProgramArguments</key><array>
-    <string>PYTHON3_PATH</string>
-    <string>HOUSE_RULES_ROOT/scripts/sync.py</string>
+    <string>HOUSE_RULES_BIN</string>
+    <string>refresh</string>
   </array>
   <key>StartCalendarInterval</key><dict>
     <key>Hour</key><integer>9</integer>
@@ -577,7 +592,7 @@ Description=Update and verify House Rules installations
 
 [Service]
 Type=oneshot
-ExecStart="<PYTHON3_PATH>" "<HOUSE_RULES_ROOT>/scripts/sync.py"
+ExecStart="<HOUSE_RULES_BIN>" refresh
 ```
 
 Companion `~/.config/systemd/user/house-rules-sync.timer`:

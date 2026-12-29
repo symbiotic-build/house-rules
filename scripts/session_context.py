@@ -238,7 +238,7 @@ def revision(base):
         return "unknown"
 
 
-def sources(base, failures=None):
+def sources(base, failures=None, custom_index=None):
     """(name, text, path) for every injected file: INDEX.md, every context file, then this computer's local index.
 
     A missing file becomes an error line. failures, when given, collects each House Rules or layer file that could
@@ -266,7 +266,7 @@ def sources(base, failures=None):
         else:
             failures.append(name)
             yield name, f"{ERROR} {path} is missing.\n", path
-    path = local_index(base)
+    path = Path(custom_index) if custom_index is not None else local_index(base)
     # Only an absent local index is the operator's state; any other read failure (a denied folder, for
     # example) reaches the caller, so a Kimi session is not recorded as having the local policies.
     try:
@@ -299,7 +299,7 @@ def sections(name, text):
     return blocks
 
 
-def parts(base=None, failures=None):
+def parts(base=None, failures=None, custom_index=None):
     """Pack whole sections into parts under the cap.
 
     Returns (revision, [(file, heading, text)] per part, [(file, heading)] of sections too long for
@@ -307,11 +307,48 @@ def parts(base=None, failures=None):
     failures, when given, collects the House Rules files sources() could not supply.
     """
     base = base or delivered()
-    read = list(sources(base, failures))  # one reading: both passes pack the same files and failures
+    read = list(sources(base, failures, custom_index=custom_index))  # one reading: both passes pack the same files and failures
     packed, too_long = pack(read, notice=False)
     if len(packed) > SLOTS:  # parts 1 and SLOTS then carry the overflow notice too
         packed, too_long = pack(read, notice=True)
     return revision(base), packed, too_long
+
+
+def merge_json_hook_events(settings, expected, owners, path):
+    """Merge House Rules JSON hook entries into `settings` in place; return (modified, changed_handlers)."""
+    hooks_obj = settings.get("hooks")
+    if hooks_obj is not None and not isinstance(hooks_obj, dict):
+        raise ValueError(f"hooks must be a JSON object: {path}")
+    changed, modified = [], False
+    for event, current in expected.items():
+        entries = (hooks_obj or {}).get(event, [])
+        if not isinstance(entries, list):
+            raise ValueError(f"hooks.{event} must be a JSON array: {path}")
+        kept, owned = [], []
+        for entry in entries:
+            handlers = entry.get("hooks") if isinstance(entry, dict) else None
+            if isinstance(handlers, list):
+                remaining = [h for h in handlers if not owners[event](h)]
+                if len(remaining) != len(handlers):
+                    owned.append(entry)
+                    if not remaining:
+                        continue
+                    entry = {**entry, "hooks": remaining}
+            kept.append(entry)
+        wanted = [current] if current is not None else []
+        if owned == wanted:
+            continue
+        modified, result = True, kept + wanted
+        for index, entry in enumerate(result):
+            handlers = entry.get("hooks") if isinstance(entry, dict) else None
+            if (index >= len(entries) or entries[index] != entry) and isinstance(handlers, list):
+                changed.extend((event, index, number) for number in range(len(handlers)))
+        hooks_map = settings.setdefault("hooks", {})
+        if result:
+            hooks_map[event] = result
+        else:
+            hooks_map.pop(event, None)
+    return modified, changed
 
 
 def pack(read, notice):

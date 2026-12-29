@@ -785,33 +785,7 @@ def install_one(real, name, expected, owners, report):
     path = real / name  # for messages only
     data = read_relative(name)
     settings, _ = read_hooks(path, data) if data is not None else ({}, [])
-    changed, modified = [], False
-    for event, current in expected.items():
-        entries = event_entries(settings, event, path)
-        kept, owned = [], []
-        for entry in entries:
-            handlers = entry.get("hooks") if isinstance(entry, dict) else None
-            if isinstance(handlers, list):
-                remaining = [handler for handler in handlers if not owners[event](handler)]
-                if len(remaining) != len(handlers):
-                    owned.append(entry)
-                    if not remaining:
-                        continue  # an entry that held only House Rules handlers; other empty entries stay
-                    entry = {**entry, "hooks": remaining}
-            kept.append(entry)
-        wanted = [current] if current is not None else []
-        if owned == wanted:
-            continue
-        modified, result = True, kept + wanted
-        for index, entry in enumerate(result):
-            handlers = entry.get("hooks") if isinstance(entry, dict) else None
-            if (index >= len(entries) or entries[index] != entry) and isinstance(handlers, list):
-                changed.extend((event, index, number) for number in range(len(handlers)))
-        hooks = settings.setdefault("hooks", {})
-        if result:
-            hooks[event] = result
-        else:
-            hooks.pop(event, None)
+    modified, changed = session_context.merge_json_hook_events(settings, expected, owners, path)
     if not modified:
         return []
     mode = stat.S_IMODE(os.stat(name).st_mode) if data is not None else 0o600

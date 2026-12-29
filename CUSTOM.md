@@ -13,7 +13,7 @@ every installed agent harness compose both layers cleanly.
 
 Compose public House Rules with machine-local skills and policies.
 
-**Audience:** House Rules maintainers and plugin installers.
+**Audience:** House Rules maintainers and installers.
 
 **Scope:** Custom overlay layout, precedence, policy delivery and public/private boundary.
 
@@ -50,8 +50,9 @@ The gitignored `custom/` directory holds `INDEX.md` (start from
 
 `custom/INDEX.md` lists local capabilities, worker and model pointers, receipts,
 and policy links. `custom/skills/<name>/SKILL.md` uses the public `name` and
-`description` frontmatter. An enabled custom skill replaces a same-named public
-skill during assembly. `custom/rules/<name>.md` holds local policy.
+`description` frontmatter. A custom skill (enabled by default unless `--no-custom` is
+passed) replaces a same-named public skill during installation. `custom/rules/<name>.md`
+holds local policy.
 `custom/upstream-watch/` holds optional local watchlists and diff notes.
 
 <a id="public-names"></a>
@@ -70,19 +71,15 @@ When multiple layers apply in the same session, precedence is highest first:
 - **Local `custom/` overlay and explicit operator choices:** `custom/INDEX.md`, `custom/rules/`, `custom/skills/`, and session instructions.
 - **Public House Rules core:** `INDEX.md`, `rules/`, `skills/`, `PREFERENCES.md`, and `STRUCTURE.md`.
 
-[Plugin assembly](plugins/README.md) includes custom skills only with
-`--include-custom`. Claude Code and Codex hooks load the policy index from
-`house_rules.config_home()/custom/INDEX.md` when present, otherwise from
-`custom/INDEX.md` in the resolver-selected House Rules tree. Assembly requires
-the global index when the selected overlay has policies, so pinned Git-archive
-revisions cannot lose them. Make the complete overlay (index, rules, and skills)
-available at `~/.config/house-rules/custom`, or run `<checkout>/scripts/house_rules.py install`
-from the overlay checkout.
-
-An external `--custom-root` may supply skills; policy files must live in the
-global custom directory. The runtime fallback serves existing installations
-that have not enabled policy-bearing plugin overlays.
-Antigravity uses one overlay root for its skills and rendered policy paths.
+`house-rules install` links `~/.house-rules/custom` (override with `HOUSE_RULES_HOME`) to
+your overlay and symlinks both public `skills/` and `custom/skills/` into `~/.agents/skills/`
+and `~/.claude/skills/`, with `custom/skills/<name>` replacing any same-name public skill.
+Pass `--no-custom` to install public skills only. `house-rules refresh` advances
+`~/.house-rules/cache/default` (clearable resolver cache; config stays in `~/.house-rules/`)
+and reconciles owned skill links without modifying hook files.
+Claude Code, Codex, and Kimi hooks load the policy index from
+`house_rules.config_home()/custom/INDEX.md` (default `~/.house-rules/custom/INDEX.md`) when
+present, otherwise from `custom/INDEX.md` in the resolved House Rules tree.
 
 <a id="hygiene"></a>
 ## Public/Private Hygiene Boundary

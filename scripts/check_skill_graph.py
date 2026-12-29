@@ -19,7 +19,7 @@ SKIP_DIRS = frozenset({
     "node_modules",
     "custom",
 })
-ACTIVE_ROOT_PREFIXES = ("rules/", "skills/", "prompts/", "plugins/")
+ACTIVE_ROOT_PREFIXES = ("rules/", "skills/", "prompts/")
 SHELL_LANGS = frozenset({"", "sh", "bash", "zsh", "shell", "console"})
 FENCE_RE = re.compile(r"^\s*(?:>\s*)*(```+|~~~+)\s*([A-Za-z0-9_-]*)")
 HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
@@ -27,7 +27,7 @@ ANCHOR_RE = re.compile(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', re.IGNORECASE)
 LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
 INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).+?\1(?!`)")
 PATH_TOKEN_RE = re.compile(
-    r"(?<![A-Za-z0-9_./:-])((?:<house-rules>/|\.\./|\./|~/house-rules/)?(?:rules|skills|prompts|scripts|plugins)/[A-Za-z0-9_./#-]+)"
+    r"(?<![A-Za-z0-9_./:-])((?:<house-rules>/|\.\./|\./|~/house-rules/)?(?:rules|skills|prompts|scripts)/[A-Za-z0-9_./#-]+)"
 )
 SCRIPT_CALL_RE = re.compile(r"(?:\.\./)?(?:skills/)?[a-z0-9-]+/scripts/[^\s`'\")]+")
 
