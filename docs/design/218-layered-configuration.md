@@ -1465,7 +1465,7 @@ house-rules version
 ```
 
 - `install` accepts `--custom-root PATH` for an external overlay, `--no-custom` for public skills only, and `--no-homes` to skip agent-home reconciliation.
-- `refresh` advances `default` and reconciles owned skill symlinks without editing hook files; `--check-only` reports drift read-only.
+- `refresh` advances `default` and reconciles owned skill symlinks without editing hook files; [`--check-only`](194-repository-checks.md#runner-options) reports drift read-only.
 
 - [`--dry-run`](194-repository-checks.md#runner-options) makes `init` and `install` list what they would write and write nothing, as it does for the runner's `install`.
 - `--repo PATH` names the repository; the default is the Git top level of the current folder. Outside any repository the command uses the global default sources.
