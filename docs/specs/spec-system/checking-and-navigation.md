@@ -92,6 +92,8 @@ The commands are `link`, `check`, `generate` and `context`. Local and staged `ch
 
 Direct-link diagnostics depend on whether the registered use identifies one entity. An unambiguous registered form or exact symbol missing its required home link produces blocking `D12`. An ambiguous ordinary phrase without a link selecting one home produces advisory `W04` only. The warning does not block checking or context preparation; the author reviews the intended meaning and links its home if needed.
 
+Links to non-Markdown repository files whose label is the exact repository path or a `path::selector` label do not count as entity uses. Neither `D12` checking nor context home selection treats substrings inside those labels as entity mentions. A later prose mention in the same section still requires its first-use home link.
+
 Run `link` before `check` when authoring. It inserts the first required home link per level-2 section for unambiguous accepted forms in ordinary body text. Home order does not change that scope. Matching ignores case. It excludes headings, code spans, literal blocks, generated regions and existing links. Symbols need author-supplied links; ambiguous phrases remain unchanged because the command cannot choose their meaning.
 
 Intersecting link edits refuse the edit set and require an explicit prose rewrite.

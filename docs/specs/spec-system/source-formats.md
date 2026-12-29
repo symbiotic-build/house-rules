@@ -41,7 +41,7 @@ Linking returns `linked` paths plus `errors`, `warnings` and `ok`; text output r
 
 [Navigation generation](checking-and-navigation.md#navigation-generation) validates authored inputs without requiring old output to be fresh, then validates all proposed bytes before replacing any destination. Replacement is atomic per file, not across the whole generated set. Every authored destination must still match captured bytes. Linking uses the same validation and replacement path, permits existing errors and refuses newly introduced errors. A stale generated region requires regeneration. An interrupted set requires regeneration; neither checking nor dispatch treats an old output as a successful substitute.
 
-Runtime metadata declares CPython `>=3.11,<3.15`. The owning [skills/spec-writing/scripts/runtime.json](../../../skills/spec-writing/scripts/runtime.json) and [skills/spec-writing/scripts/requirements.lock](../../../skills/spec-writing/scripts/requirements.lock) are checked at initialization. Installed `markdown-it-py` and `mdurl` versions must match the lock. The supported range is a compatibility contract, not a claim that every interpreter has been tested.
+Runtime metadata declares CPython [>=3.11,<3.16](#runtime-python). The owning [skills/spec-writing/scripts/runtime.json](../../../skills/spec-writing/scripts/runtime.json) and [skills/spec-writing/scripts/requirements.lock](../../../skills/spec-writing/scripts/requirements.lock) are checked at initialization. Installed `markdown-it-py` and `mdurl` versions must match the lock. The supported range is a compatibility contract, not a claim that every interpreter has been tested.
 
 <a id="tool-environment"></a>
 ## Tool environment
@@ -54,7 +54,7 @@ Use these runtime and wheel pins when preparing the shared tool. The [setup proc
 |---|---|---|---|
 | <a id="runtime-version"></a>runtime-version | 1 | specified | [skills/spec-writing/scripts/runtime.json](../../../skills/spec-writing/scripts/runtime.json) |
 | <a id="runtime-implementation"></a>implementation | CPython | specified | [skills/spec-writing/scripts/runtime.json](../../../skills/spec-writing/scripts/runtime.json) |
-| <a id="runtime-python"></a>requires_python | >=3.11,<3.15 | specified | [skills/spec-writing/scripts/runtime.json](../../../skills/spec-writing/scripts/runtime.json) |
+| <a id="runtime-python"></a>requires_python | >=3.11,<3.16 | specified | [skills/spec-writing/scripts/runtime.json](../../../skills/spec-writing/scripts/runtime.json) |
 | <a id="parser-version"></a>markdown-it-py | 4.2.0 | specified | [skills/spec-writing/scripts/requirements.lock](../../../skills/spec-writing/scripts/requirements.lock) |
 | <a id="url-version"></a>mdurl | 0.1.2 | specified | [skills/spec-writing/scripts/requirements.lock](../../../skills/spec-writing/scripts/requirements.lock) |
 | <a id="parser-hash"></a>parser-wheel-sha256 | 9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a | specified | [skills/spec-writing/scripts/requirements.lock](../../../skills/spec-writing/scripts/requirements.lock) |

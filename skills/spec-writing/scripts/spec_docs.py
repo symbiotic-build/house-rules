@@ -1464,6 +1464,15 @@ def neighboring_links(md, token):
     return md.neighbours.beside(*token.map)
 
 
+def is_code_path_link(corpus, link):
+    return (
+        link.destination is not None
+        and not link.destination[1]
+        and link.destination[0] not in corpus.markdown
+        and (link.label == link.destination[0] or link.label.startswith(link.destination[0] + "::"))
+    )
+
+
 def check_uses(corpus, md, diagnostics, missing=None):
     seen, intros = set(), {}
     for token_index, token in enumerate(md.tokens):
@@ -1502,6 +1511,9 @@ def check_uses(corpus, md, diagnostics, missing=None):
         for hit in hits:
             grouped[hit[:2]].append(hit)
         for span, group in grouped.items():
+            if any(begin <= span[0] and span[1] <= end and is_code_path_link(corpus, link)
+                   for begin, end, link in link_spans):
+                continue
             entity_ids = {h[2] for h in group}
             code_use = any(begin <= span[0] and span[1] <= end for begin, end in code_spans)
             if len(entity_ids) > 1:
@@ -2056,7 +2068,15 @@ def select_context(corpus, assignment):
                 if entity["path"] == path and h.start <= entity["start"] + 1 < h.end}
         for token in md.tokens:
             if token.type in ("inline", "fence", "code_block") and token.map and not any(a <= token.map[0] < b for a, b in md.generated) and h.start <= token.map[0] < h.end:
-                used.update(hit[2] for hit in recognized(selected_corpus, token.content if token.type != "inline" else visible(token.children)))
+                if token.type == "inline":
+                    text, link_spans, _ = inline_spans(token, md.inline_links.get(id(token), []))
+                    used.update(
+                        hit[2] for hit in recognized(selected_corpus, text)
+                        if not any(begin <= hit[0] and hit[1] <= end and is_code_path_link(selected_corpus, link)
+                                   for begin, end, link in link_spans)
+                    )
+                else:
+                    used.update(hit[2] for hit in recognized(selected_corpus, token.content))
         destinations = {l.destination for l in md.links if h.start <= l.line < h.end}
         used.update(identity for identity, entity in selected_corpus.entities.items() if destinations & use_targets(selected_corpus, entity))
         for identity in sorted(used):
