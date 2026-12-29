@@ -9,7 +9,7 @@ Record every Big-3 round using this single ledger. Omit optional sections only i
 
 - **Date:** {{YYYY-MM-DD}}
 - **Topology:** {{Parallel Blind Cross-Check | Sequential Adversarial Hardening}}
-- **Roster Status:** {{Verified Big-3 (3 distinct families, all receipts verified) | Unverified 3-Family Review (3 distinct families participated; >=1 verification criterion unmet) | 2-Family Review (missing: X) | Security-Routed Review}}
+- **Roster Status:** {{Verified Big-3 (3 distinct families, all receipts verified) | Unverified 3-Family Review (3 distinct families participated; >=1 verification criterion unmet) | 2-Family Review (missing: X) | Security-Routed 2-Family Review (missing: X) | Security-Routed Verified Big-3 | Security-Routed Unverified 3-Family Review}}
 - **Evidence Snapshot:** {{COMMIT_SHA_OR_FROZEN_DIR}}
 
 ## 1. Model Execution Receipts (Requested vs Observed)
@@ -24,7 +24,7 @@ Record every Big-3 round using this single ledger. Omit optional sections only i
 
 ## 2. Reconciled Verdict
 
-> **{{GO | CONDITIONAL GO | HOLD}}** — {{1-2 sentence plain-English bottom line. Never mark GO if any Confirmed Blocking finding remains unresolved.}}
+> **{{GO | CONDITIONAL GO | HOLD}}** — {{1-2 sentence plain-English bottom line. Never mark GO if any Confirmed Blocking finding remains unresolved; mark HOLD when pausing for a pending decision outside lead authority or when any Confirmed Blocking finding remains unresolved at the round cap.}}
 
 ## 3. Factual Self-Corrections to Lead Draft
 

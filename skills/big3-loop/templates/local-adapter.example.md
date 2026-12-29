@@ -39,6 +39,7 @@ Fill in the exact read-only command you use to invoke each external reviewer CLI
 
 Record how to confirm the model that actually ran (rather than trusting CLI flags alone):
 
+- **Family A (Lead) receipt source:** `<e.g. session JSONL/log, API response metadata field, or "manual (unverified by local log)">`
 - **Family B receipt source:** `<e.g. JSON response metadata field, CLI startup banner, or "manual (unverified by local log)">`
 - **Family C receipt source:** `<e.g. JSON response metadata field, CLI startup banner, or "manual (unverified by local log)">`
 

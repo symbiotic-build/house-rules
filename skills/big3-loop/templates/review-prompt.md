@@ -74,10 +74,11 @@ Every miscount, wrong path, misquoted behavior, or false claim in the draft, wit
 - **Minimal Fix or Recommended Option:** smallest root-cause fix (for failure scenarios) or recommended design option (for design findings)
 
 ### 5. Non-Blocking Improvements
-- **`P1` findings (`NB-1`, ...):** exact `file:line` or capture citation **and** a concise proposed fix; if recommending deferral, add a deferral rationale in addition to the proposed fix.
-- **`P2` / `P3` findings:** brief bullets with citation and suggested polish or deferral note.
+Assign every non-blocking finding (`P1`–`P3`) a sequential ID (`NB-1`, `NB-2`, ...):
+- **`P1` findings (`NB-...`):** exact `file:line` or capture citation **and** a concise proposed fix; if recommending deferral, add a deferral rationale in addition to the proposed fix.
+- **`P2` / `P3` findings (`NB-...`):** brief bullets with exact citation and suggested polish or deferral note.
 
-*(For Stage 2 runs, tag second-order side effects of v1 -> v2 hardening explicitly with `[v2-regression]`.)*
+*(For Stage 2 runs, tag second-order side effects of v1 -> v2 hardening in Section 4 or Section 5 explicitly with `[v2-regression]`.)*
 
 ### 6. Design Disagreements & What to Cut or Defer
 - Concrete architectural disagreements with preferred alternative.
