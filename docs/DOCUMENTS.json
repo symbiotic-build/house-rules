@@ -1398,7 +1398,7 @@
       "title": "Custom overlay contract",
       "status": "draft",
       "purpose": "Compose public House Rules with machine-local skills and policies.",
-      "audience": "House Rules maintainers and plugin installers.",
+      "audience": "House Rules maintainers and installers.",
       "scope": "Custom overlay layout, precedence, policy delivery and public/private boundary.",
       "non_goals": "Changing host controls or repository-specific rules.",
       "gaps": [
