@@ -1502,6 +1502,12 @@ def check_uses(corpus, md, diagnostics, missing=None):
         for hit in hits:
             grouped[hit[:2]].append(hit)
         for span, group in grouped.items():
+            if any(begin <= span[0] and span[1] <= end
+                   and link.destination is not None
+                   and not link.destination[1] and link.destination[0] not in corpus.markdown
+                   and (link.label == link.destination[0] or link.label.startswith(link.destination[0] + "::"))
+                   for begin, end, link in link_spans):
+                continue
             entity_ids = {h[2] for h in group}
             code_use = any(begin <= span[0] and span[1] <= end for begin, end in code_spans)
             if len(entity_ids) > 1:

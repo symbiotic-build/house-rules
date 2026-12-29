@@ -116,6 +116,24 @@ class LinkTests(CorpusFixture, unittest.TestCase):
         self.assertNotIn('D12', self.codes())
         self.assertEqual(s.link_missing(corpus(self.paths)), {})
 
+    def test_code_path_and_selector_links_do_not_trigger_d12(self):
+        self.paths['crates/my-writer-crate/src/lib.rs'] = b'pub fn ok() {}\n'
+        self.paths['crates/my-writer-crate/tests/suite.rs'] = b'#[test]\nfn test_ok() {}\n'
+        self.paths[ACCEPTANCE] += (
+            b'\n<a id="path-links"></a>\n## Path links\n\n'
+            b'Source: [crates/my-writer-crate/src/lib.rs](../../crates/my-writer-crate/src/lib.rs) '
+            b'and [crates/my-writer-crate/tests/suite.rs::test_ok](../../crates/my-writer-crate/tests/suite.rs).\n'
+        )
+        self.assertTrue((res := s.check(refresh(self.paths))).ok, res.errors)
+        # Path links must not satisfy a later plain prose first use in the same section.
+        prose_paths = self.paths.copy()
+        prose_paths[ACCEPTANCE] += b'\nThe writer runs later.\n'
+        self.assertIn('D12', {d.code for d in s.check(corpus(prose_paths)).errors})
+        # A prose label pointing to a code file still fails D12 as wrong-target.
+        wrong_paths = self.paths.copy()
+        wrong_paths[ACCEPTANCE] += b'\nSee [writer](../../crates/my-writer-crate/src/lib.rs).\n'
+        self.assertIn('D12', {d.code for d in s.check(corpus(wrong_paths)).errors})
+
     def test_literal_home_links_can_be_in_adjacent_explanatory_prose(self):
         for quote in ('', '> '):
             with self.subTest(quote=quote):
