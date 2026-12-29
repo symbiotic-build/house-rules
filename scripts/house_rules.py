@@ -1720,12 +1720,12 @@ def _sync_compat_custom_link(dry_run, has_overlay=True):
     return None
 
 
-def _preview_public_source(default_link, fallback, cfg_path):
+def _preview_public_source(default_link, fallback, cfg_path, *, include_legacy=False):
     if os.environ.get(LINK) and os.environ.get(OVERRIDE):
         raise Failure(f"house-rules: set {LINK} or {OVERRIDE}, not both", status=1)
     warnings = []
     configured = global_config(warnings, need_sources=True, path=cfg_path)
-    if configured is None and _using_default_layout():
+    if configured is None and include_legacy and not cfg_path.exists() and _using_default_layout():
         legacy_cfg = Path.home() / ".config/house-rules" / CONFIG
         if legacy_cfg.is_file():
             configured = global_config(warnings, need_sources=True, path=legacy_cfg)
@@ -1742,9 +1742,12 @@ def _preview_public_source(default_link, fallback, cfg_path):
         if (cached / "INDEX.md").is_file():
             return cached, False
         return (default_link if default_link.exists() else fallback), True
-    links = read_links()
-    if not links and _using_default_layout() and (Path.home() / ".config/house-rules/links.json").is_file():
+    if links_path().exists():
+        links = read_links()
+    elif include_legacy and _using_default_layout() and (Path.home() / ".config/house-rules/links.json").is_file():
         links = read_links(Path.home() / ".config/house-rules/links.json")
+    else:
+        links = {}
     if entry["url"] in links:
         layer, _ = linked_layer(entry, links[entry["url"]], "links.json")
         return Path(layer["tree"]), False
@@ -1818,7 +1821,7 @@ def cmd_install(args):
     home_sync, lib_dir = _load_home_sync(checkout_root if (checkout_root / "scripts/home_sync.py").is_file() else None)
     if fb is None:
         fb = home_sync.saved_checkout_root(config_home(), custom)
-    pub_src, incomplete = _preview_public_source(default_link, fb, path) if args.dry_run else (default_link, False)
+    pub_src, incomplete = _preview_public_source(default_link, fb, path, include_legacy=True) if args.dry_run else (default_link, False)
     if args.dry_run and incomplete:
         print(f"NOTE: preview is incomplete (inspecting {pub_src}; live install resolves configured global default)")
     if pub_src is None:

@@ -217,9 +217,18 @@ class HomeSyncTests(unittest.TestCase):
         k_hooks = tomllib.loads(cfg.read_text(encoding="utf-8"))["hooks"]
         self.assertEqual(k_hooks[0], {"event": "Stop", "command": '/bin/echo ]\n🚀"', "tags": ["a", "b"], "timeout": 5})
         self.assertIn("house-rules exec --hook", k_hooks[1]["command"])
-        # Preview source helper runs cleanly with/without global config, links.json, and overrides
+        # Empty current links.json (after unlink) must not revive a retired checkout from legacy links.json
         (self.hr_home / "house-rules.json").write_text('{"version": 1}\n', encoding="utf-8")
-        self.assertEqual(hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json"), (self.default_link, False))
+        self.assertEqual(hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json", include_legacy=True), (self.default_link, False))
+        legacy_links = self.home / ".config/house-rules/links.json"
+        legacy_links.parent.mkdir(parents=True, exist_ok=True)
+        legacy_links.write_text(json.dumps({"version": 1, "links": [{"key": hr.DEFAULT_URL, "path": str(self.tmp / "removed-checkout")}]}), encoding="utf-8")
+        (self.hr_home / "links.json").write_text('{"version": 1, "links": []}\n', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+            self.assertEqual(hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json", include_legacy=True), (self.default_link, False))
+            self.assertEqual(hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json", include_legacy=False), (self.default_link, False))
+            (self.hr_home / "links.json").unlink()
+            self.assertEqual(hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json", include_legacy=False), (self.default_link, False))
         with mock.patch.dict(os.environ, {"HOUSE_RULES_LINK": str(REPO_ROOT), "HOUSE_RULES_REVISION": "a" * 40}):
             with self.assertRaises(hr.Failure):
                 hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json")
