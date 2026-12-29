@@ -484,6 +484,26 @@
       "reason": "Skill procedure or supporting reference, not a specification or design document."
     },
     {
+      "path": "skills/big3-loop/SKILL.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
+      "path": "skills/big3-loop/templates/local-adapter.example.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
+      "path": "skills/big3-loop/templates/review-prompt.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
+      "path": "skills/big3-loop/templates/synthesis-ledger.md",
+      "kind": "other",
+      "reason": "Skill procedure or supporting reference, not a specification or design document."
+    },
+    {
       "path": "skills/bench-discipline/references/retrieval-evals.md",
       "kind": "other",
       "reason": "Skill procedure or supporting reference, not a specification or design document."
