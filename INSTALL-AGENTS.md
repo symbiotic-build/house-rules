@@ -226,10 +226,12 @@ For each selected product and configuration home:
     turns it off: the installer removes the entry and verification expects none.
     `BUILD_HOOK_LOG` moves its log; the entry then passes `--log <path>`.
 
-    Then run the installer with a Python 3.9 or later interpreter that agent sessions can run:
+    Then run the unified installer with Python 3.11+ (registers Claude Code, Codex, and Kimi
+    hooks, skills, and managed blocks; preview with `--dry-run`; unmigrated checkout installs
+    keep using `sync.py --root "<HOUSE_RULES_ROOT>" --install-hooks`):
 
     ```sh
-    "<PYTHON3>" "<HOUSE_RULES_ROOT>/scripts/sync.py" --root "<HOUSE_RULES_ROOT>" --install-hooks
+    "<PYTHON3>" "<HOUSE_RULES_ROOT>/scripts/house_rules.py" install
     ```
 
     For each hook file and event it removes every earlier House Rules entry, adds the current
@@ -561,8 +563,8 @@ macOS launchd, saved locally as `~/Library/LaunchAgents/org.house-rules.sync.pli
 <plist version="1.0"><dict>
   <key>Label</key><string>org.house-rules.sync</string>
   <key>ProgramArguments</key><array>
-    <string>PYTHON3_PATH</string>
-    <string>HOUSE_RULES_ROOT/scripts/sync.py</string>
+    <string>HOUSE_RULES_BIN</string>
+    <string>refresh</string>
   </array>
   <key>StartCalendarInterval</key><dict>
     <key>Hour</key><integer>9</integer>
@@ -585,7 +587,7 @@ Description=Update and verify House Rules installations
 
 [Service]
 Type=oneshot
-ExecStart="<PYTHON3_PATH>" "<HOUSE_RULES_ROOT>/scripts/sync.py"
+ExecStart="<HOUSE_RULES_BIN>" refresh
 ```
 
 Companion `~/.config/systemd/user/house-rules-sync.timer`:

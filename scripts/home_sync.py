@@ -109,13 +109,14 @@ def build_hook_settings(custom_root, fallback_root=None):
     return on, log
 
 
-def receipts(custom_root, fallback_root=None):
-    directory = custom_file(custom_root, fallback_root, "installations")
-    result = []
-    if directory is not None and is_dir(directory):
+def receipts(custom_root, fallback_root=None, config_dir=None):
+    dirs = [d for d in (custom_file(custom_root, fallback_root, "installations"), Path(config_dir) / "installations" if config_dir else None) if d is not None and is_dir(d)]
+    result, seen = [], set()
+    for directory in dirs:
         for path in children(directory):
-            if path.suffix != ".json" or path.name.startswith("sync-"):
+            if path.suffix != ".json" or path.name.startswith("sync-") or str(path.resolve()) in seen:
                 continue
+            seen.add(str(path.resolve()))
             receipt = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(receipt, dict):
                 raise ValueError(f"receipt must be an object: {path}")
@@ -123,9 +124,17 @@ def receipts(custom_root, fallback_root=None):
     return result
 
 
-def replaced_hooks(custom_root, fallback_root=None):
+def saved_checkout_root(config_dir, custom_root=None):
+    for _, receipt in reversed(receipts(custom_root, None, config_dir)):
+        val = receipt.get("checkout_root")
+        if isinstance(val, str) and Path(val).is_dir():
+            return Path(val)
+    return None
+
+
+def replaced_hooks(custom_root, fallback_root=None, config_dir=None):
     commands = set()
-    for path, receipt in receipts(custom_root, fallback_root):
+    for path, receipt in receipts(custom_root, fallback_root, config_dir):
         listed = receipt.get("replaced_hooks", [])
         if not isinstance(listed, list) or any(not isinstance(value, str) or not value for value in listed):
             raise ValueError(f"invalid receipt replaced_hooks: {path}")
@@ -133,7 +142,7 @@ def replaced_hooks(custom_root, fallback_root=None):
     return commands
 
 
-def ownership_roots(default_link, custom_root, fallback_root=None, home=None):
+def ownership_roots(default_link, custom_root, fallback_root=None, home=None, config_dir=None):
     """Collect literal and resolved roots whose skill links and hooks belong to House Rules."""
     roots = {str(default_link)}
     if default_link.exists():
@@ -145,7 +154,7 @@ def ownership_roots(default_link, custom_root, fallback_root=None, home=None):
     if home is not None:
         roots.add(str(Path(home) / ".cache" / "house-rules" / "default"))
         roots.add(str(Path(home) / ".house-rules" / "default"))
-    for path, receipt in receipts(custom_root, fallback_root):
+    for path, receipt in receipts(custom_root, fallback_root, config_dir):
         previous = receipt.get("previous_roots", [])
         if not isinstance(previous, list):
             raise ValueError(f"invalid receipt roots: {path}")
@@ -156,9 +165,9 @@ def ownership_roots(default_link, custom_root, fallback_root=None, home=None):
     return roots
 
 
-def skill_ownership_dirs(default_link, custom_root, fallback_root=None, home=None):
+def skill_ownership_dirs(default_link, custom_root, fallback_root=None, home=None, config_dir=None):
     """All `skills/` parent directories that mark a symlink as House-Rules-owned."""
-    dirs = {str(Path(root) / "skills") for root in ownership_roots(default_link, custom_root, fallback_root, home)}
+    dirs = {str(Path(root) / "skills") for root in ownership_roots(default_link, custom_root, fallback_root, home, config_dir)}
     for base in (
         custom_root,
         Path(fallback_root) / "custom" if fallback_root else None,
@@ -318,13 +327,13 @@ def reconcile_skills(skills, destinations, shadow_dirs, allowed_skill_dirs, sele
                                 os.unlink(tmp)
                             raise
                     linked.append((str(dest), wanted))
-                    _emit("link", (str(dest), wanted))
+                    _emit("link", (str(dest), wanted, prev_targets[str(dest)]))
             elif ours:
                 prev_targets[str(dest)] = os.readlink(dest)
                 if not dry_run and not check_only:
                     os.unlink(dest)
                 removed.append(str(dest))
-                _emit("remove", str(dest))
+                _emit("remove", (str(dest), prev_targets[str(dest)]))
     for folder in shadow_dirs:
         if not present(folder):
             continue
@@ -338,13 +347,13 @@ def reconcile_skills(skills, destinations, shadow_dirs, allowed_skill_dirs, sele
                 if not dry_run and not check_only:
                     os.unlink(entry)
                 removed.append(str(entry))
-                _emit("remove", str(entry))
+                _emit("remove", (str(entry), prev_targets[str(entry)]))
             elif entry.name in skills:
                 conflicts.append(f"same-name shadowing skill conflict: {entry}")
     return {"linked": linked, "removed": removed, "unchanged": unchanged, "conflicts": conflicts, "previous": prev_targets}
 
 
-def managed_block_template(default_link, custom_root=None, *, public_source=None):
+def managed_block_template(default_link, custom_root=None, *, public_source=None, hooked=False):
     text = (Path(public_source or default_link) / "INSTALL-AGENTS.md").read_text(encoding="utf-8")
     match = re.search(r"```markdown\n(.*?)\n\s*```", text, re.S)
     if not match:
@@ -352,9 +361,13 @@ def managed_block_template(default_link, custom_root=None, *, public_source=None
     block = "\n".join(line.removeprefix("   ") for line in match.group(1).splitlines())
     if not block.startswith("<!-- house-rules:begin -->") or not block.endswith("<!-- house-rules:end -->"):
         raise ValueError("invalid managed block template in INSTALL-AGENTS.md")
+    if hooked:
+        block = block.replace(
+            "At session start and after every context compaction or reset, read `<HOUSE_RULES_ROOT>/INDEX.md`.",
+            "When session context is present, follow the repository's resolved rules and run `house-rules path` for repository-specific files. Without session context, read `<HOUSE_RULES_ROOT>/INDEX.md`.",
+        )
     if custom_root is not None:
         block = block.replace("<HOUSE_RULES_ROOT>/custom/INDEX.md", str(Path(custom_root) / "INDEX.md"))
-    block = block.replace("<!-- house-rules:end -->", "When session context is present, follow the repository's resolved rules and use `house-rules path` for repository-specific files.\n<!-- house-rules:end -->")
     return block.replace("<HOUSE_RULES_ROOT>", str(default_link))
 
 
@@ -416,10 +429,16 @@ def atomic_write(path, new_text, *, mode=0o644, backup=True):
     return backup_path
 
 
+def planned_backup(path):
+    target = path.resolve() if is_link(path) else path
+    return target.with_name(f"{target.name}.house-rules-backup-<timestamp>") if present(target) else None
+
+
 def reconcile_blocks(default_link, selected, *, custom_root=None, public_source=None, dry_run=False, check_only=False, emit=None):
-    block = managed_block_template(default_link, custom_root=custom_root, public_source=public_source)
+    blocks = {h: managed_block_template(default_link, custom_root=custom_root, public_source=public_source, hooked=h) for h in (True, False)}
     updated, unchanged, findings = [], [], []
     for path in instruction_targets(selected):
+        block = blocks[path.name != "GEMINI.md"]
         if is_link(path) and not is_file(path):
             findings.append(f"instruction symlink has no regular target: {path}")
             continue
@@ -443,7 +462,7 @@ def reconcile_blocks(default_link, selected, *, custom_root=None, public_source=
                 findings.append(f"stale block: {path}")
                 continue
             new_text = text[:markers[0].start()] + block + text[markers[1].end():]
-        backup_path = None if dry_run else atomic_write(path, new_text)
+        backup_path = planned_backup(path) if dry_run else atomic_write(path, new_text)
         updated.append((str(path), str(backup_path) if backup_path else None))
         (emit or (lambda *_: None))("block", updated[-1])
     return {"updated": updated, "unchanged": unchanged, "findings": findings}
@@ -502,47 +521,15 @@ def _snake(event):
     return re.sub(r"(?<!^)(?=[A-Z])", "_", event).lower()
 
 
-def _install_json_hooks(path, expected, owners, *, dry_run=False):
+def _install_json_hooks(path, expected, owners, generator, *, dry_run=False):
     raw = path.read_bytes() if present(path) else None
     settings = json.loads(raw.decode("utf-8")) if raw is not None else {}
     if not isinstance(settings, dict):
         raise ValueError(f"hook file is not a JSON object: {path}")
-    hooks = settings.get("hooks", {})
-    if not isinstance(hooks, dict):
-        raise ValueError(f"hook file has invalid hooks object: {path}")
-    changed, modified = [], False
-    for event, wanted_entry in expected.items():
-        entries = hooks.get(event, [])
-        if not isinstance(entries, list):
-            raise ValueError(f"hook file has no {event} list: {path}")
-        kept, owned = [], []
-        for entry in entries:
-            handlers = entry.get("hooks") if isinstance(entry, dict) else None
-            if isinstance(handlers, list):
-                remaining = [h for h in handlers if not owners[event](h)]
-                if len(remaining) != len(handlers):
-                    owned.append(entry)
-                    if not remaining:
-                        continue
-                    entry = {**entry, "hooks": remaining}
-            kept.append(entry)
-        wanted = [wanted_entry] if wanted_entry is not None else []
-        if owned == wanted:
-            continue
-        modified = True
-        result = kept + wanted
-        for idx, entry in enumerate(result):
-            handlers = entry.get("hooks") if isinstance(entry, dict) else None
-            if (idx >= len(entries) or entries[idx] != entry) and isinstance(handlers, list):
-                changed.extend((event, idx, n) for n in range(len(handlers)))
-        hooks_map = settings.setdefault("hooks", {})
-        if result:
-            hooks_map[event] = result
-        else:
-            hooks_map.pop(event, None)
+    modified, changed = generator.merge_json_hook_events(settings, expected, owners, path)
     if not modified:
         return None, False, []
-    backup_path = None if dry_run else atomic_write(path, json.dumps(settings, indent=2) + "\n", mode=0o600)
+    backup_path = planned_backup(path) if dry_run else atomic_write(path, json.dumps(settings, indent=2) + "\n", mode=0o600)
     return backup_path, True, changed
 
 
@@ -569,8 +556,31 @@ def _safe_split(command):
 def _toml_val(v):
     if isinstance(v, bool): return "true" if v else "false"
     if isinstance(v, list): return "[" + ", ".join(_toml_val(x) for x in v) + "]"
-    if isinstance(v, dict): return "{ " + ", ".join(f"{json.dumps(k)} = {_toml_val(x)}" for k, x in v.items()) + " }"
-    return json.dumps(v) if isinstance(v, str) else str(v)
+    if isinstance(v, dict): return "{ " + ", ".join(f"{json.dumps(k, ensure_ascii=False)} = {_toml_val(x)}" for k, x in v.items()) + " }"
+    return json.dumps(v, ensure_ascii=False) if isinstance(v, str) else str(v)
+
+
+def _find_inline_hooks(text):
+    m = re.search(r"(?m)^[ \t]*hooks[ \t]*=[ \t]*\[", text)
+    if not m:
+        return None
+    i, depth, quote, esc = m.end() - 1, 0, None, False
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if esc: esc = False
+            elif quote == '"' and ch == "\\": esc = True
+            elif ch == quote: quote = None
+        elif ch in ('"', "'"): quote = ch
+        elif ch == "#": i = text.find("\n", i); i = len(text) if i < 0 else i
+        elif ch == "[": depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                end = text.find("\n", i + 1)
+                return m.start(), (end + 1 if end >= 0 else len(text))
+        i += 1
+    return None
 
 
 def _is_ours_kimi(t, scripts):
@@ -591,10 +601,10 @@ def _install_kimi_hook(path, expected_entry, scripts, *, dry_run=False):
     if ours == [expected_entry]:
         return None, False, None
     block = _render_kimi_block(expected_entry)
-    inline = re.search(r"(?m)^[ \t]*hooks[ \t]*=[ \t]*\[.*?\][ \t]*\n?", text, re.S)
+    inline = _find_inline_hooks(text)
     if inline:
         ftxt = "\n\n".join("[[hooks]]\n" + "\n".join(f"{k} = {_toml_val(v)}" for k, v in t.items()) for t in foreign)
-        new_text = "\n\n".join(p for p in ((text[:inline.start()] + text[inline.end():]).rstrip("\n"), ftxt, block.rstrip("\n")) if p) + "\n"
+        new_text = "\n\n".join(p for p in ((text[:inline[0]] + text[inline[1]:]).rstrip("\n"), ftxt, block.rstrip("\n")) if p) + "\n"
     else:
         working = KIMI_MARKERS.sub("", text)
         for m in reversed(list(re.finditer(r"(?m)^[ \t]*\[\[hooks\]\][ \t]*\n", working))):
@@ -611,18 +621,18 @@ def _install_kimi_hook(path, expected_entry, scripts, *, dry_run=False):
         return None, False, f"refusing to write invalid Kimi TOML for {path}: {error}"
     if [t for t in val if not _is_ours_kimi(t, scripts)] != foreign or [t for t in val if _is_ours_kimi(t, scripts)] != [expected_entry]:
         return None, False, f"Kimi TOML validation mismatch for {path}; file left unchanged"
-    backup_path = None if dry_run else atomic_write(path, new_text, mode=0o600)
+    backup_path = planned_backup(path) if dry_run else atomic_write(path, new_text, mode=0o600)
     return backup_path, True, None
 
 
 def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_path, python_exe, home,
-                    *, lib_dir=None, public_source=None, dry_run=False, check_only=False, emit=None):
+                    *, config_dir=None, lib_dir=None, public_source=None, custom_index=None, dry_run=False, check_only=False, emit=None):
     """Install or verify Claude Code, Codex, and Kimi hooks running via `house-rules exec --hook`."""
     generator = load_session_context(lib_dir or Path(__file__).resolve().parent)
-    roots = ownership_roots(default_link, custom_root, fallback_root, home) | {str(Path(home) / ".house-rules/cache/default")}
+    roots = ownership_roots(default_link, custom_root, fallback_root, home, config_dir) | {str(Path(home) / ".house-rules/cache/default")}
     scripts = {str(Path(r) / "scripts/session_context.py") for r in roots}
     build_scripts = {str(Path(r) / generator.BUILD_HOOK) for r in roots}
-    replaced = replaced_hooks(custom_root, fallback_root)
+    replaced = replaced_hooks(custom_root, fallback_root, config_dir)
     on, log = build_hook_settings(custom_root, fallback_root)
     owners = {
         "SessionStart": lambda h: _session_owner(h, scripts, replaced, python_exe) is not None,
@@ -657,7 +667,7 @@ def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_
                         findings.append(f"stale or missing {event} hook (run `house-rules install`): {path}")
                 continue
             try:
-                backup_path, modified, changed = _install_json_hooks(path, expected, owners, dry_run=dry_run)
+                backup_path, modified, changed = _install_json_hooks(path, expected, owners, generator, dry_run=dry_run)
             except (OSError, ValueError) as error:
                 raise ValueError(f"{path}: {error}") from error
             if modified:
@@ -691,46 +701,54 @@ def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_
                 registered.append((str(path), str(backup_path) if backup_path else None))
                 (emit or (lambda *_: None))("hook", registered[-1])
     ctx_failures = []
-    _, packed, too_long = generator.parts(Path(public_source or default_link), ctx_failures)
+    rev_id, packed, too_long = generator.parts(Path(public_source or default_link).resolve(), ctx_failures, custom_index=custom_index)
     findings.extend(f"missing or unreadable required context file: {m}" for m in ctx_failures)
     if len(packed) > generator.SLOTS:
         findings.append(f"session context needs {len(packed)} parts; the hook registers {generator.SLOTS}")
     for name, heading in too_long:
         findings.append(f"session context section too long for one part: {name}, heading \"{heading}\"")
-    return {"registered": registered, "trust_keys": trust_keys, "findings": findings}
+    return {"registered": registered, "trust_keys": trust_keys, "findings": findings, "source_revision": rev_id}
 
 
-def write_install_receipt(config_dir, default_link, custom_root, report):
-    path = Path(config_dir) / "installations" / f"install-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"source_root": str(default_link), "custom_root": str(custom_root), "homes": report["homes"], "skills_linked": report["skills"]["linked"], "skills_removed": report["skills"]["removed"], "previous_skill_targets": report["skills"]["previous"], "blocks_updated": report["blocks"]["updated"], "hooks_registered": report["hooks"]["registered"], "trust_keys": report["hooks"]["trust_keys"]}
-    atomic_write(path, json.dumps(payload, indent=2) + "\n", mode=0o600, backup=False)
-    return path
+def write_install_receipts(config_dir, default_link, custom_root, report, *, checkout_root=None, dry_run=False):
+    dirs = [Path(config_dir) / "installations", *([Path(custom_root) / "installations"] if custom_root and (Path(custom_root).is_dir() or Path(custom_root).is_symlink()) else [])]
+    written = []
+    for key, home_str in report["homes"]:
+        name = f"{key.lower()}-{re.sub(r'[^a-zA-Z0-9._-]+', '-', Path(home_str).name).strip('-') or 'default'}.json"
+        payload = {"source_root": str(default_link), "source_revision": report.get("source_revision", "unknown"), "checkout_root": str(checkout_root) if checkout_root else None, "custom_root": str(custom_root), "product": key, "home": home_str, "previous_roots": [str(checkout_root)] if checkout_root else [], "skills_linked": report["skills"]["linked"], "skills_removed": report["skills"]["removed"], "previous_skill_targets": report["skills"]["previous"], "blocks_updated": report["blocks"]["updated"], "hooks_registered": report["hooks"]["registered"], "trust_keys": report["hooks"]["trust_keys"]}
+        for d in dirs:
+            written.append(d / name)
+            if not dry_run:
+                d.mkdir(parents=True, exist_ok=True)
+                atomic_write(d / name, json.dumps(payload, indent=2) + "\n", mode=0o600, backup=False)
+    return written
 
 
-def sync_homes(default_link, custom_root, command_path, *, config_dir=None, lib_dir=None, public_source=None,
-               custom_source=None, home=None, python_exe=None, include_custom=True, dry_run=False,
-               refresh_only=False, check_only=False, emit=None):
+def sync_homes(default_link, custom_root, command_path, *, config_dir=None, lib_dir=None, fallback_root=None,
+               public_source=None, custom_source=None, home=None, python_exe=None, include_custom=True,
+               dry_run=False, refresh_only=False, check_only=False, emit=None):
     """Run full home reconciliation (`install`) or safe skill-only refresh (`refresh`)."""
     home = Path(home) if home is not None else Path.home()
     python_exe = python_exe or sys.executable
     active_custom = Path(custom_source) if custom_source else (Path(custom_root) if custom_root and (Path(custom_root).is_dir() or Path(custom_root).is_symlink()) else None)
-    selected = discover_homes(active_custom, None, home)
+    selected = discover_homes(active_custom, fallback_root, home)
+    build_hook_settings(active_custom, fallback_root)  # validate BUILD_HOOK before any home writes
+    if not refresh_only and not check_only and any(k == "KIMI_CODE_HOME" for k, _ in selected) and tomllib is None:
+        return {"homes": [(k, str(p)) for k, p in selected], "skills": {"linked": [], "removed": [], "unchanged": [], "conflicts": [], "previous": {}},
+                "overrides": {}, "blocks": {"updated": [], "unchanged": [], "findings": []}, "hooks": {"registered": [], "trust_keys": [], "findings": []},
+                "findings": ["cannot update Kimi hook without Python 3.11+ TOML validator; no home files changed"]}
     skills, overrides = discover_skills(default_link, custom_root, public_source=public_source, custom_source=custom_source, include_custom=include_custom)
     destinations, shadow_dirs = skill_destinations(selected, home)
-    allowed_dirs = skill_ownership_dirs(default_link, custom_root, None, home) | {str(home / ".house-rules/cache/default/skills")}
+    allowed_dirs = skill_ownership_dirs(default_link, custom_root, fallback_root, home, config_dir) | {str(home / ".house-rules/cache/default/skills")}
     skill_res = reconcile_skills(skills, destinations, shadow_dirs, allowed_dirs, selected, per_dest_dirs=_legacy_codex_roots(config_dir, home), dry_run=dry_run, check_only=check_only, emit=emit)
     block_res = reconcile_blocks(default_link, selected, custom_root=custom_root, public_source=public_source, dry_run=dry_run, check_only=(check_only or refresh_only), emit=emit)
-    hook_res = reconcile_hooks(default_link, active_custom, None, selected, str(command_path), python_exe, home, lib_dir=lib_dir, public_source=public_source, dry_run=dry_run, check_only=(check_only or refresh_only), emit=emit)
+    c_idx = (active_custom / "INDEX.md") if active_custom else (Path(custom_root) / "INDEX.md" if custom_root else None)
+    hook_res = reconcile_hooks(default_link, active_custom, fallback_root, selected, str(command_path), python_exe, home, config_dir=config_dir, lib_dir=lib_dir, public_source=public_source, custom_index=c_idx, dry_run=dry_run, check_only=(check_only or refresh_only), emit=emit)
     findings = [*skill_res["conflicts"], *block_res["findings"], *hook_res["findings"]]
     if check_only:
         findings.extend(f"missing or stale skill link: {dest}" for dest, _ in skill_res["linked"])
         findings.extend(f"stale or shadowing skill link: {dest}" for dest in skill_res["removed"])
     return {
-        "homes": [(k, str(p)) for k, p in selected],
-        "skills": skill_res,
-        "overrides": {k: str(v) for k, v in overrides.items()},
-        "blocks": block_res,
-        "hooks": hook_res,
-        "findings": findings,
+        "homes": [(k, str(p)) for k, p in selected], "skills": skill_res, "overrides": {k: str(v) for k, v in overrides.items()},
+        "blocks": block_res, "hooks": hook_res, "source_revision": hook_res["source_revision"], "findings": findings,
     }

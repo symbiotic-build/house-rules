@@ -1598,16 +1598,20 @@ def installed_text(source):
 
 
 def write_command(source, dry_run):
-    target = install_target()
-    print(f"{'would write' if dry_run else 'write'} {target}")
-    lib_dir = config_home() / "lib"
+    target, lib_dir = install_target(), config_home() / "lib"
+    helper_copies = []
     for name in ("home_sync.py", "session_context.py"):
-        src = Path(source).resolve().parent / name
+        src, dst = Path(source).resolve().parent / name, lib_dir / name
         if src.is_file():
-            print(f"{'would write' if dry_run else 'write'} {lib_dir / name}")
-            if not dry_run:
-                lib_dir.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(str(src), str(lib_dir / name))
+            helper_copies.append((src, dst))
+        elif not dst.is_file():
+            raise Failure(f"house-rules: missing helper {name}; run `python3 <checkout>/scripts/house_rules.py install` from a House Rules checkout")
+    print(f"{'would write' if dry_run else 'write'} {target}")
+    for src, dst in helper_copies:
+        print(f"{'would write' if dry_run else 'write'} {dst}")
+        if not dry_run:
+            lib_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(src), str(dst))
     if dry_run:
         return
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1630,9 +1634,13 @@ def _copy_once(src, dst, label, dry_run):
             (shutil.copytree(str(src), str(dst), symlinks=True) if src.is_dir() else shutil.copy2(str(src), str(dst)))
 
 
+def _using_default_layout():
+    return not any(os.environ.get(v) for v in ("HOUSE_RULES_HOME", "HOUSE_RULES_CACHE", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"))
+
+
 def _migrate_legacy_config(dry_run):
     """Copy legacy ~/.config/house-rules settings/links/custom and ~/.cache/house-rules trees once."""
-    if not (os.environ.get("HOUSE_RULES_CACHE") or os.environ.get("HOUSE_RULES_HOME") or os.environ.get("XDG_CACHE_HOME")):
+    if _using_default_layout():
         lc, tc = Path.home() / ".cache" / "house-rules", cache_root()
         if lc.is_dir() and lc.resolve() != tc.resolve():
             for sub in ("revisions", "sources"):
@@ -1647,7 +1655,7 @@ def _migrate_legacy_config(dry_run):
                 if not dry_run:
                     tc.mkdir(parents=True, exist_ok=True)
                     os.symlink(new_t, str(td))
-    if os.environ.get("HOUSE_RULES_HOME") or os.environ.get("XDG_CONFIG_HOME"):
+    else:
         return
     legacy = Path.home() / ".config" / "house-rules"
     target_home = config_home()
@@ -1679,8 +1687,28 @@ def _load_home_sync(checkout_root=None):
 
 def _emit_line(dry_run):
     v = "would " if dry_run else ""
-    fmt = {"link": lambda d: f"{v}link {d[0]} -> {d[1]}", "remove": lambda d: f"{v}remove stale link {d}", "block": lambda d: f"{v}update block {d[0]}" + (f" (backup {d[1]})" if d[1] else ""), "hook": lambda d: f"{v}register hooks {d[0]}" + (f" (backup {d[1]})" if d[1] else ""), "trust": lambda d: f"TRUST: Codex skips changed hooks until trusted in /hooks: {d}"}
+    fmt = {"link": lambda d: f"{v}link {d[0]} -> {d[1]}" + (f" (was {d[2]})" if len(d) > 2 and d[2] else ""),
+           "remove": lambda d: f"{v}remove stale link {d[0]}" + (f" (was {d[1]})" if len(d) > 1 and d[1] else ""),
+           "block": lambda d: f"{v}update block {d[0]}" + (f" (backup {d[1]})" if d[1] else ""),
+           "hook": lambda d: f"{v}register hooks {d[0]}" + (f" (backup {d[1]})" if d[1] else ""),
+           "trust": lambda d: f"TRUST: Codex skips changed hooks until trusted in /hooks: {d}"}
     return lambda kind, data: print(fmt[kind](data))
+
+
+def _sync_compat_custom_link(dry_run):
+    legacy_dir = (Path(os.environ["XDG_CONFIG_HOME"]).resolve() / "house-rules") if os.environ.get("XDG_CONFIG_HOME") else (Path.home() / ".config/house-rules")
+    if legacy_dir.resolve() == config_home().resolve():
+        return
+    compat, tgt = legacy_dir / "custom", str(config_home() / "custom")
+    if (compat.exists() and not compat.is_symlink()) or (compat.is_symlink() and os.readlink(compat) == tgt):
+        return
+    prev = os.readlink(compat) if compat.is_symlink() else None
+    print(f"{'would link' if dry_run else 'link'} {compat} -> {tgt}" + (f" (was {prev})" if prev else ""))
+    if not dry_run:
+        compat.parent.mkdir(parents=True, exist_ok=True)
+        if compat.is_symlink():
+            compat.unlink()
+        os.symlink(tgt, str(compat))
 
 
 def _print_sync_report(report):
@@ -1726,31 +1754,39 @@ def cmd_install(args):
         if not args.dry_run:
             custom.parent.mkdir(parents=True, exist_ok=True)
             os.symlink(str(own), str(custom))
-    if not (os.environ.get("HOUSE_RULES_HOME") or os.environ.get("XDG_CONFIG_HOME")) and planned_custom:
-        compat, tgt = Path.home() / ".config/house-rules/custom", os.readlink(planned_custom) if planned_custom.is_symlink() else str(planned_custom.resolve())
-        if not (compat.exists() and not compat.is_symlink()) and not (compat.is_symlink() and os.readlink(compat) == tgt) and not args.dry_run:
-            compat.parent.mkdir(parents=True, exist_ok=True)
-            if compat.is_symlink():
-                compat.unlink()
-            os.symlink(tgt, str(compat))
+    elif planned_custom is None and _using_default_layout():
+        lc = Path.home() / ".config/house-rules/custom"
+        if lc.is_symlink() or lc.is_dir():
+            planned_custom = Path(os.readlink(lc)) if lc.is_symlink() else lc.resolve()
     # Prepare the global default before anything points through the `default` link.
     print(f"{'would resolve' if args.dry_run else 'resolve'} the global default sources")
     if not args.dry_run:
         record = resolve(None)
         print_record(record)  # a linked or offline default says so on standard error
+    _sync_compat_custom_link(args.dry_run)
     write_command(__file__, args.dry_run)
     if args.no_homes:
         return 0
     default_link = cache_root() / "default"
+    fb = checkout_root if (checkout_root / "INDEX.md").is_file() else None
     home_sync, lib_dir = _load_home_sync(checkout_root if (checkout_root / "scripts/home_sync.py").is_file() else None)
-    pub_src = default_link if default_link.exists() else (checkout_root if (checkout_root / "INDEX.md").is_file() else None)
+    pub_src = default_link if default_link.exists() else fb
+    if args.dry_run:
+        for lp in (config_home() / "links.json", Path.home() / ".config/house-rules/links.json" if _using_default_layout() else None):
+            if lp and lp.is_file():
+                linked = json.loads(lp.read_text()).get(DEFAULT_URL)
+                if isinstance(linked, str) and Path(linked).is_dir():
+                    pub_src = Path(linked)
+                    break
+        if pub_src is None or not default_link.exists() or (path.is_file() and json.loads(path.read_text()).get("sources")):
+            print(f"NOTE: preview is incomplete (inspecting {pub_src}; live install resolves configured global default)")
     if pub_src is None:
         raise Failure(f"house-rules: cannot preview agent homes without resolved {default_link} or a local checkout")
     report = home_sync.sync_homes(default_link, custom, install_target(), config_dir=config_home(), lib_dir=lib_dir,
-        public_source=pub_src, custom_source=planned_custom, include_custom=not args.no_custom,
+        fallback_root=fb, public_source=pub_src, custom_source=planned_custom, include_custom=not args.no_custom,
         dry_run=args.dry_run, emit=_emit_line(args.dry_run))
-    if not args.dry_run:
-        print(f"receipt {home_sync.write_install_receipt(config_home(), default_link, custom, report)}")
+    for rp in home_sync.write_install_receipts(config_home(), default_link, custom, report, checkout_root=fb, dry_run=args.dry_run):
+        print(f"{'would write receipt' if args.dry_run else 'receipt'} {rp}")
     _print_sync_report(report)
     return 1 if report["findings"] else 0
 
@@ -1759,13 +1795,15 @@ def cmd_refresh(args):
     if not args.dry_run and not args.check_only:
         record = resolve(None)
         print_record(record)
+        _sync_compat_custom_link(False)
     default_link = cache_root() / "default"
     if not default_link.exists():
         raise Failure(f"house-rules: global default link is missing ({default_link}); run `house-rules install`")
     checkout_root = Path(__file__).resolve().parents[1]
     home_sync, lib_dir = _load_home_sync(checkout_root if (checkout_root / "scripts/home_sync.py").is_file() else None)
+    fb = home_sync.saved_checkout_root(config_home(), config_home() / "custom")
     report = home_sync.sync_homes(default_link, config_home() / "custom", install_target(), config_dir=config_home(),
-        lib_dir=lib_dir, include_custom=not args.no_custom, dry_run=args.dry_run, refresh_only=True,
+        lib_dir=lib_dir, fallback_root=fb, include_custom=not args.no_custom, dry_run=args.dry_run, refresh_only=True,
         check_only=args.check_only, emit=_emit_line(args.dry_run or args.check_only))
     _print_sync_report(report)
     return 1 if report["findings"] else 0
