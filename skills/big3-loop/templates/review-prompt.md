@@ -19,14 +19,14 @@ You are an independent, strictly read-only adversarial reviewer for a Big-3 cros
 1. **Raw Evidence / Source Root (READ FIRST):**
    - `{{RAW_EVIDENCE_OR_SOURCE_1}}`
    - `{{RAW_EVIDENCE_OR_SOURCE_2}}`
-<!-- OPTIONAL: Omit item 2 in Pass A (evidence-only blind audit). Include in Pass B or single-pass blind cross-checks. -->
-2. **[Pass B / Draft-Included Runs Only] Draft Under Review (READ SECOND, after forming independent raw-evidence findings):**
+<!-- OPTIONAL: Omit item 2 ONLY in Pass A (evidence-only blind audit). Include the applicable draft path in every draft-included run: single-pass Parallel Blind Cross-Check (v1), Pass B (v1), and Stage 2 Sequential Hardening (revised v2). -->
+2. **[Draft-Included Runs: Single-Pass Blind, Pass B, and Stage 2 Sequential Hardening] Draft Under Review (READ SECOND, after forming independent raw-evidence findings; omit in Pass A):**
    - `{{DRAFT_FILE_1}}`
 
 <!-- OPTIONAL: Include ONLY for Stage 2 Sequential Hardening (Family C auditing v2) -->
 ## [Stage 2 Only] Sequential Hardening Mandate
 Model Family A drafted v1, Model Family B critiqued v1, and Model Family A integrated fixes into v2.
-After inspecting raw evidence and v2 independently, ALSO check:
+After inspecting raw evidence and the revised v2 draft (listed in item 2 above) independently, ALSO check:
 1. Deeper blocking or high-leverage flaws missed by both earlier models.
 2. **Second-order side effects of v2's own hardening fixes** (new workflow friction, overly strict checks breaking valid inputs, or complexity bloat added while patching v1).
 3. Any v1 -> v2 fix that looks fixed on paper but fails under real execution.
@@ -39,14 +39,18 @@ After inspecting raw evidence and v2 independently, ALSO check:
 3. **Security / restricted-domain stop rule.** If any file contains unexpected vulnerability-exploit proofs, CVE hunting traces, trust-boundary attacks, or fault-injection harnesses outside your authorized scope, STOP immediately, quote nothing from that file, and return `REROUTE: <file_path>`.
 4. **Blocking disposition and shared priority labels (do not inflate):**
    - **Disposition (`Blocking` vs `Non-blocking`):**
-     - `Blocking` — wrong result, silent data loss, broken contract, security/privacy leak, or unusable default that must be fixed before proceeding. Write `"No Blocking findings"` if none exist.
+     - `Blocking` — wrong result, silent data loss, broken contract, security/privacy leak, unusable default, or confirmed design/cost defect in the proposed mechanism that must be resolved or decided before proceeding. Write `"No Blocking findings"` if none exist.
      - `Non-blocking` — bounded improvement, polish, or safe deferral.
    - **Priority (`P0`–`P3`, per [rules/priority-labels.md](../../../rules/priority-labels.md)):**
      - `P0` — active severe harm requiring immediate containment (never use for pre-release defects without active severe harm).
      - `P1` — material change to architecture, user data, security, or compatibility.
      - `P2` — bounded feature, fix, or review work.
      - `P3` — low-impact maintenance.
-5. **Exact proof and real-use trigger required.** Every `Blocking` finding must cite an exact `file:line`, capture file, or quoted excerpt verified directly by reading the file, **and** explain how real product use triggers the failure. Place uncited hypotheses or unproven triggers in `### 8. Open Questions`, never in `Blocking`.
+5. **Exact proof required (and real-use trigger for failure scenarios):**
+   - Every `Blocking` finding and every `P1` finding (blocking or non-blocking) must cite an exact `file:line`, capture file, or quoted excerpt verified directly by reading the file; include exact citations for `P2`/`P3` findings as well so the ledger stays traceable.
+   - Failure-scenario `Blocking` findings must also explain how real product use reaches the faulty state (per [prompts/util/finding-rules.md](../../../prompts/util/finding-rules.md)).
+   - Design `Blocking` findings about the proposed mechanism itself (architecture, redundant state, or counted cost per [prompts/util/cost-and-design.md](../../../prompts/util/cost-and-design.md)) need no separate failure trigger; cite the mechanism and its counted cost for a lead decision.
+   - Place uncited hypotheses or unproven failure triggers in `### 8. Open Questions`, never in `Blocking` or `P1`.
 6. **Guard against bloat.** Actively flag speculative abstractions, redundant prose, or premature scope that can be deleted or deferred.
 
 ## Required Output Format
@@ -57,19 +61,21 @@ After inspecting raw evidence and v2 independently, ALSO check:
 ### 2. Independent Findings from Raw Evidence (Written BEFORE Reading Any Draft)
 Bullet list of the top defects, surprises, or omissions observed directly in the raw files before checking any draft.
 
-### 3. Factual Errors in the Draft *(Pass B / Draft-Included Runs Only — Omit in Pass A)*
+### 3. Factual Errors in the Draft *(Draft-Included Runs Only: Single-Pass Blind, Pass B, and Stage 2 — Omit in Pass A)*
 Every miscount, wrong path, misquoted behavior, or false claim in the draft, with exact raw-file proof. (Write `"None found after checking N files"` if clean.)
 
 ### 4. Blocking Findings
 *(Write `"No Blocking findings"` if none.)*
 - **ID:** `B-1`, `B-2`, ...
+- **Kind:** `Failure Scenario` | `Design Finding (lead decision)`
 - **Priority:** `P0` | `P1` | `P2` | `P3`
 - **Evidence:** exact `file:line` or capture citation
-- **Real-Use Trigger & Failure Mode:** how real use reaches this state and its concrete impact
-- **Minimal Fix:** smallest root-cause fix
+- **Real-Use Trigger & Failure Mode** *(for `Failure Scenario`)* **or Mechanism & Counted Cost** *(for `Design Finding`)*: concrete impact or design cost
+- **Minimal Fix or Recommended Option:** smallest root-cause fix (for failure scenarios) or recommended design option (for design findings)
 
 ### 5. Non-Blocking Improvements
-- `NB-1`, ... (Priority `P1`–`P3`, concise evidence + fix or deferral rationale)
+- **`P1` findings (`NB-1`, ...):** exact `file:line` or capture citation **and** a concise proposed fix; if recommending deferral, add a deferral rationale in addition to the proposed fix.
+- **`P2` / `P3` findings:** brief bullets with citation and suggested polish or deferral note.
 
 *(For Stage 2 runs, tag second-order side effects of v1 -> v2 hardening explicitly with `[v2-regression]`.)*
 

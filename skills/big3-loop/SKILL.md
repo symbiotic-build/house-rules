@@ -56,19 +56,22 @@ Follow [rules/core.md §Security](../../rules/core.md#security) before freezing 
 - **Require scope-cutting:** Every review must include a *"What to Cut or Defer"* section to counter speculative complexity.
 
 ### 3. Verify Machine Receipts (Requested vs Observed)
-In [templates/synthesis-ledger.md](templates/synthesis-ledger.md), record family participation separately from model-identity verification, and list both **`Requested`** and **`Observed`** values for every reviewer:
+In [templates/synthesis-ledger.md](templates/synthesis-ledger.md), record family participation separately from verification status, and list both **`Requested`** and **`Observed`** values for every reviewer:
 - **Requested model / effort** (CLI flag or manual target).
 - **Observed executed model ID** (from API response metadata, session JSONL, or CLI startup/runtime log; write `unavailable` if the tool or manual handoff does not expose one).
-- **Roster status honesty:** Label a completed 3-family run `Verified Big-3` only when all three distinct families have verified executed model IDs and zero failed reads or error outputs; otherwise label it `Unverified 3-Family Review` (recording which model IDs were unverified/manual).
 - **Read-only enforcement & exit status** (confirm exit 0, no error payload, and no permission-denied reads).
 - **Coverage proof** (exact files read successfully vs frozen manifest).
+- **Roster status honesty:** Use `Verified Big-3` only when three distinct families participated, all three executed model IDs are verified, read-only enforcement held, and zero failed reads or error outputs occurred. Whenever three distinct families participated but any `Verified Big-3` criterion failed (such as an unavailable/manual model ID on any role, a failed read, or an error output), use `Unverified 3-Family Review` and record the exact gap in the receipt table fields above.
 
 ### 4. Verify Citations & Reconcile (Never Average)
-- **Verify citation AND real-use trigger directly:** Before accepting any `Blocking` finding, the Lead must open the cited `file:line` or capture **and** verify a real-use trigger (per [prompts/util/finding-rules.md](../../prompts/util/finding-rules.md)), marking it `Confirmed`, `Refuted`, or `Open Question`.
+- **Verify citations directly for every `Blocking` and `P1` finding:** Before acting on or integrating any `Blocking` finding or any `P1` finding (blocking or non-blocking), the Lead must open and verify the cited `file:line` or capture, marking it `Confirmed`, `Refuted`, or `Open Question`.
+- **Apply the shared real-use trigger vs design-finding distinction:**
+  - For any `Blocking` finding resting on a failure scenario, verify both the citation and a real-use trigger (per [prompts/util/finding-rules.md](../../prompts/util/finding-rules.md)).
+  - For a `Blocking` design finding about the proposed mechanism itself (architecture, redundant state, or counted cost), no separate failure-scenario trigger is required ([prompts/util/finding-rules.md](../../prompts/util/finding-rules.md)); verify the cited mechanism and counted cost, then route confirmed design findings to a **lead decision** (per [prompts/util/cost-and-design.md](../../prompts/util/cost-and-design.md)) rather than fixing blindly or demoting to a follow-up.
 - **Priority order:**
-  1. **Confirmed blockers:** Fix every `Blocking` finding whose citation and real-use trigger are directly verified in source or execution. Never apply an unproven fix on reviewer agreement alone — one confirmed `file:line` defect with a real-use trigger beats a unanimous hunch.
-  2. **Factual self-corrections to v1:** Explicitly list and fix every error reviewers found in the Lead's own draft.
-  3. **Design disagreements:** Choose one coherent design based on trade-offs — never blend incompatible architectures. Escalate genuine product or policy forks with numbered options.
+  1. **Confirmed failure-scenario blockers:** Fix every `Blocking` failure-scenario finding whose citation and real-use trigger are directly verified in source or execution. Never apply an unproven fix on reviewer agreement alone — one confirmed `file:line` defect with a real-use trigger beats a unanimous hunch.
+  2. **Confirmed design blockers & design disagreements:** Route confirmed mechanism/cost design findings to a coherent **lead decision** based on trade-offs — never blend incompatible architectures or fix a design dispute without deciding the mechanism. Escalate genuine product or policy forks to the operator with numbered options.
+  3. **Factual self-corrections to v1:** Explicitly list and fix every verified factual error reviewers found in the Lead's own draft.
 
 ### 5. Keep a 100% Disposition Ledger
 Assign every finding a unique collision-free ID (`R<round>-<family>-<n>`, e.g., `R1-B-1`), record its `Blocking` status and shared `Priority` (`P0`–`P3`) separately, and log its exact disposition (`Integrated`, `Modified`, `Deferred`, or `Rejected` with evidence/rationale) in [templates/synthesis-ledger.md](templates/synthesis-ledger.md). No finding may disappear silently.
