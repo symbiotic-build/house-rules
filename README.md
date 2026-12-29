@@ -9,8 +9,7 @@ and established project stacks override its defaults.
 ## What's included
 
 - [INDEX.md](INDEX.md): the index for shared rule files and task-specific skills.
-- [CUSTOM.md](CUSTOM.md): the gitignored `custom/` overlay contract (`custom/INDEX.md`, `custom/skills/`, `custom/rules/`, `custom/upstream-watch/`).
-- [plugins/README.md](plugins/README.md): declarative Level-2 plugin wrappers for Antigravity (`agy`), Claude Code, and Codex, assembled from the shared Markdown core.
+- [CUSTOM.md](CUSTOM.md): the `custom/` overlay contract (`custom/INDEX.md`, `custom/skills/`, `custom/rules/`, `custom/upstream-watch/`).
 - [PREFERENCES.md](PREFERENCES.md): Rust for durable native/systems work, TypeScript on
   Node for ordinary backends and scripts, static Svelte for browser UIs, and domain-specific
   alternatives where appropriate. Choose only the components needed.
@@ -39,14 +38,19 @@ and the machine-local index into every session. Models, permissions,
 plugins, and MCP connections stay in native settings; external integrations remain owned
 by their products.
 
-For native Level-2 plugin wrappers (`agy`, Claude Code, Codex) and `custom/` overlay
-composition, see [plugins/README.md](plugins/README.md) and [CUSTOM.md](CUSTOM.md). Legacy
-`scripts/sync.py` and `scripts/session_context.py` continue working in parallel during
-migration.
+## Install and refresh with `house-rules`
 
-To update, run `python3 <house-rules>/scripts/sync.py` (defaulting `<house-rules>` to `~/house-rules`). [scripts/sync.py](scripts/sync.py)
-fast-forwards a clean default-branch checkout. It then reports installation drift in each
-agent home. It changes no agent home itself.
+Run `python3 <house-rules>/scripts/house_rules.py install` (preview with `--dry-run`) to
+install `~/.local/bin/house-rules`, initialize `~/.house-rules/` (`default` public link,
+`custom` overlay link, and `house-rules.json`), symlink public and `custom/skills/` skills
+into `~/.agents/skills/` and `~/.claude/skills/` (`custom/` overrides same-name public
+skills), write managed instruction blocks (Claude Code, Codex, Kimi Code, Antigravity),
+and register session hooks through `house-rules exec --hook`.
+
+To keep `default` and owned skill symlinks current on a schedule or after adding a custom
+skill without rewriting hook files, run `house-rules refresh` (use `--check-only` to
+report drift without modifying links). For `custom/` overlay composition, see
+[CUSTOM.md](CUSTOM.md).
 
 Some agents keep their own copies of the skills, and their maintenance can edit them.
 `python3 <house-rules>/scripts/sync.py --check-drift` only reads: it reports each copy that

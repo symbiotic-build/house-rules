@@ -84,31 +84,6 @@
       "kind": "design"
     },
     {
-      "path": "plugins/README.md",
-      "kind": "other",
-      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
-    },
-    {
-      "path": "plugins/agy/README.md",
-      "kind": "other",
-      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
-    },
-    {
-      "path": "plugins/agy/rules/AGENTS.md",
-      "kind": "other",
-      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
-    },
-    {
-      "path": "plugins/claude-code/README.md",
-      "kind": "other",
-      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
-    },
-    {
-      "path": "plugins/codex/README.md",
-      "kind": "other",
-      "reason": "Level-2 plugin wrapper guide or adapter, not a specification or design document."
-    },
-    {
       "path": "prompts/README.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."

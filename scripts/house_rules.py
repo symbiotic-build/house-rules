@@ -17,7 +17,9 @@ or later.
   house-rules link CHECKOUT [--url URL] | unlink CHECKOUT|URL
   house-rules cache list
   house-rules init [--dry-run] [--profile NAME]...
-  house-rules install [--dry-run] | version
+  house-rules install [--dry-run] [--custom-root PATH] [--no-custom] [--no-homes]
+  house-rules refresh [--dry-run] [--no-custom] [--check-only]
+  house-rules version
 """
 import argparse
 import calendar
@@ -27,6 +29,7 @@ try:
 except ImportError:  # native Windows
     fcntl = None
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -148,18 +151,28 @@ def git(cwd, *args, foreign=False, check=True, deadline=None, keep=()):
 
 # Folders and keys
 
+def home_root():
+    if os.environ.get("HOUSE_RULES_HOME"):
+        return Path(os.environ["HOUSE_RULES_HOME"]).resolve()
+    return Path.home() / ".house-rules"
+
+
 def cache_root():
     if os.environ.get("HOUSE_RULES_CACHE"):
         return Path(os.environ["HOUSE_RULES_CACHE"]).resolve()
+    if os.environ.get("HOUSE_RULES_HOME"):
+        return Path(os.environ["HOUSE_RULES_HOME"]).resolve()
     if os.environ.get("XDG_CACHE_HOME"):
         return Path(os.environ["XDG_CACHE_HOME"]).resolve() / "house-rules"
-    return Path.home() / ".cache" / "house-rules"
+    return home_root()
 
 
 def config_home():
+    if os.environ.get("HOUSE_RULES_HOME"):
+        return Path(os.environ["HOUSE_RULES_HOME"]).resolve()
     if os.environ.get("XDG_CONFIG_HOME"):
         return Path(os.environ["XDG_CONFIG_HOME"]).resolve() / "house-rules"
-    return Path.home() / ".config" / "house-rules"
+    return home_root()
 
 
 def credentials(url, what, status=2):
@@ -1601,26 +1614,139 @@ def write_command(source, dry_run):
         raise
 
 
+def _migrate_legacy_config(dry_run):
+    """Copy legacy ~/.config/house-rules settings and custom link into ~/.house-rules once."""
+    if os.environ.get("HOUSE_RULES_HOME") or os.environ.get("XDG_CONFIG_HOME"):
+        return
+    legacy = Path.home() / ".config" / "house-rules"
+    target_home = config_home()
+    if not legacy.is_dir() or legacy.resolve() == target_home.resolve():
+        return
+    legacy_cfg = legacy / CONFIG
+    target_cfg = target_home / CONFIG
+    if legacy_cfg.is_file() and not target_cfg.exists():
+        print(f"{'would migrate' if dry_run else 'migrate'} {legacy_cfg} -> {target_cfg}")
+        if not dry_run:
+            target_home.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(legacy_cfg), str(target_cfg))
+    legacy_custom = legacy / "custom"
+    target_custom = target_home / "custom"
+    if (legacy_custom.is_symlink() or legacy_custom.is_dir()) and not target_custom.exists() and not target_custom.is_symlink():
+        dest_target = os.readlink(legacy_custom) if legacy_custom.is_symlink() else str(legacy_custom.resolve())
+        print(f"{'would migrate link' if dry_run else 'migrate link'} {target_custom} -> {dest_target}")
+        if not dry_run:
+            target_home.mkdir(parents=True, exist_ok=True)
+            os.symlink(dest_target, str(target_custom))
+
+
+def _load_home_sync(default_link, checkout_root=None):
+    candidates = []
+    if checkout_root is not None:
+        candidates.append(Path(checkout_root) / "scripts" / "home_sync.py")
+    candidates.append(Path(default_link) / "scripts" / "home_sync.py")
+    for path in candidates:
+        if path.is_file():
+            spec = importlib.util.spec_from_file_location("house_rules_home_sync", str(path))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    raise Failure("house-rules: home_sync.py is missing from the resolved House Rules tree; update House Rules and retry")
+
+
+def _print_sync_report(report, *, dry_run=False):
+    verb = "would " if dry_run else ""
+    for name, shadowed in report["overrides"].items():
+        print(f"override skill {name} (custom replaces {shadowed})")
+    for dest, target in report["skills"]["linked"]:
+        print(f"{verb}link {dest} -> {target}")
+    for dest in report["skills"]["removed"]:
+        print(f"{verb}remove stale link {dest}")
+    for path, backup in report["blocks"]["updated"]:
+        note = f" (backup {backup})" if backup else ""
+        print(f"{verb}update block {path}{note}")
+    for path, backup in report["hooks"]["registered"]:
+        note = f" (backup {backup})" if backup else ""
+        print(f"{verb}register hooks {path}{note}")
+    for key in report["hooks"]["trust_keys"]:
+        print(f"TRUST: Codex skips changed hooks until trusted in /hooks: {key}")
+    for finding in report["findings"]:
+        print(f"FINDING: {finding}")
+    print(f"{len(report['homes'])} homes; "
+          f"{len(report['skills']['linked'])} linked, "
+          f"{len(report['skills']['removed'])} removed, "
+          f"{len(report['skills']['unchanged'])} unchanged; "
+          f"{len(report['findings'])} findings")
+
+
 def cmd_install(args):
     write_command(__file__, args.dry_run)
+    _migrate_legacy_config(args.dry_run)
     path = global_path()
     if not path.exists():
         print(f"{'would create' if args.dry_run else 'create'} {path}")
         if not args.dry_run:
             with contextlib.suppress(Failure):  # another installer created it meanwhile: keep theirs
                 create_once(path, json.dumps({"version": FILE_VERSION}) + "\n")
-    custom, own = config_home() / "custom", Path(__file__).resolve().parents[1] / "custom"
-    if own.is_dir() and not custom.exists() and not custom.is_symlink():
+    checkout_root = Path(__file__).resolve().parents[1]
+    custom, own = config_home() / "custom", checkout_root / "custom"
+    if args.custom_root:
+        explicit_custom = Path(args.custom_root).expanduser().resolve()
+        if not explicit_custom.is_dir():
+            raise Failure(f"house-rules: --custom-root is not an existing directory: {explicit_custom}", status=1)
+        if custom.exists() and not custom.is_symlink():
+            raise Failure(f"house-rules: refusing to replace non-symlink custom directory: {custom}", status=1)
+        if not (custom.is_symlink() and os.readlink(custom) == str(explicit_custom)):
+            print(f"{'would link' if args.dry_run else 'link'} {custom} -> {explicit_custom}")
+            if not args.dry_run:
+                custom.parent.mkdir(parents=True, exist_ok=True)
+                if custom.is_symlink():
+                    custom.unlink()
+                os.symlink(str(explicit_custom), str(custom))
+    elif own.is_dir() and not custom.exists() and not custom.is_symlink():
         print(f"{'would link' if args.dry_run else 'link'} {custom} -> {own}")
         if not args.dry_run:
             custom.parent.mkdir(parents=True, exist_ok=True)
             os.symlink(str(own), str(custom))
-    # Prepare the global default before anything points through the cache's `default` link.
+    # Prepare the global default before anything points through the `default` link.
     print(f"{'would resolve' if args.dry_run else 'resolve'} the global default sources")
     if not args.dry_run:
         record = resolve(None)
         print_record(record)  # a linked or offline default says so on standard error
-    return 0
+    if args.no_homes:
+        return 0
+    default_link = cache_root() / "default"
+    if args.dry_run and not default_link.exists():
+        print(f"would reconcile agent homes from {default_link} after resolving default")
+        return 0
+    home_sync = _load_home_sync(default_link, checkout_root if (checkout_root / "scripts" / "home_sync.py").is_file() else None)
+    custom_root = custom if (custom.is_dir() or custom.is_symlink()) else None
+    report = home_sync.sync_homes(
+        default_link, custom_root, install_target(),
+        fallback_root=checkout_root if (checkout_root / "INDEX.md").is_file() else None,
+        include_custom=not args.no_custom, dry_run=args.dry_run,
+    )
+    _print_sync_report(report, dry_run=args.dry_run)
+    return 1 if report["findings"] else 0
+
+
+def cmd_refresh(args):
+    if not args.dry_run and not args.check_only:
+        record = resolve(None)
+        print_record(record)
+    default_link = cache_root() / "default"
+    if not default_link.exists():
+        raise Failure(f"house-rules: global default link is missing ({default_link}); run `house-rules install`")
+    checkout_root = Path(__file__).resolve().parents[1]
+    home_sync = _load_home_sync(default_link, checkout_root if (checkout_root / "scripts" / "home_sync.py").is_file() else None)
+    custom = config_home() / "custom"
+    custom_root = custom if (custom.is_dir() or custom.is_symlink()) else None
+    report = home_sync.sync_homes(
+        default_link, custom_root, install_target(),
+        include_custom=not args.no_custom, dry_run=args.dry_run,
+        refresh_only=True, check_only=args.check_only,
+    )
+    _print_sync_report(report, dry_run=(args.dry_run or args.check_only))
+    return 1 if report["findings"] else 0
 
 
 def cmd_version(args):
@@ -1673,7 +1799,15 @@ def parser():
     p.set_defaults(run=cmd_init)
     p = commands.add_parser("install")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--custom-root", help="Link ~/.house-rules/custom to an external custom overlay repository")
+    p.add_argument("--no-custom", action="store_true")
+    p.add_argument("--no-homes", action="store_true")
     p.set_defaults(run=cmd_install)
+    p = commands.add_parser("refresh")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--no-custom", action="store_true")
+    p.add_argument("--check-only", action="store_true")
+    p.set_defaults(run=cmd_refresh)
     commands.add_parser("version").set_defaults(run=cmd_version)
     return top
 

@@ -284,8 +284,10 @@ For each selected product and configuration home:
     `custom/INDEX.md`, a House Rules change for tracked files. More parts than hooks needs
     a House Rules change that raises `SLOTS` in `scripts/session_context.py`; after it,
     run the installer again.
-11. Do not install anything from `custom/` as though House Rules owned it. Follow the
-    ownership recorded in `custom/INDEX.md`.
+11. Install `custom/skills/<name>` symlinks through `house-rules install` / `house-rules refresh`
+    pointing to `~/.house-rules/custom/skills/<name>` (custom overrides same-name public
+    skills; pass `--no-custom` for public-only installs). Do not overwrite third-party
+    external capabilities recorded in `custom/INDEX.md`.
 
 Writes should be staged in the destination directory and atomically renamed
 where the host supports it. If a multi-file operation fails, preserve backups,
