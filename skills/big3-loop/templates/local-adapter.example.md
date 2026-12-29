@@ -14,9 +14,13 @@ Choose three different model families so reviewers do not share the same blindsp
 
 *Only have two distinct families?* Leave Family C as `unavailable` and label synthesis outputs **2-Family Review (missing: Family C)** — never claim a verified Big-3 review with two families or two runs of the same family.
 
-## 2. Read-Only Reviewer Commands (Optional — Skip for Manual Handoff)
+## 2. Evidence-Sharing Hygiene & Read-Only Reviewer Commands
 
-Fill in the exact read-only command you use to invoke each external reviewer CLI on a frozen evidence folder `$EVIDENCE_DIR` with a prompt file `$PROMPT_FILE`, writing output outside `$EVIDENCE_DIR` (for example `$RUN_DIR/reviews/`).
+Before handing any frozen evidence to an external CLI or manual web chat, follow [rules/core.md §Security](../../../rules/core.md#security): redact secrets and diagnostics at capture, share only sanitized extracts, and obtain an explicit operator decision before sending sensitive non-credential data outside approved local storage.
+
+*(Skip the CLI command blocks below if you use manual handoff.)*
+
+Fill in the exact read-only command you use to invoke each external reviewer CLI on a sanitized, approved frozen evidence folder `$EVIDENCE_DIR` with a prompt file `$PROMPT_FILE`, writing output outside `$EVIDENCE_DIR` (for example `$RUN_DIR/reviews/`).
 
 ### Family B Command
 ```sh
