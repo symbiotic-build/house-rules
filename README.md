@@ -40,11 +40,10 @@ by their products.
 
 ## Install and refresh with `house-rules`
 
-Run `python3 <house-rules>/scripts/house_rules.py install` (preview with `--dry-run`) to
-install `~/.local/bin/house-rules`, initialize `~/.house-rules/` (`default` public link,
-`custom` overlay link, and `house-rules.json`), symlink public and `custom/skills/` skills
+Run `python3 <house-rules>/scripts/house_rules.py install` (preview with `--dry-run`, overlay `--custom-root PATH`) to
+install `~/.local/bin/house-rules` and `~/.house-rules/lib/`, keep config in `~/.house-rules/` (`HOUSE_RULES_HOME` > `XDG_CONFIG_HOME/house-rules` > `~/.house-rules`) and clearable cache in `~/.house-rules/cache/` (`HOUSE_RULES_CACHE` > `HOUSE_RULES_HOME/cache` > `XDG_CACHE_HOME/house-rules` > `~/.house-rules/cache`), symlink public and `custom/skills/` skills
 into `~/.agents/skills/` and `~/.claude/skills/` (`custom/` overrides same-name public
-skills), write managed instruction blocks (Claude Code, Codex, Kimi Code, Antigravity),
+skills), write managed instruction blocks (Claude Code, Codex, Kimi Code, Antigravity via `ANTIGRAVITY_CONFIG_DIR`),
 and register session hooks through `house-rules exec --hook`.
 
 To keep `default` and owned skill symlinks current on a schedule or after adding a custom

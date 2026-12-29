@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reconcile agent homes (skills, managed instruction blocks, and hooks) for `house-rules`."""
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -59,10 +60,11 @@ def children(path):
         return sorted(Path(entry.path) for entry in entries)
 
 
-def load_session_context(tree):
-    path = Path(tree) / "scripts" / "session_context.py"
+def load_session_context(lib_dir):
+    path = Path(lib_dir) / "session_context.py"
     if not is_file(path):
-        raise ValueError(f"session_context.py is missing: {path}")
+        raise ValueError(f"installed session_context.py is missing: {path}")
+    sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("house_rules_session_context", str(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -242,7 +244,18 @@ def skill_destinations(selected, home):
     return sorted(install_dirs), sorted(shadow_dirs - install_dirs)
 
 
-def discover_skills(default_link, custom_root=None, *, include_custom=True):
+def _legacy_codex_roots(config_dir, home):
+    mapping = {}
+    for path in (Path(config_dir) / "codex-plugin-links.json" if config_dir else None, Path(home) / ".config/house-rules/codex-plugin-links.json" if home else None):
+        if path and is_file(path):
+            for dest, roots in (json.loads(path.read_text(encoding="utf-8")).items() if is_file(path) else ()):
+                bucket = mapping.setdefault(str(Path(dest).resolve()) if Path(dest).exists() else os.path.abspath(dest), set())
+                for r in (roots if isinstance(roots, list) else ()):
+                    bucket.update({os.path.abspath(r), *([str(Path(r).resolve())] if Path(r).exists() else [])})
+    return mapping
+
+
+def discover_skills(default_link, custom_root=None, *, public_source=None, custom_source=None, include_custom=True):
     """Collect public and optional custom skills with literal (non-resolved) link targets.
 
     Returns (skills, overrides) where skills maps skill_name -> literal Path and overrides
@@ -250,17 +263,17 @@ def discover_skills(default_link, custom_root=None, *, include_custom=True):
     """
     skills = {}
     overrides = {}
-    public_dir = Path(default_link) / "skills"
-    if is_dir(public_dir):
-        for entry in children(public_dir):
+    public_dir, pub_scan = Path(default_link) / "skills", Path(public_source or default_link) / "skills"
+    if is_dir(pub_scan):
+        for entry in children(pub_scan):
             if is_dir(entry) and is_file(entry / "SKILL.md"):
                 if entry.name == ".system":
                     raise ValueError(".system is reserved; cannot install a House Rules skill there")
                 skills[entry.name] = public_dir / entry.name
     if include_custom and custom_root is not None:
-        custom_dir = Path(custom_root) / "skills"
-        if is_dir(custom_dir):
-            for entry in children(custom_dir):
+        custom_dir, cust_scan = Path(custom_root) / "skills", Path(custom_source or custom_root) / "skills"
+        if is_dir(cust_scan):
+            for entry in children(cust_scan):
                 if is_dir(entry) and is_file(entry / "SKILL.md"):
                     if entry.name == ".system":
                         raise ValueError(".system is reserved; cannot install a House Rules skill there")
@@ -271,11 +284,13 @@ def discover_skills(default_link, custom_root=None, *, include_custom=True):
 
 
 def reconcile_skills(skills, destinations, shadow_dirs, allowed_skill_dirs, selected,
-                     *, dry_run=False, check_only=False):
+                     *, per_dest_dirs=None, dry_run=False, check_only=False, emit=None):
     """Create, update, or prune House-Rules-owned skill symlinks without touching foreign entries."""
-    linked, removed, unchanged, conflicts = [], [], [], []
+    linked, removed, unchanged, conflicts, prev_targets, _emit = [], [], [], [], {}, emit or (lambda *_: None)
+    owned_for = lambda f: allowed_skill_dirs | (per_dest_dirs or {}).get(str(f.resolve()) if f.exists() else os.path.abspath(str(f)), set())
     for folder in destinations:
         check_protected(folder, selected)
+        owned_dirs = owned_for(folder)
         if not dry_run and not check_only:
             folder.mkdir(parents=True, exist_ok=True)
         existing = {entry.name: entry for entry in children(folder)} if present(folder) else {}
@@ -284,7 +299,7 @@ def reconcile_skills(skills, destinations, shadow_dirs, allowed_skill_dirs, sele
                 continue
             dest = folder / name
             exists = name in existing
-            ours = exists and is_owned_skill_link(dest, name, allowed_skill_dirs)
+            ours = exists and is_owned_skill_link(dest, name, owned_dirs)
             if name in skills:
                 wanted = str(skills[name])
                 if exists and not ours:
@@ -292,6 +307,7 @@ def reconcile_skills(skills, destinations, shadow_dirs, allowed_skill_dirs, sele
                 elif is_link(dest) and os.readlink(dest) == wanted:
                     unchanged.append(str(dest))
                 else:
+                    prev_targets[str(dest)] = os.readlink(dest) if is_link(dest) else None
                     if not dry_run and not check_only:
                         tmp = folder / f".{name}.{secrets.token_hex(6)}"
                         os.symlink(wanted, tmp)
@@ -302,29 +318,34 @@ def reconcile_skills(skills, destinations, shadow_dirs, allowed_skill_dirs, sele
                                 os.unlink(tmp)
                             raise
                     linked.append((str(dest), wanted))
+                    _emit("link", (str(dest), wanted))
             elif ours:
+                prev_targets[str(dest)] = os.readlink(dest)
                 if not dry_run and not check_only:
                     os.unlink(dest)
                 removed.append(str(dest))
+                _emit("remove", str(dest))
     for folder in shadow_dirs:
         if not present(folder):
             continue
         check_protected(folder, selected)
+        owned_dirs = owned_for(folder)
         for entry in children(folder):
             if entry.name == ".system":
                 continue
-            ours = is_owned_skill_link(entry, entry.name, allowed_skill_dirs)
-            if ours:
+            if is_owned_skill_link(entry, entry.name, owned_dirs):
+                prev_targets[str(entry)] = os.readlink(entry)
                 if not dry_run and not check_only:
                     os.unlink(entry)
                 removed.append(str(entry))
+                _emit("remove", str(entry))
             elif entry.name in skills:
                 conflicts.append(f"same-name shadowing skill conflict: {entry}")
-    return {"linked": linked, "removed": removed, "unchanged": unchanged, "conflicts": conflicts}
+    return {"linked": linked, "removed": removed, "unchanged": unchanged, "conflicts": conflicts, "previous": prev_targets}
 
 
-def managed_block_template(default_link, custom_root=None):
-    text = (Path(default_link) / "INSTALL-AGENTS.md").read_text(encoding="utf-8")
+def managed_block_template(default_link, custom_root=None, *, public_source=None):
+    text = (Path(public_source or default_link) / "INSTALL-AGENTS.md").read_text(encoding="utf-8")
     match = re.search(r"```markdown\n(.*?)\n\s*```", text, re.S)
     if not match:
         raise ValueError("managed block template is missing in INSTALL-AGENTS.md")
@@ -333,6 +354,7 @@ def managed_block_template(default_link, custom_root=None):
         raise ValueError("invalid managed block template in INSTALL-AGENTS.md")
     if custom_root is not None:
         block = block.replace("<HOUSE_RULES_ROOT>/custom/INDEX.md", str(Path(custom_root) / "INDEX.md"))
+    block = block.replace("<!-- house-rules:end -->", "When session context is present, follow the repository's resolved rules and use `house-rules path` for repository-specific files.\n<!-- house-rules:end -->")
     return block.replace("<HOUSE_RULES_ROOT>", str(default_link))
 
 
@@ -394,8 +416,8 @@ def atomic_write(path, new_text, *, mode=0o644, backup=True):
     return backup_path
 
 
-def reconcile_blocks(default_link, selected, *, custom_root=None, dry_run=False, check_only=False):
-    block = managed_block_template(default_link, custom_root=custom_root)
+def reconcile_blocks(default_link, selected, *, custom_root=None, public_source=None, dry_run=False, check_only=False, emit=None):
+    block = managed_block_template(default_link, custom_root=custom_root, public_source=public_source)
     updated, unchanged, findings = [], [], []
     for path in instruction_targets(selected):
         if is_link(path) and not is_file(path):
@@ -423,6 +445,7 @@ def reconcile_blocks(default_link, selected, *, custom_root=None, dry_run=False,
             new_text = text[:markers[0].start()] + block + text[markers[1].end():]
         backup_path = None if dry_run else atomic_write(path, new_text)
         updated.append((str(path), str(backup_path) if backup_path else None))
+        (emit or (lambda *_: None))("block", updated[-1])
     return {"updated": updated, "unchanged": unchanged, "findings": findings}
 
 
@@ -518,9 +541,9 @@ def _install_json_hooks(path, expected, owners, *, dry_run=False):
         else:
             hooks_map.pop(event, None)
     if not modified:
-        return None, []
+        return None, False, []
     backup_path = None if dry_run else atomic_write(path, json.dumps(settings, indent=2) + "\n", mode=0o600)
-    return backup_path, changed
+    return backup_path, True, changed
 
 
 def _render_kimi_block(entry):
@@ -543,39 +566,60 @@ def _safe_split(command):
         return []
 
 
+def _toml_val(v):
+    if isinstance(v, bool): return "true" if v else "false"
+    if isinstance(v, list): return "[" + ", ".join(_toml_val(x) for x in v) + "]"
+    if isinstance(v, dict): return "{ " + ", ".join(f"{json.dumps(k)} = {_toml_val(x)}" for k, x in v.items()) + " }"
+    return json.dumps(v) if isinstance(v, str) else str(v)
+
+
+def _is_ours_kimi(t, scripts):
+    tok = _safe_split(t.get("command") if isinstance(t, dict) else None)
+    return (len(tok) >= 3 and tok[1] == "-I" and tok[2] in scripts) or _exec_form(tok)
+
+
 def _install_kimi_hook(path, expected_entry, scripts, *, dry_run=False):
+    if tomllib is None:
+        return None, False, f"cannot update Kimi hook without Python 3.11+ TOML validator: {path}"
     text = path.read_text(encoding="utf-8") if present(path) else ""
-    ours = []
-    if tomllib is not None and text.strip():
-        parsed = tomllib.loads(text)
-        tables = parsed.get("hooks") if isinstance(parsed.get("hooks"), list) else []
-        for table in tables:
-            tokens = _safe_split(table.get("command") if isinstance(table, dict) else None)
-            if (len(tokens) >= 3 and tokens[1] == "-I" and tokens[2] in scripts) or _exec_form(tokens):
-                ours.append(table)
-        if ours == [expected_entry]:
-            return None, False, None
-        if ours and not KIMI_MARKERS.search(text):
-            return None, False, f"existing unmarked House Rules [[hooks]] entry in {path}; remove it before install"
-    block = _render_kimi_block(expected_entry)
-    if KIMI_MARKERS.search(text):
-        new_text = KIMI_MARKERS.sub(block, text, count=1)
-    else:
-        sep = "\n\n" if text.strip() else ""
-        new_text = (text.rstrip("\n") + sep + block) if text.strip() else block
-    if tomllib is not None:
-        tomllib.loads(new_text)
-    if new_text == text:
+    try:
+        tables = (tomllib.loads(text) if text.strip() else {}).get("hooks")
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        return None, False, f"unreadable Kimi config {path}: {error}"
+    tables = tables if isinstance(tables, list) else []
+    ours, foreign = [t for t in tables if _is_ours_kimi(t, scripts)], [t for t in tables if not _is_ours_kimi(t, scripts)]
+    if ours == [expected_entry]:
         return None, False, None
+    block = _render_kimi_block(expected_entry)
+    inline = re.search(r"(?m)^[ \t]*hooks[ \t]*=[ \t]*\[.*?\][ \t]*\n?", text, re.S)
+    if inline:
+        ftxt = "\n\n".join("[[hooks]]\n" + "\n".join(f"{k} = {_toml_val(v)}" for k, v in t.items()) for t in foreign)
+        new_text = "\n\n".join(p for p in ((text[:inline.start()] + text[inline.end():]).rstrip("\n"), ftxt, block.rstrip("\n")) if p) + "\n"
+    else:
+        working = KIMI_MARKERS.sub("", text)
+        for m in reversed(list(re.finditer(r"(?m)^[ \t]*\[\[hooks\]\][ \t]*\n", working))):
+            nxt = re.search(r"(?m)^\s*\[", working[m.end():])
+            end = m.end() + nxt.start() if nxt else len(working)
+            with contextlib.suppress(tomllib.TOMLDecodeError):
+                ch = tomllib.loads(working[m.start():end]).get("hooks", [])
+                if len(ch) == 1 and _is_ours_kimi(ch[0], scripts):
+                    working = working[:m.start()] + working[end:]
+        new_text = (working.rstrip("\n") + "\n\n" + block) if working.strip() else block
+    try:
+        val = tomllib.loads(new_text).get("hooks", [])
+    except tomllib.TOMLDecodeError as error:
+        return None, False, f"refusing to write invalid Kimi TOML for {path}: {error}"
+    if [t for t in val if not _is_ours_kimi(t, scripts)] != foreign or [t for t in val if _is_ours_kimi(t, scripts)] != [expected_entry]:
+        return None, False, f"Kimi TOML validation mismatch for {path}; file left unchanged"
     backup_path = None if dry_run else atomic_write(path, new_text, mode=0o600)
     return backup_path, True, None
 
 
 def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_path, python_exe, home,
-                    *, dry_run=False, check_only=False):
+                    *, lib_dir=None, public_source=None, dry_run=False, check_only=False, emit=None):
     """Install or verify Claude Code, Codex, and Kimi hooks running via `house-rules exec --hook`."""
-    generator = load_session_context(default_link)
-    roots = ownership_roots(default_link, custom_root, fallback_root, home)
+    generator = load_session_context(lib_dir or Path(__file__).resolve().parent)
+    roots = ownership_roots(default_link, custom_root, fallback_root, home) | {str(Path(home) / ".house-rules/cache/default")}
     scripts = {str(Path(r) / "scripts/session_context.py") for r in roots}
     build_scripts = {str(Path(r) / generator.BUILD_HOOK) for r in roots}
     replaced = replaced_hooks(custom_root, fallback_root)
@@ -612,12 +656,17 @@ def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_
                     if owned != wanted:
                         findings.append(f"stale or missing {event} hook (run `house-rules install`): {path}")
                 continue
-            backup_path, changed = _install_json_hooks(path, expected, owners, dry_run=dry_run)
-            if changed:
+            try:
+                backup_path, modified, changed = _install_json_hooks(path, expected, owners, dry_run=dry_run)
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{path}: {error}") from error
+            if modified:
                 registered.append((str(path), str(backup_path) if backup_path else None))
+                (emit or (lambda *_: None))("hook", registered[-1])
                 if product == "codex":
                     for event, idx, n in changed:
                         trust_keys.append(f"{path}:{_snake(event)}:{idx}:{n}")
+                        (emit or (lambda *_: None))("trust", trust_keys[-1])
         elif key == "KIMI_CODE_HOME":
             path = product_home / "config.toml"
             expected_entry = generator.hooks("kimi", python_exe, default_link, command_path)["hooks"][0]
@@ -640,7 +689,10 @@ def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_
                 findings.append(conflict)
             elif changed:
                 registered.append((str(path), str(backup_path) if backup_path else None))
-    _, packed, too_long = generator.parts(Path(default_link))
+                (emit or (lambda *_: None))("hook", registered[-1])
+    ctx_failures = []
+    _, packed, too_long = generator.parts(Path(public_source or default_link), ctx_failures)
+    findings.extend(f"missing or unreadable required context file: {m}" for m in ctx_failures)
     if len(packed) > generator.SLOTS:
         findings.append(f"session context needs {len(packed)} parts; the hook registers {generator.SLOTS}")
     for name, heading in too_long:
@@ -648,25 +700,28 @@ def reconcile_hooks(default_link, custom_root, fallback_root, selected, command_
     return {"registered": registered, "trust_keys": trust_keys, "findings": findings}
 
 
-def sync_homes(default_link, custom_root, command_path, *, fallback_root=None, home=None,
-               python_exe=None, include_custom=True, dry_run=False, refresh_only=False, check_only=False):
+def write_install_receipt(config_dir, default_link, custom_root, report):
+    path = Path(config_dir) / "installations" / f"install-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"source_root": str(default_link), "custom_root": str(custom_root), "homes": report["homes"], "skills_linked": report["skills"]["linked"], "skills_removed": report["skills"]["removed"], "previous_skill_targets": report["skills"]["previous"], "blocks_updated": report["blocks"]["updated"], "hooks_registered": report["hooks"]["registered"], "trust_keys": report["hooks"]["trust_keys"]}
+    atomic_write(path, json.dumps(payload, indent=2) + "\n", mode=0o600, backup=False)
+    return path
+
+
+def sync_homes(default_link, custom_root, command_path, *, config_dir=None, lib_dir=None, public_source=None,
+               custom_source=None, home=None, python_exe=None, include_custom=True, dry_run=False,
+               refresh_only=False, check_only=False, emit=None):
     """Run full home reconciliation (`install`) or safe skill-only refresh (`refresh`)."""
     home = Path(home) if home is not None else Path.home()
     python_exe = python_exe or sys.executable
-    selected = discover_homes(custom_root, fallback_root, home)
-    skills, overrides = discover_skills(default_link, custom_root, include_custom=include_custom)
+    active_custom = Path(custom_source) if custom_source else (Path(custom_root) if custom_root and (Path(custom_root).is_dir() or Path(custom_root).is_symlink()) else None)
+    selected = discover_homes(active_custom, None, home)
+    skills, overrides = discover_skills(default_link, custom_root, public_source=public_source, custom_source=custom_source, include_custom=include_custom)
     destinations, shadow_dirs = skill_destinations(selected, home)
-    allowed_dirs = skill_ownership_dirs(default_link, custom_root, fallback_root, home)
-    skill_res = reconcile_skills(
-        skills, destinations, shadow_dirs, allowed_dirs, selected, dry_run=dry_run, check_only=check_only,
-    )
-    block_res = reconcile_blocks(
-        default_link, selected, custom_root=custom_root, dry_run=dry_run, check_only=(check_only or refresh_only),
-    )
-    hook_res = reconcile_hooks(
-        default_link, custom_root, fallback_root, selected, str(command_path), python_exe, home,
-        dry_run=dry_run, check_only=(check_only or refresh_only),
-    )
+    allowed_dirs = skill_ownership_dirs(default_link, custom_root, None, home) | {str(home / ".house-rules/cache/default/skills")}
+    skill_res = reconcile_skills(skills, destinations, shadow_dirs, allowed_dirs, selected, per_dest_dirs=_legacy_codex_roots(config_dir, home), dry_run=dry_run, check_only=check_only, emit=emit)
+    block_res = reconcile_blocks(default_link, selected, custom_root=custom_root, public_source=public_source, dry_run=dry_run, check_only=(check_only or refresh_only), emit=emit)
+    hook_res = reconcile_hooks(default_link, active_custom, None, selected, str(command_path), python_exe, home, lib_dir=lib_dir, public_source=public_source, dry_run=dry_run, check_only=(check_only or refresh_only), emit=emit)
     findings = [*skill_res["conflicts"], *block_res["findings"], *hook_res["findings"]]
     if check_only:
         findings.extend(f"missing or stale skill link: {dest}" for dest, _ in skill_res["linked"])

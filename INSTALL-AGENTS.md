@@ -286,8 +286,9 @@ For each selected product and configuration home:
     run the installer again.
 11. Install `custom/skills/<name>` symlinks through `house-rules install` / `house-rules refresh`
     pointing to `~/.house-rules/custom/skills/<name>` (custom overrides same-name public
-    skills; pass `--no-custom` for public-only installs). Do not overwrite third-party
-    external capabilities recorded in `custom/INDEX.md`.
+    skills; pass `--no-custom` for public-only installs). Follow the ownership recorded in
+    `custom/INDEX.md` and do not install or overwrite third-party external capabilities as
+    though House Rules owned them.
 
 Writes should be staged in the destination directory and atomically renamed
 where the host supports it. If a multi-file operation fails, preserve backups,
@@ -421,6 +422,11 @@ instruction files such as `AGENTS.md` or `CLAUDE.md`.
 Report filesystem and runtime verification separately.
 
 ## 6. Update and remove
+
+Unified `house-rules` installs (`HOUSE_RULES_HOME` default `~/.house-rules/`, clearable cache
+`~/.house-rules/cache/`, Antigravity `ANTIGRAVITY_CONFIG_DIR`) install with
+`python3 "<HOUSE_RULES_ROOT>/scripts/house_rules.py" install` (`--dry-run`) and schedule
+`house-rules refresh` (`--check-only`); unmigrated checkout installs keep `sync.py` below.
 
 `custom/` holds this machine's index, receipts, backups and any external rules, inside the
 source folder. Never use a temporary folder such as a downloads folder or a package-manager

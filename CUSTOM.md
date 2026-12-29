@@ -13,7 +13,7 @@ every installed agent harness compose both layers cleanly.
 
 Compose public House Rules with machine-local skills and policies.
 
-**Audience:** House Rules maintainers and plugin installers.
+**Audience:** House Rules maintainers and installers.
 
 **Scope:** Custom overlay layout, precedence, policy delivery and public/private boundary.
 
@@ -74,7 +74,8 @@ When multiple layers apply in the same session, precedence is highest first:
 your overlay and symlinks both public `skills/` and `custom/skills/` into `~/.agents/skills/`
 and `~/.claude/skills/`, with `custom/skills/<name>` replacing any same-name public skill.
 Pass `--no-custom` to install public skills only. `house-rules refresh` advances
-`~/.house-rules/default` and reconciles owned skill links without modifying hook files.
+`~/.house-rules/cache/default` (clearable resolver cache; config stays in `~/.house-rules/`)
+and reconciles owned skill links without modifying hook files.
 Claude Code, Codex, and Kimi hooks load the policy index from
 `house_rules.config_home()/custom/INDEX.md` (default `~/.house-rules/custom/INDEX.md`) when
 present, otherwise from `custom/INDEX.md` in the resolved House Rules tree.

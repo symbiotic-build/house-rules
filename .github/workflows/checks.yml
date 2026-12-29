@@ -36,6 +36,8 @@ jobs:
         run: python3 -B scripts/check_skill_graph.py --repo . && python3 -B -m unittest discover -s scripts -p 'test_check_skill_graph.py'
       - name: Test the House Rules command
         run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/house-rules.xml discover -s scripts -p 'test_house_rules*.py'
+      - name: Test home reconciliation
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/home-sync.xml discover -s scripts -p 'test_home_sync.py'
       - name: Test the message and command checks
         run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/checks.xml discover -s scripts/checks -p 'test_*.py'
       - name: Test local build doctor
