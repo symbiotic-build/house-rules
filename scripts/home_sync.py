@@ -572,7 +572,10 @@ def _skip_toml_str(text, i):
                 if q == '"""' and text[i] == "\\":
                     i += 2; continue
                 if text.startswith(q, i):
-                    return i + 3
+                    end = i + 3
+                    while end < len(text) and text[end] == q[0] and end - i < 5:
+                        end += 1
+                    return end
                 i += 1
             return len(text)
     q, i = text[i], i + 1
@@ -597,9 +600,18 @@ def _find_inline_hooks(text):
         if text[i] == "[":
             return None  # reached first [table] / [[array]] header; no top-level hooks key
         start = i
-        m = re.match(r"""(?:hooks|"hooks"|'hooks')[ \t]*=[ \t]*\[""", text[i:])
-        if m:
-            j, depth = i + m.end() - 1, 0
+        if text[i] in ('"', "'"):
+            k_end = _skip_toml_str(text, i)
+        else:
+            km = re.match(r"[A-Za-z0-9_-]+", text[i:])
+            k_end = i + km.end() if km else i
+        eq = re.match(r"[ \t]*=[ \t]*\[", text[k_end:]) if k_end > start else None
+        is_hooks_key = False
+        if eq and tomllib is not None:
+            with contextlib.suppress(tomllib.TOMLDecodeError):
+                is_hooks_key = list(tomllib.loads(f"{text[start:k_end]} = 1").keys()) == ["hooks"]
+        if is_hooks_key:
+            j, depth = k_end + eq.end() - 1, 0
             while j < n:
                 ch = text[j]
                 if ch in ('"', "'"):
@@ -615,6 +627,8 @@ def _find_inline_hooks(text):
                 j += 1
             return None
         while i < n and text[i] != "\n":
+            if text[i] == "#":
+                i = text.find("\n", i); i = n if i < 0 else i + 1; break
             i = _skip_toml_str(text, i) if text[i] in ('"', "'") else i + 1
     return None
 
@@ -773,9 +787,12 @@ def write_install_receipts(config_dir, default_link, custom_root, report, *, che
         h_blocks = [[p, b] for p, b in report["blocks"]["updated"] if p.startswith(prefs)]
         h_hooks = [[p, b] for p, b in report["hooks"]["registered"] if p.startswith(prefs)]
         backups = dict(prior.get("backups") or {})
+        created = set(prior.get("created_files") or [])
         for p, b in [*h_blocks, *h_hooks]:
             if b:
                 backups.setdefault(p, []).append(b)
+            elif p not in backups:
+                created.add(p)
         prev_roots = sorted(set(prior.get("previous_roots") or []) | {str(r) for r in (checkout_root, *extra_roots) if r})
         hashes = {}
         for p in sorted({*[p for p, _ in h_blocks], *[p for p, _ in h_hooks], *[p for p in report["blocks"]["unchanged"] if p.startswith(prefs)]}):
@@ -786,7 +803,7 @@ def write_install_receipts(config_dir, default_link, custom_root, report, *, che
                    "custom_root": str(custom_root), "product": key, "home": home_str, "previous_roots": prev_roots,
                    "skills_inventory": sorted({*[d for d, _ in h_linked], *h_unchanged}), "skills_linked": h_linked,
                    "skills_removed": h_removed, "previous_skill_targets": prev_targets, "blocks_updated": h_blocks,
-                   "hooks_registered": h_hooks, "backups": backups, "content_hashes": hashes,
+                   "hooks_registered": h_hooks, "created_files": sorted(created), "backups": backups, "content_hashes": hashes,
                    "trust_keys": [k for k in report["hooks"]["trust_keys"] if k.startswith(prefs)],
                    "verification": {"clean": not report["findings"], "findings": report["findings"]}}
         inst_dir.mkdir(parents=True, exist_ok=True)

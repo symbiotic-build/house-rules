@@ -430,9 +430,9 @@ def global_path():
     return config_home() / CONFIG
 
 
-def global_config(warnings, need_sources=False):
+def global_config(warnings, need_sources=False, path=None):
     """The global configuration, or None. A problem in it only warns, except when its sources are needed."""
-    path = global_path()
+    path = path or global_path()
     try:
         data = path.read_bytes()
     except FileNotFoundError:
@@ -877,9 +877,9 @@ def links_path():
     return config_home() / "links.json"
 
 
-def read_links():
+def read_links(path=None):
     """links.json as {source key: checkout path}; a malformed file is a failure that names it."""
-    path = links_path()
+    path = path or links_path()
     try:
         value = json.loads(path.read_text())
     except FileNotFoundError:
@@ -1721,26 +1721,35 @@ def _sync_compat_custom_link(dry_run, has_overlay=True):
 
 
 def _preview_public_source(default_link, fallback, cfg_path):
-    if os.environ.get("HOUSE_RULES_LINK"):
-        return Path(os.environ["HOUSE_RULES_LINK"]).resolve(), bool(os.environ.get("HOUSE_RULES_REVISION"))
-    cfg = None
-    for cp in (cfg_path, Path.home() / ".config/house-rules" / CONFIG if _using_default_layout() else None):
-        if cp and cp.is_file():
-            cfg = read_global(cp)
-            break
-    sources, _ = default_sources(cfg)
-    hr_url = sources[0]["url"]
+    if os.environ.get(LINK) and os.environ.get(OVERRIDE):
+        raise Failure(f"house-rules: set {LINK} or {OVERRIDE}, not both", status=1)
+    warnings = []
+    configured = global_config(warnings, need_sources=True, path=cfg_path)
+    if configured is None and _using_default_layout():
+        legacy_cfg = Path.home() / ".config/house-rules" / CONFIG
+        if legacy_cfg.is_file():
+            configured = global_config(warnings, need_sources=True, path=legacy_cfg)
+    sources, _ = default_sources(configured)
+    entry = sources[0]
+    if os.environ.get(LINK):
+        layer, _ = linked_layer(entry, os.path.abspath(os.path.expanduser(os.environ[LINK])), LINK)
+        return Path(layer["tree"]), False
+    override = os.environ.get(OVERRIDE)
+    if override is not None:
+        if not COMMIT.fullmatch(override.lower()):
+            raise Failure(f"house-rules: {OVERRIDE}={override!r} is not a full commit identity; set a full commit or unset it", status=1)
+        cached = tree_folder(entry["url"], override.lower())
+        if (cached / "INDEX.md").is_file():
+            return cached, False
+        return (default_link if default_link.exists() else fallback), True
     links = read_links()
-    if not links and _using_default_layout():
-        lp = Path.home() / ".config/house-rules/links.json"
-        if lp.is_file():
-            entries = (json.loads(lp.read_text()) or {}).get("links", [])
-            links = {e["key"]: e["path"] for e in entries if isinstance(e, dict) and "key" in e and "path" in e}
-    linked = links.get(source_key(hr_url))
-    if linked and Path(linked).is_dir():
-        return Path(linked), bool(os.environ.get("HOUSE_RULES_REVISION"))
+    if not links and _using_default_layout() and (Path.home() / ".config/house-rules/links.json").is_file():
+        links = read_links(Path.home() / ".config/house-rules/links.json")
+    if entry["url"] in links:
+        layer, _ = linked_layer(entry, links[entry["url"]], "links.json")
+        return Path(layer["tree"]), False
     pub = default_link if default_link.exists() else fallback
-    incomplete = bool(os.environ.get("HOUSE_RULES_REVISION")) or not default_link.exists() or hr_url != DEFAULT_URL
+    incomplete = not default_link.exists() or entry["url"] != DEFAULT_URL or entry["ref"] != "main"
     return pub, incomplete
 
 

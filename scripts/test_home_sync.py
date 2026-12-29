@@ -168,12 +168,20 @@ class HomeSyncTests(unittest.TestCase):
         self.assertIn("`STRUCTURE.md` via `house-rules path`", claude_md)
         self.assertIn("`rules/writing.md` via `house-rules path`", claude_md)
         self.assertNotIn("via `house-rules path`", gemini_text)
-        # Re-running receipt write after an unchanged install preserves prior previous_skill_targets & backups
-        hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, report, user_home=self.home)
+        # Converged reinstall with empty changes preserves created_files (no predecessor) and prior skill targets
+        converged = hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
+        self.assertEqual(converged["hooks"]["registered"], [])
+        hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, converged, user_home=self.home)
         kept = json.loads(next(p for p in receipts if p.name.startswith("codex_home-")).read_text(encoding="utf-8"))
         self.assertIn(str(self.codex_dir / "skills" / "local-only"), kept["previous_skill_targets"])
+        self.assertIn(str(self.codex_dir / "hooks.json"), kept["created_files"])
         (self.custom_repo / "sync.env").write_text("BUILD_HOOK=off\n", encoding="utf-8")
-        self.assertTrue(any(b for _, b in hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)["hooks"]["registered"]))
+        off = hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
+        self.assertTrue(any(b for _, b in off["hooks"]["registered"]))
+        hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, off, user_home=self.home)
+        after_off = json.loads(next(p for p in receipts if p.name.startswith("codex_home-")).read_text(encoding="utf-8"))
+        self.assertIn(str(self.codex_dir / "hooks.json"), after_off["created_files"])
+        self.assertTrue(after_off["backups"].get(str(self.codex_dir / "hooks.json")))
 
         # Advance default from rev_a -> rev_b (adding `beta`) and remove custom `shared` override
         os.unlink(self.default_link)
@@ -201,12 +209,20 @@ class HomeSyncTests(unittest.TestCase):
         (self.custom_repo / "INDEX.md").write_text("# Custom\n", encoding="utf-8")
         (self.rev_b / "rules" / "core.md").unlink()
         self.assertTrue(any("missing or unreadable required context file" in f for f in hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home, refresh_only=True, check_only=True)["findings"]))
+
+    def test_kimi_toml_and_preview_source(self):
         cfg = self.kimi_dir / "config.toml"
-        cfg.write_text('telemetry = true\n"hooks" = [{ event = "Stop", command = \'\'\'/bin/echo ]\n🚀\'\'\', tags = ["a", "b"], timeout = 5 }]\n', encoding="utf-8")
+        cfg.write_text('telemetry = true # don\'t change\n"\\u0068ooks" = [{ event = "Stop", command = """/bin/echo ]\n🚀\"""", tags = ["a", "b"], timeout = 5 }]\n', encoding="utf-8")
         hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
         k_hooks = tomllib.loads(cfg.read_text(encoding="utf-8"))["hooks"]
-        self.assertEqual(k_hooks[0], {"event": "Stop", "command": "/bin/echo ]\n🚀", "tags": ["a", "b"], "timeout": 5})
+        self.assertEqual(k_hooks[0], {"event": "Stop", "command": '/bin/echo ]\n🚀"', "tags": ["a", "b"], "timeout": 5})
         self.assertIn("house-rules exec --hook", k_hooks[1]["command"])
+        # Preview source helper runs cleanly with/without global config, links.json, and overrides
+        (self.hr_home / "house-rules.json").write_text('{"version": 1}\n', encoding="utf-8")
+        self.assertEqual(hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json"), (self.default_link, False))
+        with mock.patch.dict(os.environ, {"HOUSE_RULES_LINK": str(REPO_ROOT), "HOUSE_RULES_REVISION": "a" * 40}):
+            with self.assertRaises(hr.Failure):
+                hr._preview_public_source(self.default_link, REPO_ROOT, self.hr_home / "house-rules.json")
         cfg.write_text(f'[[hooks]]\nevent = "UserPromptSubmit"\ncommand = "/usr/bin/python3 -I {self.default_link}/scripts/session_context.py kimi prompt"\ntimeout = 10\n', encoding="utf-8")
         hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
         k_migrated = tomllib.loads(cfg.read_text(encoding="utf-8"))["hooks"]
