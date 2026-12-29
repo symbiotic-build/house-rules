@@ -125,6 +125,14 @@ class LinkTests(CorpusFixture, unittest.TestCase):
             b'and [crates/my-writer-crate/tests/suite.rs::test_ok](../../crates/my-writer-crate/tests/suite.rs).\n'
         )
         self.assertTrue((res := s.check(refresh(self.paths))).ok, res.errors)
+        # Context selection must not treat substrings inside path/selector links as entity uses.
+        ctx_paths = self.paths.copy()
+        metadata(ctx_paths, s.JSON_PATHS[1], lambda v: v['documents'][0]['sections'].append(dict(
+            id='path-links', path=ACCEPTANCE, anchor='path-links', roles=[],
+            summary='Cite source paths.', prerequisites=[], explanatory_dependencies=[])))
+        ctx = s.select_context(refresh(ctx_paths), {'version': 1, 'sections': ['example-demo#path-links']})
+        self.assertNotIn('example.writer', ctx.manifest['included'])
+        self.assertNotIn('example.writer', ctx.manifest['inclusion_reasons'])
         # Path links must not satisfy a later plain prose first use in the same section.
         prose_paths = self.paths.copy()
         prose_paths[ACCEPTANCE] += b'\nThe writer runs later.\n'
