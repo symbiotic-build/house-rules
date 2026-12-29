@@ -1,0 +1,58 @@
+# Big-3 Synthesis & Disposition Ledger Template
+
+Record every Big-3 round using this single ledger. Omit optional sections only if empty; never omit Sections 1, 2, or 5.
+
+---
+
+```markdown
+# {{DELIVERABLE_NAME}} — Big-3 Synthesis (Round {{N}})
+
+- **Date:** {{YYYY-MM-DD}}
+- **Topology:** {{Parallel Blind Cross-Check | Sequential Adversarial Hardening}}
+- **Roster Status:** {{Verified Big-3 (3 distinct families) | 2-Family Review (missing: X) | Security-Routed Review}}
+- **Evidence Snapshot:** {{COMMIT_SHA_OR_FROZEN_DIR}}
+
+## 1. Model Execution Receipts (Requested vs Observed)
+
+| Role | Family | Requested Model / Effort | Observed Executed Model ID | Verification Source | Read-Only Check | Coverage Proof | Saved Review |
+|---|---|---|---|---|---|---|---|
+| Lead (A) | {{Family A}} | `{{req-a}}` | `{{obs-a or unavailable}}` | {{session/API/log}} | Orchestrator | {{scope}} | {{draft link}} |
+| Reviewer (B) | {{Family B}} | `{{req-b}}` | `{{obs-b or unavailable}}` | {{session/API/log}} | {{verified ro}} | {{N files, 0 err}} | {{review link}} |
+| Reviewer (C) | {{Family C}} | `{{req-c}}` | `{{obs-c or unavailable}}` | {{session/API/log}} | {{verified ro}} | {{N files, 0 err}} | {{review link}} |
+
+*(Exclude any reviewer with failed reads, error output, or unverified model identity from a "Verified Big-3" claim.)*
+
+## 2. Reconciled Verdict
+
+> **{{GO | CONDITIONAL GO | HOLD}}** — {{1-2 sentence plain-English bottom line. Never mark GO if any Confirmed P0 remains unresolved.}}
+
+## 3. Factual Self-Corrections to Lead Draft
+
+*(Omit if none.)*
+1. **{{Claim in draft}}** -> Corrected by {{Family}}: {{verified fact + file:line}}.
+
+## 4. Design Disagreements Resolved
+
+*(Omit if none.)*
+
+| Topic | Lead (v1) | Family B | Family C | **Decision & Rationale** |
+|---|---|---|---|---|
+| {{Topic}} | {{pos}} | {{pos}} | {{pos}} | **{{chosen option}}** — {{why}} |
+
+## 5. Complete Finding Disposition Ledger (100% Traceable)
+
+Use collision-free IDs: `R<round>-<family>-<sev>-<n>` (for example `R1-B-P0-1`). Lead must open and verify every P0/P1 citation directly before integration.
+
+| ID | Original ID | Sev | Summary & Exact Citation | Lead Citation Check (`Confirmed` / `Refuted`) | Disposition (`Integrated` / `Modified` / `Deferred` / `Rejected`) | Resolution Location or Rationale |
+|---|---|---|---|---|---|---|
+| `R1-B-P0-1` | `P0-1` | P0 | {{summary + file:line}} | Confirmed | Integrated | `{{file#section}}` |
+| `R1-C-P1-1` | `P1-1` | P1 | {{summary + file:line}} | Confirmed | Deferred | {{milestone + why non-blocking}} |
+
+## 6. Escalations / Decisions for User (Only If Outside Lead Authority or Cap Reached)
+
+*(Omit if all P0s are resolved within existing authority.)*
+
+1. **{{Decision or Unresolved P0 at Cap}}**
+   - **Options:** 1. (Recommended) ... / 2. ...
+   - **Trade-off:** ...
+```
