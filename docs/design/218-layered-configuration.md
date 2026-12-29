@@ -1459,14 +1459,11 @@ house-rules link CHECKOUT [--url URL]
 house-rules unlink CHECKOUT|URL
 house-rules cache list
 house-rules init [--dry-run] [--profile NAME]...
-house-rules install [--dry-run] [--custom-root PATH] [--no-custom] [--no-homes]
-house-rules refresh [--dry-run] [--no-custom] [--check-only]
+house-rules install [--dry-run]
 house-rules version
 ```
 
-- [`--dry-run`](194-repository-checks.md#runner-options) makes `init`, `install`, and `refresh` list what they would write and write nothing, as it does for the runner's `install`.
-- `install` accepts `--custom-root PATH` for an external overlay, `--no-custom` for public skills only, and `--no-homes` to skip agent-home reconciliation.
-- `refresh` advances `default` and reconciles owned skill symlinks without editing hook files; `--check-only` reports drift read-only.
+- [`--dry-run`](194-repository-checks.md#runner-options) makes `init` and `install` list what they would write and write nothing, as it does for the runner's `install`.
 - `--repo PATH` names the repository; the default is the Git top level of the current folder. Outside any repository the command uses the global default sources.
 - `--rev COMMIT` reads the [repository configuration](#repository-configuration) from that commit instead of the working tree. Warden and tests use it.
 - `exec --origin index` reads it from the staged index, and `exec --rev COMMIT` from that commit, as [Git hooks and CI](#consumer-checks) describes.
@@ -1483,9 +1480,7 @@ A command environment variable is an environment variable of the [House Rules co
 |---|---|
 | [`HOUSE_RULES_LINK`](#environment-variables) | links the `house-rules` layer to a checkout for one run |
 | [`HOUSE_RULES_REVISION`](194-repository-checks.md#runner-environment-variables) | revision override of the `house-rules` layer for one run |
-| [`HOUSE_RULES_HOME`](#environment-variables) | configuration home (default `~/.house-rules`) |
-| [`HOUSE_RULES_CACHE`](194-repository-checks.md#runner-environment-variables) | cache root (default `HOUSE_RULES_HOME/cache`) |
-| [`ANTIGRAVITY_CONFIG_DIR`](#environment-variables) | Antigravity config home (default `~/.gemini/config`) |
+| [`HOUSE_RULES_CACHE`](194-repository-checks.md#runner-environment-variables) | cache root |
 | [`HOUSE_RULES_RESOLVED`](194-repository-checks.md#runner-environment-variables) | set by a starting tool: the [resolution record](#resolution-record) in JSON |
 | [`HOUSE_RULES_DEADLINE`](#environment-variables) | set by `exec --hook`: the hook's deadline, in seconds since 1970-01-01 UTC |
 

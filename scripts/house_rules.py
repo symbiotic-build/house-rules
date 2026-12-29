@@ -1638,6 +1638,10 @@ def _using_default_layout():
     return not any(os.environ.get(v) for v in ("HOUSE_RULES_HOME", "HOUSE_RULES_CACHE", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"))
 
 
+def _is_compat_self_link(path):
+    return path.is_symlink() and os.path.abspath(os.readlink(path)) == os.path.abspath(str(config_home() / "custom"))
+
+
 def _migrate_legacy_config(dry_run):
     """Copy legacy ~/.config/house-rules settings/links/custom and ~/.cache/house-rules trees once."""
     if _using_default_layout():
@@ -1666,7 +1670,7 @@ def _migrate_legacy_config(dry_run):
             _copy_once(legacy / name, target_home / name, "migrate", dry_run)
     legacy_custom = legacy / "custom"
     target_custom = target_home / "custom"
-    if (legacy_custom.is_symlink() or legacy_custom.is_dir()) and not target_custom.exists() and not target_custom.is_symlink():
+    if (legacy_custom.is_symlink() or legacy_custom.is_dir()) and not _is_compat_self_link(legacy_custom) and not target_custom.exists() and not target_custom.is_symlink():
         dest_target = os.readlink(legacy_custom) if legacy_custom.is_symlink() else str(legacy_custom.resolve())
         print(f"{'would migrate link' if dry_run else 'migrate link'} {target_custom} -> {dest_target}")
         if not dry_run:
@@ -1695,13 +1699,17 @@ def _emit_line(dry_run):
     return lambda kind, data: print(fmt[kind](data))
 
 
-def _sync_compat_custom_link(dry_run):
+def _sync_compat_custom_link(dry_run, has_overlay=True):
     legacy_dir = (Path(os.environ["XDG_CONFIG_HOME"]).resolve() / "house-rules") if os.environ.get("XDG_CONFIG_HOME") else (Path.home() / ".config/house-rules")
     if legacy_dir.resolve() == config_home().resolve():
-        return
+        return None
     compat, tgt = legacy_dir / "custom", str(config_home() / "custom")
-    if (compat.exists() and not compat.is_symlink()) or (compat.is_symlink() and os.readlink(compat) == tgt):
-        return
+    if compat.exists() and not compat.is_symlink():
+        if has_overlay and (config_home() / "custom").exists() and (config_home() / "custom").resolve() != compat.resolve():
+            return f"legacy real custom directory conflicts with active overlay: {compat}"
+        return None
+    if not has_overlay or (compat.is_symlink() and os.readlink(compat) == tgt):
+        return None
     prev = os.readlink(compat) if compat.is_symlink() else None
     print(f"{'would link' if dry_run else 'link'} {compat} -> {tgt}" + (f" (was {prev})" if prev else ""))
     if not dry_run:
@@ -1709,6 +1717,31 @@ def _sync_compat_custom_link(dry_run):
         if compat.is_symlink():
             compat.unlink()
         os.symlink(tgt, str(compat))
+    return None
+
+
+def _preview_public_source(default_link, fallback, cfg_path):
+    if os.environ.get("HOUSE_RULES_LINK"):
+        return Path(os.environ["HOUSE_RULES_LINK"]).resolve(), bool(os.environ.get("HOUSE_RULES_REVISION"))
+    cfg = None
+    for cp in (cfg_path, Path.home() / ".config/house-rules" / CONFIG if _using_default_layout() else None):
+        if cp and cp.is_file():
+            cfg = read_global(cp)
+            break
+    sources, _ = default_sources(cfg)
+    hr_url = sources[0]["url"]
+    links = read_links()
+    if not links and _using_default_layout():
+        lp = Path.home() / ".config/house-rules/links.json"
+        if lp.is_file():
+            entries = (json.loads(lp.read_text()) or {}).get("links", [])
+            links = {e["key"]: e["path"] for e in entries if isinstance(e, dict) and "key" in e and "path" in e}
+    linked = links.get(source_key(hr_url))
+    if linked and Path(linked).is_dir():
+        return Path(linked), bool(os.environ.get("HOUSE_RULES_REVISION"))
+    pub = default_link if default_link.exists() else fallback
+    incomplete = bool(os.environ.get("HOUSE_RULES_REVISION")) or not default_link.exists() or hr_url != DEFAULT_URL
+    return pub, incomplete
 
 
 def _print_sync_report(report):
@@ -1731,9 +1764,13 @@ def cmd_install(args):
         if not args.dry_run:
             with contextlib.suppress(Failure):  # another installer created it meanwhile: keep theirs
                 create_once(path, json.dumps({"version": FILE_VERSION}) + "\n")
-    checkout_root = Path(__file__).resolve().parents[1]
+    checkout_root, lit_root = Path(__file__).resolve().parents[1], Path(os.path.abspath(__file__)).parents[1]
     custom, own = config_home() / "custom", checkout_root / "custom"
     planned_custom = custom if (custom.is_dir() or custom.is_symlink()) else None
+    if planned_custom is None and _using_default_layout():
+        lc = Path.home() / ".config/house-rules/custom"
+        if (lc.is_symlink() or lc.is_dir()) and not _is_compat_self_link(lc):
+            planned_custom = Path(os.readlink(lc)) if lc.is_symlink() else lc.resolve()
     if args.custom_root:
         explicit_custom = Path(args.custom_root).expanduser().resolve()
         if not explicit_custom.is_dir():
@@ -1748,63 +1785,68 @@ def cmd_install(args):
                 if custom.is_symlink():
                     custom.unlink()
                 os.symlink(str(explicit_custom), str(custom))
-    elif own.is_dir() and not custom.exists() and not custom.is_symlink():
+    elif planned_custom is None and own.is_dir():
         planned_custom = own
         print(f"{'would link' if args.dry_run else 'link'} {custom} -> {own}")
         if not args.dry_run:
             custom.parent.mkdir(parents=True, exist_ok=True)
             os.symlink(str(own), str(custom))
-    elif planned_custom is None and _using_default_layout():
-        lc = Path.home() / ".config/house-rules/custom"
-        if lc.is_symlink() or lc.is_dir():
-            planned_custom = Path(os.readlink(lc)) if lc.is_symlink() else lc.resolve()
     # Prepare the global default before anything points through the `default` link.
     print(f"{'would resolve' if args.dry_run else 'resolve'} the global default sources")
     if not args.dry_run:
         record = resolve(None)
         print_record(record)  # a linked or offline default says so on standard error
-    _sync_compat_custom_link(args.dry_run)
+    compat_finding = _sync_compat_custom_link(args.dry_run, has_overlay=(planned_custom is not None))
     write_command(__file__, args.dry_run)
     if args.no_homes:
+        if compat_finding:
+            print(f"FINDING: {compat_finding}")
+            return 1
         return 0
     default_link = cache_root() / "default"
     fb = checkout_root if (checkout_root / "INDEX.md").is_file() else None
+    extra = [lit_root] if (lit_root / "INDEX.md").is_file() else []
     home_sync, lib_dir = _load_home_sync(checkout_root if (checkout_root / "scripts/home_sync.py").is_file() else None)
-    pub_src = default_link if default_link.exists() else fb
-    if args.dry_run:
-        for lp in (config_home() / "links.json", Path.home() / ".config/house-rules/links.json" if _using_default_layout() else None):
-            if lp and lp.is_file():
-                linked = json.loads(lp.read_text()).get(DEFAULT_URL)
-                if isinstance(linked, str) and Path(linked).is_dir():
-                    pub_src = Path(linked)
-                    break
-        if pub_src is None or not default_link.exists() or (path.is_file() and json.loads(path.read_text()).get("sources")):
-            print(f"NOTE: preview is incomplete (inspecting {pub_src}; live install resolves configured global default)")
+    if fb is None:
+        fb = home_sync.saved_checkout_root(config_home(), custom)
+    pub_src, incomplete = _preview_public_source(default_link, fb, path) if args.dry_run else (default_link, False)
+    if args.dry_run and incomplete:
+        print(f"NOTE: preview is incomplete (inspecting {pub_src}; live install resolves configured global default)")
     if pub_src is None:
         raise Failure(f"house-rules: cannot preview agent homes without resolved {default_link} or a local checkout")
     report = home_sync.sync_homes(default_link, custom, install_target(), config_dir=config_home(), lib_dir=lib_dir,
-        fallback_root=fb, public_source=pub_src, custom_source=planned_custom, include_custom=not args.no_custom,
-        dry_run=args.dry_run, emit=_emit_line(args.dry_run))
-    for rp in home_sync.write_install_receipts(config_home(), default_link, custom, report, checkout_root=fb, dry_run=args.dry_run):
-        print(f"{'would write receipt' if args.dry_run else 'receipt'} {rp}")
+        fallback_root=fb, extra_roots=extra, public_source=pub_src, custom_source=planned_custom,
+        include_custom=not args.no_custom, dry_run=args.dry_run, emit=_emit_line(args.dry_run))
+    if compat_finding:
+        report["findings"].append(compat_finding)
+    if not report.get("refused"):
+        for rp in home_sync.write_install_receipts(config_home(), default_link, custom, report, checkout_root=fb, extra_roots=extra, dry_run=args.dry_run):
+            print(f"{'would write receipt' if args.dry_run else 'receipt'} {rp}")
     _print_sync_report(report)
     return 1 if report["findings"] else 0
 
 
 def cmd_refresh(args):
+    custom = config_home() / "custom"
+    compat_finding = None
     if not args.dry_run and not args.check_only:
         record = resolve(None)
         print_record(record)
-        _sync_compat_custom_link(False)
+        compat_finding = _sync_compat_custom_link(False, has_overlay=(custom.is_dir() or custom.is_symlink()))
     default_link = cache_root() / "default"
     if not default_link.exists():
         raise Failure(f"house-rules: global default link is missing ({default_link}); run `house-rules install`")
     checkout_root = Path(__file__).resolve().parents[1]
     home_sync, lib_dir = _load_home_sync(checkout_root if (checkout_root / "scripts/home_sync.py").is_file() else None)
-    fb = home_sync.saved_checkout_root(config_home(), config_home() / "custom")
-    report = home_sync.sync_homes(default_link, config_home() / "custom", install_target(), config_dir=config_home(),
-        lib_dir=lib_dir, fallback_root=fb, include_custom=not args.no_custom, dry_run=args.dry_run, refresh_only=True,
-        check_only=args.check_only, emit=_emit_line(args.dry_run or args.check_only))
+    fb = home_sync.saved_checkout_root(config_home(), custom)
+    pub_src, incomplete = _preview_public_source(default_link, fb, global_path()) if args.dry_run else (default_link, False)
+    if args.dry_run and incomplete:
+        print(f"NOTE: preview is incomplete (inspecting {pub_src}; live refresh resolves configured global default)")
+    report = home_sync.sync_homes(default_link, custom, install_target(), config_dir=config_home(), lib_dir=lib_dir,
+        fallback_root=fb, public_source=pub_src, include_custom=not args.no_custom, dry_run=args.dry_run,
+        refresh_only=True, check_only=args.check_only, emit=_emit_line(args.dry_run or args.check_only))
+    if compat_finding:
+        report["findings"].append(compat_finding)
     _print_sync_report(report)
     return 1 if report["findings"] else 0
 

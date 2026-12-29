@@ -226,9 +226,9 @@ For each selected product and configuration home:
     turns it off: the installer removes the entry and verification expects none.
     `BUILD_HOOK_LOG` moves its log; the entry then passes `--log <path>`.
 
-    Then run the unified installer with Python 3.11+ (registers Claude Code, Codex, and Kimi
-    hooks, skills, and managed blocks; preview with `--dry-run`; unmigrated checkout installs
-    keep using `sync.py --root "<HOUSE_RULES_ROOT>" --install-hooks`):
+    Then run the unified installer with Python 3.11 or later that agent sessions can run
+    (registers Claude Code, Codex, and Kimi hooks, skills, and managed blocks; preview with
+    `--dry-run`; unmigrated checkout installs keep `sync.py --root "<HOUSE_RULES_ROOT>" --install-hooks`):
 
     ```sh
     "<PYTHON3>" "<HOUSE_RULES_ROOT>/scripts/house_rules.py" install
@@ -266,7 +266,8 @@ For each selected product and configuration home:
 
     Record each hook file and its backup in the receipt.
 
-    Register Kimi Code 2.2.0 or later by hand: print `hooks kimi`. It prints one `[[hooks]]`
+    Only for unmigrated checkout installs or if automatic Kimi registration is skipped,
+    register Kimi Code 2.2.0 or later by hand: print `hooks kimi`. It prints one `[[hooks]]`
     table in TOML for the `UserPromptSubmit` event; use Python 3.11 or later, because
     `scripts/sync.py` reads it back with Python's TOML reader. Back up `config.toml`, append
     the table at its end, and preserve every other table and setting. When the file instead
@@ -324,8 +325,9 @@ sentences, the operator's direction date, and where the full record is. Longer
 policy text goes in its own file under `custom/`, linked from that section.
 Never put credentials in either.
 
-Keep one durable installation receipt per product home in `custom/installations/` (JSON
-or a small Markdown table) and list the receipts in `custom/INDEX.md`. Record the source
+Keep one durable installation receipt per product home in `~/.house-rules/installations/`
+(unified `house-rules install`; legacy checkout receipts in `custom/installations/` remain
+read-only migration inputs) and list the receipts in `custom/INDEX.md`. Record the source
 root and any previous roots, the source revision (`git rev-parse HEAD`), native instruction file, managed block, optional external-rule file,
 every link/copy destination, installed content hashes, backup locations, and
 filesystem/runtime verification. Do not record secrets. The receipt is
@@ -553,7 +555,10 @@ of the same name.
 
 For a daily schedule, adapt one of these examples locally. Replace every placeholder
 with an absolute path, XML-escape plist values, and keep the installed schedule and
-logs outside tracked files. These examples are documentation, not installed jobs.
+logs outside tracked files. These examples assume the default `~/.house-rules/` layout;
+when using `HOUSE_RULES_HOME`, `HOUSE_RULES_CACHE`, or custom agent-home overrides, pass
+them in launchd `EnvironmentVariables` or systemd `Environment=` lines. These examples
+are documentation, not installed jobs.
 
 macOS launchd, saved locally as `~/Library/LaunchAgents/org.house-rules.sync.plist`:
 

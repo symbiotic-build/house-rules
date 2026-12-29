@@ -50,8 +50,9 @@ The gitignored `custom/` directory holds `INDEX.md` (start from
 
 `custom/INDEX.md` lists local capabilities, worker and model pointers, receipts,
 and policy links. `custom/skills/<name>/SKILL.md` uses the public `name` and
-`description` frontmatter. An enabled custom skill replaces a same-named public
-skill during installation. `custom/rules/<name>.md` holds local policy.
+`description` frontmatter. A custom skill (enabled by default unless `--no-custom` is
+passed) replaces a same-named public skill during installation. `custom/rules/<name>.md`
+holds local policy.
 `custom/upstream-watch/` holds optional local watchlists and diff notes.
 
 <a id="public-names"></a>

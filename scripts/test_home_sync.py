@@ -116,14 +116,21 @@ class HomeSyncTests(unittest.TestCase):
         shadow_link = self.codex_dir / "skills" / "local-only"
         os.symlink(str(self.custom_repo / "skills" / "local-only"), str(shadow_link))
 
+        # Dirty-home Kimi preflight with tomllib=None leaves pending edits untouched and sets refused=True
+        with mock.patch.object(hs, "tomllib", None):
+            blocked = hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
+            self.assertTrue(blocked.get("refused"))
+            self.assertFalse((self.claude_dir / "CLAUDE.md").exists())
+            self.assertFalse((self.claude_dir / "skills" / "alpha").is_symlink())
         report = hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
         first_trust_keys = report["hooks"]["trust_keys"]
         self.assertEqual(first_trust_keys, [f"{self.codex_dir / 'hooks.json'}:session_start:0:0", f"{self.codex_dir / 'hooks.json'}:session_start:0:1", f"{self.codex_dir / 'hooks.json'}:pre_tool_use:0:0"])
-        receipts = hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, report)
-        rec = json.loads(receipts[0].read_text(encoding="utf-8"))
-        self.assertEqual((rec["source_root"], rec["source_revision"]), (str(self.default_link), "aaaaaaaaaaaa"))
-        self.assertIn("previous_skill_targets", rec)
-        self.assertTrue(rec["hooks_registered"])
+        receipts = hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, report, user_home=self.home)
+        self.assertEqual(len(receipts), 4)
+        codex_rec = json.loads(next(p for p in receipts if p.name.startswith("codex_home-")).read_text(encoding="utf-8"))
+        self.assertEqual((codex_rec["source_root"], codex_rec["source_revision"]), (str(self.default_link), "aaaaaaaaaaaa"))
+        self.assertIn(str(self.codex_dir / "skills" / "local-only"), codex_rec["previous_skill_targets"])
+        self.assertTrue(codex_rec["content_hashes"] and codex_rec["skills_inventory"])
         self.assertEqual(len(report["homes"]), 4)
         self.assertIn("shared", report["overrides"])
         self.assertTrue(any("same-name skill conflict" in f and "alpha" in f for f in report["findings"]))
@@ -153,9 +160,18 @@ class HomeSyncTests(unittest.TestCase):
         self.assertEqual(len(kimi_parsed["hooks"]), 1)
         self.assertIn("house-rules exec --hook scripts/session_context.py kimi prompt", kimi_parsed["hooks"][0]["command"])
 
-        # Hooked CLAUDE.md prefers session context + house-rules path; hookless GEMINI.md reads default directly
-        self.assertIn("When session context is present", (self.claude_dir / "CLAUDE.md").read_text(encoding="utf-8"))
-        self.assertNotIn("When session context is present", gemini_text)
+        # Hooked CLAUDE.md gates INDEX.md, STRUCTURE.md, rules/writing.md on session context; GEMINI.md uses direct paths
+        claude_md = (self.claude_dir / "CLAUDE.md").read_text(encoding="utf-8")
+        for rel in ("INDEX.md", "STRUCTURE.md", "rules/writing.md"):
+            self.assertIn(f"when session context is absent", claude_md)
+            self.assertIn(f"{self.default_link}/{rel}", gemini_text)
+        self.assertIn("`STRUCTURE.md` via `house-rules path`", claude_md)
+        self.assertIn("`rules/writing.md` via `house-rules path`", claude_md)
+        self.assertNotIn("via `house-rules path`", gemini_text)
+        # Re-running receipt write after an unchanged install preserves prior previous_skill_targets & backups
+        hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, report, user_home=self.home)
+        kept = json.loads(next(p for p in receipts if p.name.startswith("codex_home-")).read_text(encoding="utf-8"))
+        self.assertIn(str(self.codex_dir / "skills" / "local-only"), kept["previous_skill_targets"])
         (self.custom_repo / "sync.env").write_text("BUILD_HOOK=off\n", encoding="utf-8")
         self.assertTrue(any(b for _, b in hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)["hooks"]["registered"]))
 
@@ -186,20 +202,16 @@ class HomeSyncTests(unittest.TestCase):
         (self.rev_b / "rules" / "core.md").unlink()
         self.assertTrue(any("missing or unreadable required context file" in f for f in hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home, refresh_only=True, check_only=True)["findings"]))
         cfg = self.kimi_dir / "config.toml"
-        cfg.write_text('telemetry = true\nhooks = [{ event = "Stop", command = "/bin/echo ] 🚀", tags = ["a", "b"], timeout = 5 }]\n', encoding="utf-8")
+        cfg.write_text('telemetry = true\n"hooks" = [{ event = "Stop", command = \'\'\'/bin/echo ]\n🚀\'\'\', tags = ["a", "b"], timeout = 5 }]\n', encoding="utf-8")
         hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
         k_hooks = tomllib.loads(cfg.read_text(encoding="utf-8"))["hooks"]
-        self.assertEqual(k_hooks[0], {"event": "Stop", "command": "/bin/echo ] 🚀", "tags": ["a", "b"], "timeout": 5})
+        self.assertEqual(k_hooks[0], {"event": "Stop", "command": "/bin/echo ]\n🚀", "tags": ["a", "b"], "timeout": 5})
         self.assertIn("house-rules exec --hook", k_hooks[1]["command"])
         cfg.write_text(f'[[hooks]]\nevent = "UserPromptSubmit"\ncommand = "/usr/bin/python3 -I {self.default_link}/scripts/session_context.py kimi prompt"\ntimeout = 10\n', encoding="utf-8")
         hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
         k_migrated = tomllib.loads(cfg.read_text(encoding="utf-8"))["hooks"]
         self.assertEqual(len(k_migrated), 1)
         self.assertIn("house-rules exec --hook", k_migrated[0]["command"])
-        with mock.patch.object(hs, "tomllib", None):
-            blocked = hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
-            self.assertEqual((blocked["skills"]["linked"], blocked["blocks"]["updated"]), ([], []))
-            self.assertTrue(any("TOML validator" in f for f in blocked["findings"]))
         alt_c = self.tmp / "preview-c"
         _make_skill(alt_c, "prev")
         self.assertIn((str(self.claude_dir / "skills/prev"), str(self.custom_link / "skills/prev")), hs.sync_homes(self.hr_home / "missing", self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", public_source=self.rev_a, custom_source=alt_c, home=self.home, dry_run=True)["skills"]["linked"])
@@ -224,6 +236,12 @@ class HomeSyncTests(unittest.TestCase):
             self.assertEqual((fresh_home / "links.json").read_text(encoding="utf-8"), '{"u": "/p"}\n')
             self.assertEqual(os.readlink(fresh_home / "cache" / "default"), str(fresh_home / "cache" / "revisions" / ("c" * 40)))
             self.assertEqual(os.readlink(fresh_home / "custom"), str(self.custom_repo))
+            # Compat link pointing at ~/.house-rules/custom must never self-import into ~/.house-rules/custom
+            (fresh_home / "custom").unlink()
+            (legacy / "custom").unlink()
+            os.symlink(str(fresh_home / "custom"), str(legacy / "custom"))
+            hr._migrate_legacy_config(dry_run=False)
+            self.assertFalse((fresh_home / "custom").is_symlink())
 
 
 if __name__ == "__main__":
