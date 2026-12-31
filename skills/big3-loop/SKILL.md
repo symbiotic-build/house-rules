@@ -56,11 +56,15 @@ Follow [rules/core.md §Security](../../rules/core.md#security) before freezing 
 - **Require scope-cutting:** Every review must include a *"What to Cut or Defer"* section to counter speculative complexity.
 
 ### 3. Verify Machine Receipts (Requested vs Observed)
-In [templates/synthesis-ledger.md](templates/synthesis-ledger.md), record family participation separately from verification status, and list both **`Requested`** and **`Observed`** values for every role (Lead and reviewers):
+In [templates/synthesis-ledger.md](templates/synthesis-ledger.md), record family participation separately from verification status, and list both **`Requested`** and **`Observed`** values for every role (Lead and reviewers) plus the round's integrity receipt fields:
 - **Requested model / effort** (CLI flag or manual target).
 - **Observed executed model ID** (from API response metadata, session JSONL, or CLI startup/runtime log; write `unavailable` if the tool or manual handoff does not expose one).
 - **Read-only enforcement & exit status** (confirm exit 0, no error payload, and no permission-denied reads).
 - **Coverage proof** (exact files read successfully vs frozen manifest).
+- **`evidence_set_digest`:** SHA-256 digest over the sorted manifest of frozen raw evidence files (`path` and file SHA-256).
+- **`tool_manifest_digest`:** SHA-256 digest of the active tool, MCP, and skill manifest (or `mcp-skills.lock`, or `unavailable` when none applies).
+- **`policy_revision`:** exact House Rules commit SHA or ruleset revision governing the run (plus local routing policy revision when used).
+- **`coverage_gaps`:** explicit list of unread files, skipped scopes, truncated outputs, or failed reads, or `none` (never leave blank).
 - **Roster status honesty:** Use `Verified Big-3` only when three distinct families participated, all three executed model IDs are verified, read-only enforcement held, and zero failed reads or error outputs occurred. Whenever three distinct families participated but any `Verified Big-3` criterion failed (such as an unavailable/manual model ID on any role, a failed read, or an error output), use `Unverified 3-Family Review` and record the exact gap in the receipt table fields above.
 
 ### 4. Verify Citations & Reconcile (Never Average)

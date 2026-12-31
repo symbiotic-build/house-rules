@@ -11,6 +11,10 @@ Record every Big-3 round using this single ledger. Omit optional sections only i
 - **Topology:** {{Parallel Blind Cross-Check | Sequential Adversarial Hardening}}
 - **Roster Status:** {{Verified Big-3 (3 distinct families, all receipts verified) | Unverified 3-Family Review (3 distinct families participated; >=1 verification criterion unmet) | 2-Family Review (missing: X) | Security-Routed 2-Family Review (missing: X) | Security-Routed Verified Big-3 | Security-Routed Unverified 3-Family Review}}
 - **Evidence Snapshot:** {{COMMIT_SHA_OR_FROZEN_DIR}}
+- **`evidence_set_digest`:** `{{sha256 of sorted frozen-evidence manifest (path + file sha256)}}`
+- **`tool_manifest_digest`:** `{{sha256 of active tool/MCP/skill manifest or mcp-skills.lock, or unavailable}}`
+- **`policy_revision`:** `{{House Rules commit SHA / ruleset revision (+ local policy revision if used)}}`
+- **`coverage_gaps`:** {{none | explicit list of unread files, skipped scopes, truncated outputs, or failed reads}}
 
 ## 1. Model Execution Receipts (Requested vs Observed)
 
