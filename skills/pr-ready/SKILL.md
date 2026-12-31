@@ -226,6 +226,11 @@ Specialist dispatch follows
 - **Current base before the final round.** Merge the default branch into the PR branch
   before its final review, so the reviewed head is what CI and the merge see.
 
+- **Supply-chain escalation check.** Any pull request that touches `build.rs`, a
+  `proc-macro` crate, `.github/workflows/`, `Cargo.toml` `git`/`path` overrides, `SKILL.md`,
+  or MCP/hook configs and lockfiles requires mandatory human/security review escalation.
+  Check with `scripts/checks/supply_chain_escalation.py --repo <checkout> --base <base>`.
+
 ## 4. Merge and cleanup
 
 - **Required reviews** are the configured server-side review (Warden where used) when

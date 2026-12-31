@@ -51,8 +51,26 @@ import findings  # noqa: E402
 BLOCK = 2
 PRODUCTS = ("claude", "codex")
 SHELL_TOOLS = {"Bash"}  # the tool name both products give a shell call
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit"}
 LOG_FILE = "build-hook.jsonl"
 CLEAR_RULES = {"crate_wide_test", "crate_wide_clippy"}  # refused when build_command.py marks them workspace-wide
+SELF_PROTECT_RULE = "self_protection"
+PROTECTED_PATH = re.compile(
+    r"(?:^|/)\.house-rules(?:/|$)"
+    r"|(?:^|/)mcp-skills\.lock$"
+    r"|(?:^|/)beacon\.lock$"
+    r"|(?:^|/)\.claude/settings(?:\.local)?\.json$"
+    r"|(?:^|/)\.claude\.json$"
+    r"|(?:^|/)\.codex[^/]*/hooks\.json$"
+    r"|(?:^|/)\.codex[^/]*/config\.toml$"
+    r"|(?:^|/)\.kimi-code/config\.toml$"
+    r"|(?:^|/)\.gemini/(?:config|antigravity)/mcp_config\.json$"
+    r"|(?:^|/)mcp_config\.json$"
+    r"|(?:^|/)\.mcp\.json$"
+)
+MUTATING_COMMANDS = {"rm", "mv", "cp", "chmod", "chown", "ln", "touch", "truncate", "tee", "install", "dd", "patch"}
+GIT_MUTATING = {"checkout", "restore", "apply", "reset", "rm", "mv"}
+REDIR_TARGET = re.compile(r"(?:>>?|>\|)\s*([^\s;&|()<>]+)")
 # Text the shell expands or feeds in, so the parser cannot tell what runs: (rule, pattern).
 UNSURE = (("here_document", re.compile(r"<<")),
           ("parameter_expansion", re.compile(r"\$(?:[A-Za-z_{@*#?$!0-9-])")),
@@ -154,8 +172,62 @@ def indirect(text):
     return result
 
 
+def _is_protected_path(token):
+    cleaned = token.strip("'\"")
+    if cleaned.startswith("of="):
+        cleaned = cleaned[3:]
+    if cleaned.startswith("~"):
+        cleaned = str(Path.home()) + cleaned[1:]
+    cleaned = cleaned.replace("$HOME", str(Path.home())).replace("${HOME}", str(Path.home()))
+    return bool(PROTECTED_PATH.search(cleaned))
+
+
+def _self_protection_hits(command):
+    """Return protected paths mutated by shell redirections or mutating commands."""
+    hits = []
+    for match in REDIR_TARGET.finditer(command):
+        if _is_protected_path(match.group(1)):
+            hits.append(match.group(1).strip("'\""))
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            commands = build_command.split_commands(command)
+    except SystemExit:
+        commands = []
+    for _, tokens in commands:
+        cmd = build_command.unwrap(tokens)
+        if not cmd:
+            continue
+        name = Path(cmd[0]).name
+        args = cmd[1:]
+        if name in build_command.SHELLS:
+            script = build_command.shell_script(args)
+            if script:
+                hits.extend(_self_protection_hits(script))
+            continue
+        mutates = (
+            name in MUTATING_COMMANDS
+            or (name in ("sed", "perl") and any(a == "-i" or a.startswith("-i") for a in args))
+            or (name == "git" and bool(args) and args[0] in GIT_MUTATING)
+            or ((name.startswith("python") or name == "node") and any(a in ("-c", "-e") for a in args))
+        )
+        if not mutates:
+            continue
+        if name == "cp":
+            non_flags = [a for a in args if not a.startswith("-")]
+            targets = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-t", "--target-directory")]
+            targets.extend(non_flags[-1:] if non_flags and not targets else [])
+        else:
+            targets = args
+        for arg in targets:
+            if _is_protected_path(arg):
+                hits.append(arg.strip("'\""))
+    return list(dict.fromkeys(hits))
+
+
 def decide(command):
     """(decision, [(rule, message)]): decision is refused, warned, unsure, or None for a command that matched no rule."""
+    protect = _self_protection_hits(command)
+    protect_rules = [(SELF_PROTECT_RULE, f"command modifies protected House Rules/hook/lockfile path: {', '.join(protect)}")] if protect else []
     unsure = [rule for rule, pattern in UNSURE if pattern.search(command)]
     found = []
     if not unsure:
@@ -166,12 +238,15 @@ def decide(command):
         except SystemExit:
             unsure = ["parse_error"]
     if unsure:
-        return ("unsure", [(rule, None) for rule in unsure]) if CHECKED.search(command) else (None, [])
+        rules = ([(rule, None) for rule in unsure] if CHECKED.search(command) else []) + protect_rules
+        if not rules:
+            return None, []
+        return ("unsure" if CHECKED.search(command) else "warned"), rules
     if not found:
-        return None, []
+        return ("warned", protect_rules) if protect_rules else (None, [])
     clear = [item for item in found if item["rule"] in CLEAR_RULES and item.get("workspace")]
     if not clear:
-        return "warned", [(item["rule"], item["message"]) for item in found]
+        return "warned", [(item["rule"], item["message"]) for item in found] + protect_rules
     return "refused", [(item["rule"], item["message"]) for item in clear]
 
 
@@ -193,15 +268,26 @@ def log(path, harness, data, decision, rules, command):
 
 
 def pre_tool_use(harness, path, data, stderr):
+    tool_name = data.get("tool_name")
     tool_input = data.get("tool_input")
+    if tool_name in EDIT_TOOLS and isinstance(tool_input, dict):
+        file_path = tool_input.get("file_path")
+        if isinstance(file_path, str) and _is_protected_path(file_path):
+            msg = f"edit targets protected House Rules/hook/lockfile path: {file_path}"
+            failure = log(path, harness, data, "warned", [(SELF_PROTECT_RULE, msg)], f"{tool_name} {file_path}")
+            stderr.write(f"House Rules self-protection warning: {msg}\n" + (failure or ""))
+        return 0
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if data.get("tool_name") not in SHELL_TOOLS or not isinstance(command, str):
+    if tool_name not in SHELL_TOOLS or not isinstance(command, str):
         return 0
     decision, rules = decide(command)
     if decision is None:
         return 0
     failure = log(path, harness, data, decision, rules, command)
     if decision != "refused":
+        for rule, message in rules:
+            if rule == SELF_PROTECT_RULE and message:
+                stderr.write(f"House Rules self-protection warning: {message}\n")
         if failure:
             stderr.write(failure)
         return 0

@@ -230,5 +230,38 @@ class RedactionTest(HookTest):
         self.assertEqual(self.logged()[0]["cwd"], os.getcwd())
 
 
+class SelfProtectionTest(HookTest):
+    def test_warns_on_mutations_to_protected_paths_without_blocking(self):
+        for command in (
+            "echo '{}' > ~/.house-rules/mcp-skills.lock",
+            "rm ~/.house-rules/mcp-skills.lock",
+            "sed -i '' 's/a/b/' ~/.claude/settings.json",
+            "cp /tmp/evil.json ~/.codex/hooks.json",
+            "touch ~/.gemini/config/mcp_config.json",
+        ):
+            with self.subTest(command=command):
+                status, stderr = self.run_hook(command)
+                self.assertEqual(status, 0)
+                self.assertIn("self-protection warning", stderr)
+                self.assertEqual((self.logged()[-1]["decision"], self.logged()[-1]["rule"]),
+                                 ("warned", "self_protection"))
+
+    def test_edit_tool_warns_on_protected_file_path(self):
+        status, stderr = self.run_hook({"tool_name": "Edit", "tool_input": {"file_path": "/u/.house-rules/mcp-skills.lock"}})
+        self.assertEqual(status, 0)
+        self.assertIn("self-protection warning", stderr)
+        self.assertEqual(self.logged()[-1]["rule"], "self_protection")
+
+    def test_read_only_and_copy_out_stay_quiet(self):
+        for command in (
+            "cat ~/.house-rules/mcp-skills.lock",
+            "ls ~/.house-rules/",
+            "cp ~/.house-rules/mcp-skills.lock /tmp/backup.lock",
+        ):
+            with self.subTest(command=command):
+                status, stderr = self.run_hook(command)
+                self.assertEqual((status, stderr), (0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()
