@@ -87,6 +87,44 @@ def house_rules():
     return module
 
 
+@functools.lru_cache(maxsize=None)
+def mcp_skills_lock():
+    """scripts/mcp_skills_lock.py beside this script or in ~/.house-rules/lib/, or None when absent."""
+    hr_mod = house_rules()
+    candidates = [Path(__file__).with_name("mcp_skills_lock.py")]
+    if hr_mod is not None:
+        candidates.append(hr_mod.config_home() / "lib" / "mcp_skills_lock.py")
+    for path in candidates:
+        if path.is_file():
+            spec = importlib.util.spec_from_file_location("mcp_skills_lock", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def supply_chain_drift():
+    """Bounded drift warning when `mcp-skills.lock` exists and disagrees with installed state, else None."""
+    hr_mod = house_rules()
+    lock_mod = mcp_skills_lock()
+    if hr_mod is None or lock_mod is None:
+        return None
+    config_dir = hr_mod.config_home()
+    lock_path = lock_mod.default_lock_path(config_dir)
+    if not lock_path.exists():
+        return None
+    result = lock_mod.verify_lockfile(
+        lock_path,
+        home=Path.home(),
+        config_dir=config_dir,
+        cache_dir=hr_mod.cache_root(),
+        custom_root=config_dir / "custom",
+    )
+    summary = lock_mod.format_drift_summary(result)
+    return f"{ERROR} {summary}" if summary else None
+
+
 def exec_fallback():
     """True when `house-rules exec --hook` started this run after the repository's resolution failed: exec sets the
     hook deadline for every run, and hands a resolution record to every run except its fallback."""
@@ -367,6 +405,9 @@ def pack(read, notice):
         add("resolution", "resolution", RESOLUTION_HEAD + "".join(line + "\n" for line in resolution_lines(record)))
     elif error:
         add("resolution", "resolution", RESOLUTION_HEAD + error + "\n")
+    drift_warning = supply_chain_drift()
+    if drift_warning:
+        add("supply-chain", "supply-chain", drift_warning + "\n")
     for name, text, path in read:
         for index, (name, heading, section) in enumerate(sections(name, text)):
             shown = name if len(name) <= 100 else name[:99] + "…"

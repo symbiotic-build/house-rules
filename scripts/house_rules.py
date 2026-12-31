@@ -1310,7 +1310,7 @@ def installed_text(source):
 def write_command(source, dry_run):
     target, lib_dir = install_target(), config_home() / "lib"
     helper_copies = []
-    for name in ("home_sync.py", "session_context.py"):
+    for name in ("home_sync.py", "session_context.py", "mcp_skills_lock.py"):
         src, dst = Path(source).resolve().parent / name, lib_dir / name
         if src.is_file():
             helper_copies.append((src, dst))
@@ -1397,6 +1397,17 @@ def _load_home_sync(checkout_root=None):
             spec.loader.exec_module(module)
             return module, base
     raise Failure("house-rules: installed home_sync.py is missing; re-run `python3 <checkout>/scripts/house_rules.py install`")
+
+
+def _load_mcp_skills_lock(checkout_root=None):
+    sys.dont_write_bytecode = True
+    for base in (Path(checkout_root) / "scripts" if checkout_root else None, config_home() / "lib"):
+        if base and (base / "mcp_skills_lock.py").is_file():
+            spec = importlib.util.spec_from_file_location("house_rules_mcp_skills_lock", str(base / "mcp_skills_lock.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    return None
 
 
 def _emit_line(dry_run):
@@ -1544,6 +1555,23 @@ def cmd_install(args):
     if not report.get("refused"):
         for rp in home_sync.write_install_receipts(config_home(), default_link, custom, report, checkout_root=fb, extra_roots=extra, dry_run=args.dry_run):
             print(f"{'would write receipt' if args.dry_run else 'receipt'} {rp}")
+        lock_mod = _load_mcp_skills_lock(checkout_root if (checkout_root / "scripts/mcp_skills_lock.py").is_file() else None)
+        if lock_mod is not None:
+            lock_path = lock_mod.default_lock_path(config_home())
+            if args.dry_run:
+                print(f"would write lockfile {lock_path}")
+            else:
+                snapshot, lock_warnings = lock_mod.build_lockfile(
+                    home=Path.home(),
+                    config_dir=config_home(),
+                    cache_dir=cache_root(),
+                    custom_root=planned_custom or custom,
+                    discovered_homes=report["homes"],
+                )
+                lock_mod.write_lockfile(lock_path, snapshot)
+                for lw in lock_warnings:
+                    print(f"WARNING: mcp-skills.lock: {lw}", file=sys.stderr)
+                print(f"lockfile {lock_path} ({len(snapshot['skills'])} skills, {len(snapshot['hooks'])} hook scripts, {len(snapshot['mcp_servers'])} mcp servers)")
     _print_sync_report(report)
     return 1 if report["findings"] else 0
 
@@ -1570,6 +1598,20 @@ def cmd_refresh(args):
     if compat_finding:
         report["findings"].append(compat_finding)
     _print_sync_report(report)
+    if not args.dry_run:
+        lock_mod = _load_mcp_skills_lock(checkout_root if (checkout_root / "scripts/mcp_skills_lock.py").is_file() else None)
+        if lock_mod is not None:
+            lock_path = lock_mod.default_lock_path(config_home())
+            result = lock_mod.verify_lockfile(
+                lock_path,
+                home=Path.home(),
+                config_dir=config_home(),
+                cache_dir=cache_root(),
+                custom_root=custom,
+                discovered_homes=report["homes"],
+            )
+            for line in lock_mod.format_drift_lines(result, lock_path=lock_path):
+                print(line, file=sys.stderr)
     return 1 if report["findings"] else 0
 
 
