@@ -1616,7 +1616,9 @@ def cmd_refresh(args):
     _print_sync_report(report)
     if not args.dry_run:
         lock_mod = _load_mcp_skills_lock(checkout_root if (checkout_root / "scripts/mcp_skills_lock.py").is_file() else None)
-        if lock_mod is not None:
+        if lock_mod is None:
+            print("WARNING: mcp_skills_lock helper unavailable; lockfile not verified", file=sys.stderr)
+        else:
             lock_path = lock_mod.default_lock_path(config_home())
             result = lock_mod.verify_lockfile(
                 lock_path,
@@ -1626,8 +1628,11 @@ def cmd_refresh(args):
                 custom_root=custom,
                 discovered_homes=report["homes"],
             )
-            for line in lock_mod.format_drift_lines(result, lock_path=lock_path):
-                print(line, file=sys.stderr)
+            if result["status"] == "ok" and not result["warnings"]:
+                print(f"lockfile {lock_path}: OK (0 drift, 0 warnings)")
+            else:
+                for line in lock_mod.format_drift_lines(result, lock_path=lock_path):
+                    print(line, file=sys.stderr)
     return 1 if report["findings"] else 0
 
 

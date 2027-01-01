@@ -255,7 +255,7 @@ def _is_protected_path(token, cwd=None, resolved=None):
 
 def _unquoted_redirection_targets(command):
     """Extract decoded targets of unquoted output redirections (`>`, `>>`, `>|`, `&>`, `&>>`, `1>`, `2>`)."""
-    targets, i, n, quote = [], 0, len(command), None
+    targets, i, n, quote, word_start = [], 0, len(command), None, True
     while i < n:
         ch = command[i]
         if quote:
@@ -264,17 +264,21 @@ def _unquoted_redirection_targets(command):
                 continue
             if ch == quote:
                 quote = None
+            word_start = False
             i += 1
             continue
         if ch == "\\" and i + 1 < n:
+            word_start = False
             i += 2
             continue
-        if ch == "#" and (i == 0 or command[i - 1].isspace() or command[i - 1] in WORD_END):
+        if ch == "#" and word_start:
             end = command.find("\n", i)
             i = n if end < 0 else end + 1
+            word_start = True
             continue
         if ch in ("'", '"'):
             quote = ch
+            word_start = False
             i += 1
             continue
         is_redir, step = False, 0
@@ -288,6 +292,7 @@ def _unquoted_redirection_targets(command):
             j = i + step
             if command[j:j + 1] == "&":
                 i = j + 1
+                word_start = True
                 continue
             while j < n and command[j].isspace():
                 j += 1
@@ -317,7 +322,9 @@ def _unquoted_redirection_targets(command):
                 if decoded:
                     targets.append(decoded[0][2])
             i = j
+            word_start = True
             continue
+        word_start = ch.isspace() or ch in WORD_END
         i += 1
     return targets
 
@@ -336,17 +343,22 @@ def _file_operands(name, args):
                 skip_next = False
                 i += 1
                 continue
-            if a in ("-e", "-f"):
+            if a in ("-e", "-f", "--expression", "--file"):
                 has_expr = True
-                if i + 1 < len(args) and a == "-e":
+                if i + 1 < len(args) and a in ("-e", "--expression"):
                     scripts.append(args[i + 1])
                 skip_next = True
+            elif a.startswith(("--expression=", "--file=")):
+                has_expr = True
+                if a.startswith("--expression="):
+                    scripts.append(a.split("=", 1)[1])
             elif a.startswith(("-e", "-f")) and len(a) > 2:
                 has_expr = True
                 if a.startswith("-e"):
                     scripts.append(a[2:])
-            elif a == "-i" or a.startswith("-i"):
-                pass
+            elif a == "-i" or (a.startswith("-") and not a.startswith("--") and a.endswith("i")):
+                if name == "sed" and i + 1 < len(args) and args[i + 1] == "":
+                    skip_next = True
             elif a.startswith("-"):
                 pass
             elif not has_expr:
@@ -357,8 +369,10 @@ def _file_operands(name, args):
             i += 1
         return files, scripts
     if name.startswith("python") or name == "node":
-        scripts = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-c", "-e")]
-        return [], scripts
+        for i, a in enumerate(args):
+            if a in ("-c", "-e") and i + 1 < len(args):
+                return args[i + 2:], [args[i + 1]]
+        return [], []
     return args, []
 
 
@@ -407,7 +421,7 @@ def _self_protection_hits(command, cwd=None, resolved=None):
 def decide(command, cwd=None):
     """(decision, [(rule, message)]): decision is refused, warned, unsure, or None for a command that matched no rule."""
     protect = _self_protection_hits(command, cwd=cwd)
-    protect_rules = [(SELF_PROTECT_RULE, f"command modifies protected House Rules/hook/lockfile path: {', '.join(protect)}")] if protect else []
+    protect_rules = [(SELF_PROTECT_RULE, "command modifies a protected House Rules, hook, MCP, or lockfile path")] if protect else []
     unsure = [rule for rule, pattern in UNSURE if pattern.search(command)]
     found = []
     if not unsure:

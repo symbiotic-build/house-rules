@@ -93,13 +93,39 @@ class SupplyChainEscalationTests(unittest.TestCase):
         )
         self.assertEqual(warn_proc.returncode, 0, warn_proc.stderr)
 
-        # Repo mode avoids `--unified=100000` and exits 1 when tomllib is unavailable or Cargo.toml is malformed.
+        # Repo mode preserves literal `a/` directories in Cargo paths.
+        lit_a = tmp / "a" / "pkg"
+        lit_a.mkdir(parents=True)
+        (lit_a / "Cargo.toml").write_text("[package]\nname = \"lit\"\n[dependencies.dep]\ngit = \"https://example.invalid/dep\"\nrev = \"111\"\n")
+        _git(tmp, "checkout", "-q", "-b", "lit-a")
+        _git(tmp, "add", "a/pkg/Cargo.toml")
+        _git(tmp, "commit", "-qm", "add a/pkg")
+        lit_base = subprocess.check_output(["git", "-C", str(tmp), "rev-parse", "HEAD"], text=True, stdin=subprocess.DEVNULL).strip()
+        (lit_a / "Cargo.toml").write_text("[package]\nname = \"lit\"\n[dependencies.dep]\ngit = \"https://example.invalid/dep\"\nrev = \"222\"\n")
+        _git(tmp, "add", "a/pkg/Cargo.toml")
+        _git(tmp, "commit", "-qm", "bump a/pkg rev")
+        lit_head = subprocess.check_output(["git", "-C", str(tmp), "rev-parse", "HEAD"], text=True, stdin=subprocess.DEVNULL).strip()
+        lit_proc = subprocess.run(
+            [sys.executable, "-B", str(HERE / "supply_chain_escalation.py"), "--repo", str(tmp), "--base", lit_base, "--head", lit_head],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(lit_proc.returncode, 2, lit_proc.stderr)
+        lit_records = [json.loads(line) for line in lit_proc.stdout.splitlines()]
+        self.assertEqual([(r["rule"], r["path"]) for r in lit_records], [("cargo_override", "a/pkg/Cargo.toml")])
+
+        # Exits 1 when tomllib is unavailable or a changed Cargo.toml is malformed.
         from unittest import mock
         with mock.patch.object(sce, "tomllib", None):
-            self.assertEqual(sce.main(["--repo", str(tmp), "--base", "main", "--head", change_sha]), sce.INPUT_ERROR)
-        with mock.patch.object(sce, "_git_output", wraps=sce._git_output) as spy:
-            self.assertEqual(sce._git_diff(tmp, "main", change_sha)[0], sorted(["crates/pm/Cargo.toml", "crates/pm/src/lib.rs", ".github/workflows/ci.yml", "docs/ci.yml.bak", "Cargo.toml"]) or sce._git_diff(tmp, "main", change_sha)[0])
-            self.assertFalse(any("--unified=100000" in call.args for call in spy.call_args_list))
+            self.assertEqual(sce.main(["--repo", str(tmp), "--base", lit_base, "--head", lit_head]), sce.INPUT_ERROR)
+        (lit_a / "Cargo.toml").write_text("[broken = \n")
+        _git(tmp, "add", "a/pkg/Cargo.toml")
+        _git(tmp, "commit", "-qm", "malformed manifest")
+        bad_head = subprocess.check_output(["git", "-C", str(tmp), "rev-parse", "HEAD"], text=True, stdin=subprocess.DEVNULL).strip()
+        bad_proc = subprocess.run(
+            [sys.executable, "-B", str(HERE / "supply_chain_escalation.py"), "--repo", str(tmp), "--base", lit_base, "--head", bad_head],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(bad_proc.returncode, 1, bad_proc.stderr)
 
 
 if __name__ == "__main__":

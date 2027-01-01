@@ -236,7 +236,9 @@ class SelfProtectionTest(HookTest):
             "echo '{\"token\":\"INLINE_SECRET_99\"}' > ~/.house-rules/mcp-skills.lock",
             "rm ~/.house-rules/mcp-skills.lock",
             "sed -i '' 's/INLINE_SECRET_99/b/' ~/.claude/settings.json",
+            "sed -i --expression=s/INLINE_SECRET_99/b/ ~/.claude/settings.json",
             "python3 -c \"open('~/.house-rules/mcp-skills.lock','w').write('INLINE_SECRET_99')\"",
+            "python3 -c 'import sys; print(sys.argv[1])' ~/.claude/settings.json",
             "cp /tmp/evil.json ~/.codex/hooks.json",
             "touch ~/.gemini/config/mcp_config.json",
         ]
@@ -249,6 +251,13 @@ class SelfProtectionTest(HookTest):
                 entry = self.logged()[-1]
                 self.assertEqual((entry["decision"], entry["rule"]), ("warned", "self_protection"))
                 self.assertEqual(entry["command"], "<suppressed: protected path write>")
+
+        # BSD `sed -i ''` inside a protected cwd must never leak its expression via stderr or log.
+        status, stderr = self.run_hook("sed -i '' 's/INLINE_SECRET_77/b/' settings.json", cwd=str(Path.home() / ".claude"))
+        self.assertEqual(status, 0)
+        self.assertIn("self-protection warning", stderr)
+        self.assertNotIn("INLINE_SECRET_77", stderr)
+        self.assertNotIn("INLINE_SECRET_77", self.log.read_text())
 
         # Combined refusal + self-protection also logs the fixed marker.
         status, stderr = self.run_hook("cargo test --workspace && echo INLINE_SECRET_88 > ~/.house-rules/mcp-skills.lock")
@@ -284,10 +293,13 @@ class SelfProtectionTest(HookTest):
     def test_read_only_quoted_redirection_and_copy_out_stay_quiet(self):
         from unittest import mock
         spaced_hr = self.folder / "my custom hr"
+        spaced_arg = str(spaced_hr).replace(" ", "\\ ")
         with mock.patch.dict(os.environ, {"HOUSE_RULES_HOME": str(spaced_hr)}, clear=False):
-            status, stderr = self.run_hook(f"echo x > {str(spaced_hr).replace(' ', '\\ ')}/links.json")
-            self.assertEqual(status, 0)
-            self.assertIn("self-protection warning", stderr)
+            for cmd in (f"echo x > {spaced_arg}/links.json", f"echo x > {self.folder}/a\\ #b/mcp-skills.lock", f"ls {self.folder}/a\\ #b > ~/.mcp.json"):
+                with self.subTest(cmd=cmd):
+                    status, stderr = self.run_hook(cmd)
+                    self.assertEqual(status, 0)
+                    self.assertIn("self-protection warning", stderr)
         for command in (
             "cat ~/.house-rules/mcp-skills.lock",
             "ls ~/.house-rules/",

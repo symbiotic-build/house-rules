@@ -229,7 +229,7 @@ Specialist dispatch follows
 - **Supply-chain escalation check.** Any pull request that touches `build.rs`, a
   `proc-macro` crate, `.github/workflows/`, `Cargo.toml` `git`/`path` overrides, `SKILL.md`,
   or MCP/hook configs and lockfiles requires mandatory human/security review escalation.
-  Check with `python3 <installed-pr-ready-skill>/scripts/supply_chain_escalation.py --repo <checkout> --base <base>`.
+  Check with `python3 <installed-pr-ready-skill>/scripts/supply_chain_escalation.py --repo <checkout> --base <base>` (requires Python 3.11+).
 
 ## 4. Merge and cleanup
 

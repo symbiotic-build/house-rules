@@ -58,9 +58,9 @@ DEPENDENCY_SECTION = re.compile(
 PATCH_SECTION = re.compile(r"^(?:patch(?:\.|$)|replace$)")
 
 
-def _normalize_path(raw):
+def _normalize_path(raw, *, strip_diff_prefix=True):
     path = raw.strip().strip('"')
-    if path.startswith(("a/", "b/")):
+    if strip_diff_prefix and path.startswith(("a/", "b/")):
         path = path[2:]
     return path.replace("\\", "/")
 
@@ -243,19 +243,21 @@ def check_diff(diff_text, changed_paths=None, repo=None, base_rev=None, head_rev
     seen = set()
     proc_macro_cache = {}
 
-    paths = list(changed_paths or [])
+    diff_paths = []
     for raw_line in diff_text.splitlines():
         header = DIFF_HEADER.match(raw_line)
         if header:
-            paths.append(header.group(1))
-            paths.append(header.group(2))
+            diff_paths.append(header.group(1))
+            diff_paths.append(header.group(2))
             continue
         rename = RENAME_LINE.match(raw_line)
         if rename:
-            paths.append(rename.group(1))
+            diff_paths.append(rename.group(1))
 
     if repo is not None and base_rev is not None and head_rev is not None:
-        unique_paths = list(dict.fromkeys(_normalize_path(p) for p in paths if p and p != "/dev/null"))
+        raw_paths = [_normalize_path(p, strip_diff_prefix=False) for p in (changed_paths or []) if p and p != "/dev/null"]
+        raw_paths.extend(_normalize_path(p) for p in diff_paths if p and p != "/dev/null")
+        unique_paths = list(dict.fromkeys(raw_paths))
         for rel_path in unique_paths:
             if not _is_cargo_toml(rel_path):
                 continue
@@ -273,7 +275,7 @@ def check_diff(diff_text, changed_paths=None, repo=None, base_rev=None, head_rev
                 )
     else:
         _scan_cargo_diff_lines(diff_text, records, seen)
-        unique_paths = list(dict.fromkeys(_normalize_path(p) for p in paths if p and p != "/dev/null"))
+        unique_paths = list(dict.fromkeys(_normalize_path(p) for p in [*(changed_paths or []), *diff_paths] if p and p != "/dev/null"))
 
     for raw_path in unique_paths:
         if _is_build_rs(raw_path):

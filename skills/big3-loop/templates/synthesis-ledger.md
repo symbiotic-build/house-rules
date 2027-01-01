@@ -14,7 +14,7 @@ Record every Big-3 round using this single ledger. Omit optional sections only i
 - **`evidence_set_digest`:** `{{sha256 of UTF-8 LF manifest (<sha256>  <posix_rel_path>\n, sorted by path bytes, saved beside ledger and self-excluded)}}`
 - **`tool_manifest_digest`:** `{{sha256 of verified active-tool manifest, or mcp-skills.lock with zero-drift refresh proof, else unavailable (drift: ... | unverified)}}`
 - **`policy_revision`:** `{{House Rules commit SHA / ruleset revision (+ local policy revision if used)}}`
-- **`coverage_gaps`:** {{none (required for Verified Big-3) | explicit list of unread files, failed reads, incomplete verification, or unverified active tool sources required for agreed scope}}
+- **`coverage_gaps`:** {{none (required for Verified Big-3) | explicit list of unread files, failed reads, incomplete verification, truncated outputs, or unverified active tool sources required for agreed scope}}
 
 ## 1. Model Execution Receipts (Requested vs Observed)
 

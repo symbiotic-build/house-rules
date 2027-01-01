@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -137,14 +138,38 @@ class McpSkillsLockTests(unittest.TestCase):
             self.assertIn(key_b, snap["mcp_servers"])
             self.assertNotEqual(snap["mcp_servers"][key_a]["manifest_sha256"], snap["mcp_servers"][key_b]["manifest_sha256"])
             self.assertEqual(self._verify()["status"], "ok")
-        # Receipts retain installed home scope even when a secondary launcher changes CODEX_HOME.
-        inst = self.hr_home / "installations"
-        inst.mkdir(parents=True, exist_ok=True)
-        (inst / "claude_config_dir-b.json").write_text(json.dumps({"product": "CLAUDE_CONFIG_DIR", "home": str(claude_b)}))
+        # Pinned baseline retains home scope even when a secondary launcher switches CODEX_HOME.
         (self.custom_dir / "sync.env").unlink()
         other_codex = self.tmp / "codex-b"
         other_codex.mkdir()
         with mock.patch.dict(os.environ, {**env, "CODEX_HOME": str(other_codex)}, clear=False):
+            self.assertEqual(self._verify()["status"], "ok")
+
+        # Stale receipt from an earlier install does not resurrect a home excluded by reinstall.
+        inst = self.hr_home / "installations"
+        inst.mkdir(parents=True, exist_ok=True)
+        excluded = self.tmp / "claude-excluded"
+        excluded.mkdir()
+        (excluded / "settings.json").write_text(json.dumps({
+            "mcpServers": {"ghost": {"type": "stdio", "command": "npx", "args": ["-y", "ghost"]}},
+        }))
+        (inst / "claude_config_dir-old.json").write_text(json.dumps({"product": "CLAUDE_CONFIG_DIR", "home": str(excluded)}))
+        with mock.patch.dict(os.environ, env, clear=False):
+            rebuilt, _ = self._build(discovered_homes=self.homes)
+            msl.write_lockfile(self.lock_path, rebuilt)
+            res = self._verify()
+            self.assertEqual((res["status"], res["drift"]), ("ok", []))
+
+        # Overlay sync.env shadows a checkout custom/sync.env listed in a receipt.
+        checkout = self.tmp / "checkout"
+        (checkout / "custom").mkdir(parents=True)
+        (checkout / "custom" / "sync.env").write_text(f"CLAUDE_CONFIG_DIR={excluded}\n")
+        (inst / "claude_config_dir-old.json").write_text(json.dumps({"product": "CLAUDE_CONFIG_DIR", "home": str(self.claude_dir), "checkout_root": str(checkout)}))
+        (self.custom_dir / "sync.env").write_text("# empty overlay\n")
+        with mock.patch.dict(os.environ, env, clear=False):
+            rebuilt, _ = self._build()
+            msl.write_lockfile(self.lock_path, rebuilt)
+            self.assertFalse(any("ghost" in k for k in rebuilt["mcp_servers"]))
             self.assertEqual(self._verify()["status"], "ok")
 
     def test_modified_skill_missing_file_unpinned_and_invalid_lockfile(self):
@@ -200,13 +225,33 @@ class McpSkillsLockTests(unittest.TestCase):
                 cmds = [h["command"] for h in sc.hooks(product, "/usr/bin/python3", HERE.parent)["hooks"]]
                 suffix = "scripts/session_context.py supply-chain" + (" codex" if product == "codex" else "")
                 self.assertEqual(sum(c.endswith(suffix) for c in cmds), 1)
-            # house-rules exec handles supply-chain locally without resolving an older pinned repo tree.
+            # Installed house-rules exec handles supply-chain locally against an older pinned repo lacking it.
+            old_hr = self.tmp / "old-house-rules"
+            old_hr.mkdir()
+            subprocess.run(["git", "-C", str(old_hr), "init", "-q", "-b", "main"], check=True, stdin=subprocess.DEVNULL)
+            subprocess.run(["git", "-C", str(old_hr), "config", "user.email", "t@example.invalid"], check=True, stdin=subprocess.DEVNULL)
+            subprocess.run(["git", "-C", str(old_hr), "config", "user.name", "t"], check=True, stdin=subprocess.DEVNULL)
+            (old_hr / "ruleset.json").write_text(json.dumps({"version": 1}))
+            subprocess.run(["git", "-C", str(old_hr), "add", "."], check=True, stdin=subprocess.DEVNULL)
+            subprocess.run(["git", "-C", str(old_hr), "commit", "-qm", "old"], check=True, stdin=subprocess.DEVNULL)
+            old_sha = subprocess.check_output(["git", "-C", str(old_hr), "rev-parse", "HEAD"], text=True, stdin=subprocess.DEVNULL).strip()
+            app_repo = self.tmp / "app-repo"
+            app_repo.mkdir()
+            subprocess.run(["git", "-C", str(app_repo), "init", "-q", "-b", "main"], check=True, stdin=subprocess.DEVNULL)
+            (app_repo / "house-rules.json").write_text(json.dumps({
+                "version": 2,
+                "sources": [{"name": "house-rules", "url": str(old_hr), "ref": old_sha}],
+            }))
+            hr.write_command(HERE / "house_rules.py", False)
+            installed_cmd = self.home / ".local" / "bin" / "house-rules"
             self.skill_md.write_text("# Drifted\n")
-            out_buf = io.StringIO()
-            with mock.patch.object(hr, "resolve", side_effect=AssertionError("must not resolve")), \
-                    mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}"))), contextlib.redirect_stdout(out_buf):
-                self.assertEqual(hr.main(["exec", "--hook", "scripts/session_context.py", "supply-chain"]), 0)
-            self.assertIn("mcp-skills.lock drift", out_buf.getvalue())
+            proc = subprocess.run(
+                [str(installed_cmd), "exec", "--hook", "--repo", str(app_repo), "scripts/session_context.py", "supply-chain"],
+                input=b"{}", stdin=None, capture_output=True,
+                env={**os.environ, **env},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr.decode(errors="replace"))
+            self.assertIn("mcp-skills.lock drift", proc.stdout.decode(errors="replace"))
 
     def test_house_rules_refresh_exits_zero_and_warns_without_modifying_lockfile(self):
         rev = self.cache_dir / "revisions" / ("a" * 40)
@@ -225,6 +270,34 @@ class McpSkillsLockTests(unittest.TestCase):
                                     home=self.home, python_exe=sys.executable)
             snap, _ = self._build()
             msl.write_lockfile(self.lock_path, snap)
+            # Clean refresh prints explicit zero-drift confirmation.
+            clean_err, clean_out = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stderr(clean_err), contextlib.redirect_stdout(clean_out):
+                clean_code = hr.main(["refresh", "--check-only"])
+            self.assertEqual(clean_code, 0, clean_out.getvalue() + clean_err.getvalue())
+            self.assertIn(f"lockfile {self.lock_path}: OK (0 drift, 0 warnings)", clean_out.getvalue())
+
+            # Switching to a secondary CODEX_HOME retains the pinned primary Codex home scope.
+            (self.codex_dir / "config.toml").write_text("[mcp_servers.primary]\ncommand = \"npx\"\nargs = [\"-y\", \"p\"]\n")
+            snap, _ = self._build()
+            msl.write_lockfile(self.lock_path, snap)
+            codex_b = self.tmp / "codex-secondary"
+            codex_b.mkdir()
+            (codex_b / "config.toml").write_text("model = \"gpt\"\n")
+            switch_err, switch_out = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, {"CODEX_HOME": str(codex_b)}, clear=False), \
+                    contextlib.redirect_stderr(switch_err), contextlib.redirect_stdout(switch_out):
+                hr.main(["refresh", "--check-only"])
+            self.assertIn(f"lockfile {self.lock_path}: OK (0 drift, 0 warnings)", switch_out.getvalue())
+            self.assertNotIn("mcp-skills.lock", switch_err.getvalue())
+
+            # Missing verifier helper warns explicitly instead of staying silent.
+            miss_err, miss_out = io.StringIO(), io.StringIO()
+            with mock.patch.object(hr, "_load_mcp_skills_lock", return_value=None), \
+                    contextlib.redirect_stderr(miss_err), contextlib.redirect_stdout(miss_out):
+                self.assertEqual(hr.main(["refresh", "--check-only"]), 0)
+            self.assertIn("mcp_skills_lock helper unavailable", miss_err.getvalue())
+
             before = self.lock_path.read_text()
             self.skill_md.write_text("# Changed\n")
             err_buf, out_buf = io.StringIO(), io.StringIO()

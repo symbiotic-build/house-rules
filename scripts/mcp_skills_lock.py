@@ -233,18 +233,19 @@ def _sync_env_homes(custom_root):
     return result
 
 
-def _receipt_homes_and_checkouts(config_dir):
-    """Return ((kind, Path) homes, checkout_roots) recorded in `<config_dir>/installations/*.json`."""
+def _effective_sync_env_homes(custom_root, config_dir):
+    """Read homes from the single effective sync.env (overlay first, else first receipt checkout_root)."""
+    if custom_root is not None:
+        with contextlib.suppress(OSError):
+            if (Path(custom_root) / "sync.env").is_file():
+                return _sync_env_homes(custom_root)
     if config_dir is None:
-        return [], []
+        return []
     inst_dir = Path(config_dir) / "installations"
-    if not inst_dir.is_dir():
-        return [], []
-    homes, checkouts = [], []
     try:
-        entries = sorted(inst_dir.iterdir())
+        entries = sorted(inst_dir.iterdir()) if inst_dir.is_dir() else []
     except OSError:
-        return [], []
+        return []
     for path in entries:
         if path.suffix != ".json" or path.name.startswith("sync-"):
             continue
@@ -254,43 +255,45 @@ def _receipt_homes_and_checkouts(config_dir):
             continue
         if not isinstance(data, dict):
             continue
-        prod, h = data.get("product"), data.get("home")
-        if prod in HOME_KEYS and isinstance(h, str) and Path(h).is_absolute():
-            homes.append((prod, Path(h)))
         co = data.get("checkout_root")
         if isinstance(co, str) and Path(co).is_absolute():
-            checkouts.append(Path(co))
-    return homes, checkouts
+            co_custom = Path(co) / "custom"
+            with contextlib.suppress(OSError):
+                if (co_custom / "sync.env").is_file():
+                    return _sync_env_homes(co_custom)
+            return []
+    return []
+
+
+def _dedup_existing_homes(candidates):
+    seen, result = set(), []
+    for kind, path in candidates:
+        p = Path(path)
+        key = (kind, os.path.abspath(str(p)))
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if p.is_dir():
+                result.append((kind, p))
+        except OSError:
+            continue
+    return result
 
 
 def _discover_default_homes(home, discovered_homes=None, custom_root=None, config_dir=None):
-    """Return deduplicated list of (kind, Path) homes matching home_sync discovery and receipts."""
+    """Return deduplicated list of (kind, Path) homes matching home_sync discovery."""
     if discovered_homes:
-        return [(kind, Path(path)) for kind, path in discovered_homes]
+        return _dedup_existing_homes(discovered_homes)
     home = Path(home)
-    receipt_homes, checkout_roots = _receipt_homes_and_checkouts(config_dir)
     candidates = [
         ("CLAUDE_CONFIG_DIR", Path(os.environ.get("CLAUDE_CONFIG_DIR", str(home / ".claude")))),
         ("CODEX_HOME", Path(os.environ.get("CODEX_HOME", str(home / ".codex")))),
         ("KIMI_CODE_HOME", Path(os.environ.get("KIMI_CODE_HOME", str(home / ".kimi-code")))),
         ("ANTIGRAVITY_CONFIG_DIR", Path(os.environ.get("ANTIGRAVITY_CONFIG_DIR", str(home / ".gemini" / "config")))),
     ]
-    candidates.extend(receipt_homes)
-    candidates.extend(_sync_env_homes(custom_root))
-    for co in checkout_roots:
-        candidates.extend(_sync_env_homes(co / "custom"))
-    seen, result = set(), []
-    for kind, path in candidates:
-        key = (kind, os.path.abspath(str(path)))
-        if key in seen:
-            continue
-        seen.add(key)
-        try:
-            if path.is_dir():
-                result.append((kind, path))
-        except OSError:
-            continue
-    return result
+    candidates.extend(_effective_sync_env_homes(custom_root, config_dir))
+    return _dedup_existing_homes(candidates)
 
 
 def _collect_skills(home, homes, public_roots, custom_root, warnings):
@@ -610,6 +613,7 @@ def build_lockfile(*, home=None, config_dir=None, cache_dir=None, custom_root=No
     snapshot = {
         "version": LOCK_VERSION,
         "generated_at": _utc_now(),
+        "homes": [[kind, os.path.abspath(str(path))] for kind, path in homes],
         "skills": skills,
         "hook_configs": hook_configs,
         "hooks": hooks,
@@ -702,12 +706,24 @@ def verify_lockfile(lock_path, *, home=None, config_dir=None, cache_dir=None, cu
                 "warnings": [],
                 "error": f"missing or invalid section {section}",
             }
+    home_path = Path(home) if home is not None else Path.home()
+    cfg_dir = Path(config_dir) if config_dir is not None else home_path / ".house-rules"
+    cache_path = Path(cache_dir) if cache_dir is not None else cfg_dir / "cache"
+    custom_path = Path(custom_root) if custom_root is not None else cfg_dir / "custom"
+    current_homes = _discover_default_homes(home_path, discovered_homes, custom_root=custom_path, config_dir=cfg_dir)
+    raw_pinned_homes = pinned.get("homes")
+    pinned_homes = [
+        (entry[0], Path(entry[1]))
+        for entry in (raw_pinned_homes if isinstance(raw_pinned_homes, list) else ())
+        if isinstance(entry, list) and len(entry) == 2 and entry[0] in HOME_KEYS and isinstance(entry[1], str) and Path(entry[1]).is_absolute()
+    ]
+    merged_homes = _dedup_existing_homes([*current_homes, *pinned_homes])
     current, warnings = build_lockfile(
-        home=home,
-        config_dir=config_dir,
-        cache_dir=cache_dir,
-        custom_root=custom_root,
-        discovered_homes=discovered_homes,
+        home=home_path,
+        config_dir=cfg_dir,
+        cache_dir=cache_path,
+        custom_root=custom_path,
+        discovered_homes=merged_homes,
     )
     drift = []
     drift.extend(_compare_hash_map("skill", pinned["skills"], current["skills"], "sha256"))
