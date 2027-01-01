@@ -68,9 +68,11 @@ the hook, a session holds only the managed block's instruction to read the rules
 session can skip that instruction.
 
 The same Claude Code and Codex hook files hold the build-command hook (§3 step 10), a
-`PreToolUse` entry for the shell tool `Bash`. Both products send the command as
-`tool_input.command`, and both block the call when the hook exits 2. Codex runs `PreToolUse`
-for shell calls only. Kimi Code and Hermes get no build-command hook.
+`PreToolUse` entry matching `Bash|Edit|Write|MultiEdit` for Claude Code and `Bash` for Codex.
+Both products send a shell command as `tool_input.command` and block it when the hook exits 2;
+Claude Code also sends `Edit`/`Write`/`MultiEdit` calls with `tool_input.file_path` for
+non-blocking `self_protection` warnings. Codex runs `PreToolUse` for shell calls only. Kimi Code
+and Hermes get no build-command hook.
 
 Kimi Code runs `SessionStart` hooks but discards their output, so Kimi gets the rules with
 the first prompt of each session. Kimi 2.2.0 and later keep that prompt's hook output
@@ -352,7 +354,9 @@ A self-installing product is different: keep its files in its own canonical
 location and add only an index pointer. Such a product owns its runtime, any shared
 Skill it installs (for example under `~/.agents/skills/`), native client adapters, MCP
 registration, credentials, updates, repair, and removal. House Rules must not vendor a
-snapshot of it or pin its release state.
+snapshot of it or pin its release state. House Rules may record an advisory, drift-reporting
+baseline (`mcp-skills.lock`) over installed skills, hooks, and MCP manifests without controlling
+or blocking a self-installing product's upgrades.
 
 Configure review panels (skill `pr-ready`): run
 `skills/pr-ready/scripts/review-panel-models.py --init`. It writes

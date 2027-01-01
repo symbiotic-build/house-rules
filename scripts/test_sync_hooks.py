@@ -242,7 +242,7 @@ class InstallHookTests(SyncFixture, unittest.TestCase):
         # Codex skips every new handler until the operator trusts it; Claude Code needs no trust.
         trust = [line.split(": ")[-1] for line in out.splitlines() if line.startswith("TRUST:")]
         self.assertEqual(trust, [f"{self.codex_hooks.resolve()}:{key}" for key in (
-            "session_start:0:0", "session_start:0:1", "pre_tool_use:0:0")])
+            "session_start:0:0", "session_start:0:1", "session_start:0:2", "pre_tool_use:0:0")])
         self.assertEqual(self.backups(self.codex_hooks), [])
         self.assertFalse((self.kimi / "settings.json").exists() or (self.kimi / "hooks.json").exists())
 

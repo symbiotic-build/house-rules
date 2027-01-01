@@ -103,17 +103,16 @@ def mcp_skills_lock():
     return None
 
 
-@functools.lru_cache(maxsize=None)
-def supply_chain_drift():
-    """Bounded drift warning when `mcp-skills.lock` exists and disagrees with installed state, else None."""
+def supply_chain():
+    """Bounded drift warning when `mcp-skills.lock` exists and disagrees with installed state, else ''."""
     hr_mod = house_rules()
     lock_mod = mcp_skills_lock()
     if hr_mod is None or lock_mod is None:
-        return None
+        return ""
     config_dir = hr_mod.config_home()
     lock_path = lock_mod.default_lock_path(config_dir)
     if not lock_path.exists():
-        return None
+        return ""
     result = lock_mod.verify_lockfile(
         lock_path,
         home=Path.home(),
@@ -121,8 +120,8 @@ def supply_chain_drift():
         cache_dir=hr_mod.cache_root(),
         custom_root=config_dir / "custom",
     )
-    summary = lock_mod.format_drift_summary(result)
-    return f"{ERROR} {summary}" if summary else None
+    summary = lock_mod.format_drift_summary(result, max_chars=450, prefix=f"{ERROR} ")
+    return summary or ""
 
 
 def exec_fallback():
@@ -405,9 +404,6 @@ def pack(read, notice):
         add("resolution", "resolution", RESOLUTION_HEAD + "".join(line + "\n" for line in resolution_lines(record)))
     elif error:
         add("resolution", "resolution", RESOLUTION_HEAD + error + "\n")
-    drift_warning = supply_chain_drift()
-    if drift_warning:
-        add("supply-chain", "supply-chain", drift_warning + "\n")
     for name, text, path in read:
         for index, (name, heading, section) in enumerate(sections(name, text)):
             shown = name if len(name) <= 100 else name[:99] + "…"
@@ -660,7 +656,8 @@ def kimi_prompt(stdin, stdout):
         return
     failures = []
     output = every_part(failures)
-    stdout.write(output + "\n")
+    warning = supply_chain()
+    stdout.write(output + (f"\n\n{warning}" if warning else "") + "\n")
     stdout.flush()
     if failures:
         return
@@ -694,12 +691,15 @@ def hooks(product, python=None, base=None, house_rules=None):
         handlers = [{"type": "command", "command": command(python, base, "claude", str(number)), "timeout": TIMEOUT}
                     for number in range(1, SLOTS + 1)]
         handlers.append({"type": "command", "command": command(python, base, "approved"), "timeout": TIMEOUT})
+        handlers.append({"type": "command", "command": command(python, base, "supply-chain"), "timeout": TIMEOUT})
     elif product == "codex":
         # codex() caps its own output at SLOTS parts, so Codex may pass it whole (limit 0).
         handlers = [{"type": "command", "command": command(python, base, "codex"), "timeout": TIMEOUT,
                      "statusMessage": "Loading House Rules", "additionalContextLimit": 0},
                     {"type": "command", "command": command(python, base, "approved", "codex"), "timeout": TIMEOUT,
-                     "statusMessage": "Listing approved work"}]
+                     "statusMessage": "Listing approved work"},
+                    {"type": "command", "command": command(python, base, "supply-chain", "codex"), "timeout": TIMEOUT,
+                     "statusMessage": "Checking supply-chain lockfile"}]
     elif product == "kimi":
         # The [[hooks]] table of Kimi's config.toml; kimi_toml() prints it.
         handlers = [{"event": "UserPromptSubmit", "command": command(python, base, "kimi", "prompt"),
@@ -712,8 +712,8 @@ def hooks(product, python=None, base=None, house_rules=None):
 def build_hook(product, python=None, base=None, house_rules=None, log=None):
     """The hooks.PreToolUse entry INSTALL-AGENTS.md §3 registers beside SessionStart.
 
-    It runs scripts/checks/build_hook.py on each shell tool call, which both products name `Bash`.
-    The product is passed on, so the hook's log names the harness. log, an absolute path, replaces
+    Claude Code matches shell and file-edit tools (`Bash|Edit|Write|MultiEdit`); Codex matches
+    `Bash` because Codex runs PreToolUse for shell calls only. log, an absolute path, replaces
     the hook's default log file.
     """
     if product not in ("claude", "codex"):
@@ -722,7 +722,8 @@ def build_hook(product, python=None, base=None, house_rules=None, log=None):
     if house_rules:
         python = HouseRulesCommand(house_rules)
     arguments = [product, *(["--log", str(log)] if log else [])]
-    return {"matcher": "Bash", "hooks": [
+    matcher = "Bash|Edit|Write|MultiEdit" if product == "claude" else "Bash"
+    return {"matcher": matcher, "hooks": [
         {"type": "command", "command": command(python, base, *arguments, script=BUILD_HOOK), "timeout": TIMEOUT}]}
 
 
@@ -750,6 +751,12 @@ def main(argv):
             listing = approved()
             output = listing and json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                                                      "additionalContext": listing}})
+        elif argv == ["supply-chain"]:
+            output = supply_chain()
+        elif argv == ["supply-chain", "codex"]:
+            warning = supply_chain()
+            output = warning and json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                                    "additionalContext": warning}})
         elif argv == ["kimi", "prompt"]:
             kimi_prompt(sys.stdin, sys.stdout)
             output = ""
@@ -765,7 +772,7 @@ def main(argv):
         elif len(argv) in (2, 3) and argv[0] == "hooks":
             output = json.dumps(hooks(argv[1], base=Path(argv[2]) if len(argv) == 3 else None), indent=2)
         else:
-            sys.exit(f"usage: session_context.py claude <1-{SLOTS}> | codex | approved [codex] | kimi prompt | "
+            sys.exit(f"usage: session_context.py claude <1-{SLOTS}> | codex | approved [codex] | supply-chain [codex] | kimi prompt | "
                      "hooks <claude|codex|kimi> [<root> | --command <house-rules>] | "
                      "build-hook <claude|codex> [<root> | --command <house-rules>]")
     except (OSError, ValueError, UnicodeDecodeError) as error:

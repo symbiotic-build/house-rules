@@ -231,32 +231,63 @@ class RedactionTest(HookTest):
 
 
 class SelfProtectionTest(HookTest):
-    def test_warns_on_mutations_to_protected_paths_without_blocking(self):
-        for command in (
-            "echo '{}' > ~/.house-rules/mcp-skills.lock",
+    def test_warns_on_mutations_and_suppresses_command_body_in_log(self):
+        cases = [
+            "echo '{\"token\":\"INLINE_SECRET_99\"}' > ~/.house-rules/mcp-skills.lock",
             "rm ~/.house-rules/mcp-skills.lock",
-            "sed -i '' 's/a/b/' ~/.claude/settings.json",
+            "sed -i '' 's/INLINE_SECRET_99/b/' ~/.claude/settings.json",
             "cp /tmp/evil.json ~/.codex/hooks.json",
             "touch ~/.gemini/config/mcp_config.json",
-        ):
+        ]
+        for command in cases:
             with self.subTest(command=command):
                 status, stderr = self.run_hook(command)
                 self.assertEqual(status, 0)
                 self.assertIn("self-protection warning", stderr)
-                self.assertEqual((self.logged()[-1]["decision"], self.logged()[-1]["rule"]),
-                                 ("warned", "self_protection"))
+                entry = self.logged()[-1]
+                self.assertEqual((entry["decision"], entry["rule"]), ("warned", "self_protection"))
+                self.assertTrue(entry["command"].startswith("<suppressed: protected path ("))
+                self.assertNotIn("INLINE_SECRET_99", entry["command"])
 
-    def test_edit_tool_warns_on_protected_file_path(self):
-        status, stderr = self.run_hook({"tool_name": "Edit", "tool_input": {"file_path": "/u/.house-rules/mcp-skills.lock"}})
+        # Combined refusal + self-protection also suppresses the logged command body.
+        status, stderr = self.run_hook("cargo test --workspace && echo INLINE_SECRET_88 > ~/.house-rules/mcp-skills.lock")
+        self.assertEqual(status, 2)
+        self.assertIn("self-protection warning", stderr)
+        for entry in self.logged()[-2:]:
+            self.assertNotIn("INLINE_SECRET_88", entry["command"])
+            self.assertTrue(entry["command"].startswith("<suppressed: protected path ("))
+
+    def test_dynamic_roots_and_edit_tool_matcher(self):
+        alt_hr = self.folder / "alt-hr"
+        alt_cache = self.folder / "alt-cache"
+        alt_claude = self.folder / "alt-claude"
+        env = {"HOUSE_RULES_HOME": str(alt_hr), "HOUSE_RULES_CACHE": str(alt_cache), "CLAUDE_CONFIG_DIR": str(alt_claude)}
+        from unittest import mock
+        with mock.patch.dict(os.environ, env, clear=False):
+            for cmd in (f"touch {alt_hr}/links.json", f"rm {alt_cache}/default", f"echo x >> {alt_claude}/settings.json"):
+                with self.subTest(cmd=cmd):
+                    status, stderr = self.run_hook(cmd)
+                    self.assertEqual(status, 0)
+                    self.assertIn("self-protection warning", stderr)
+        status, stderr = self.run_hook({"tool_name": "Edit", "tool_input": {"file_path": f"{alt_hr}/mcp-skills.lock"}})
         self.assertEqual(status, 0)
         self.assertIn("self-protection warning", stderr)
         self.assertEqual(self.logged()[-1]["rule"], "self_protection")
 
-    def test_read_only_and_copy_out_stay_quiet(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sc_bh_test", HERE.parent / "session_context.py")
+        sc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sc)
+        self.assertEqual(sc.build_hook("claude", "/usr/bin/python3", HERE.parents[1])["matcher"], "Bash|Edit|Write|MultiEdit")
+        self.assertEqual(sc.build_hook("codex", "/usr/bin/python3", HERE.parents[1])["matcher"], "Bash")
+
+    def test_read_only_quoted_redirection_and_copy_out_stay_quiet(self):
         for command in (
             "cat ~/.house-rules/mcp-skills.lock",
             "ls ~/.house-rules/",
             "cp ~/.house-rules/mcp-skills.lock /tmp/backup.lock",
+            "echo 'example > ~/.gemini/config/mcp_config.json'",
+            "rg '>> ~/.claude/settings.json' docs/",
         ):
             with self.subTest(command=command):
                 status, stderr = self.run_hook(command)

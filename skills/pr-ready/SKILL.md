@@ -229,10 +229,16 @@ Specialist dispatch follows
 - **Supply-chain escalation check.** Any pull request that touches `build.rs`, a
   `proc-macro` crate, `.github/workflows/`, `Cargo.toml` `git`/`path` overrides, `SKILL.md`,
   or MCP/hook configs and lockfiles requires mandatory human/security review escalation.
-  Check with `scripts/checks/supply_chain_escalation.py --repo <checkout> --base <base>`.
+  Check with `python3 <installed-pr-ready-skill>/scripts/supply_chain_escalation.py --repo <checkout> --base <base>`.
 
 ## 4. Merge and cleanup
 
+- **Supply-chain escalation clearance.** When
+  `python3 <installed-pr-ready-skill>/scripts/supply_chain_escalation.py --repo <checkout> --base <base>`
+  exits `2` on the exact head commit, merging requires recorded human or security-reviewer
+  approval for that exact head commit SHA (a GitHub approval or explicit clearance comment
+  citing that commit; automated bot approval alone does not clear escalation). When the
+  checker exits `1`, fix the checker failure before merging rather than treating it as clean.
 - **Required reviews** are the configured server-side review (Warden where used) when
   it covers the deliverable; otherwise, the lane's review. Additional reviews explicitly
   required by the project's approved review plan remain required, including both the lane

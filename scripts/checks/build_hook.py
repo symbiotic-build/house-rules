@@ -27,7 +27,13 @@ each NAME=value assignment and the argument after each flag named like token, ke
 replaced by <redacted>. Redaction reads whole shell words, with quotes and escapes, and the scripts
 quoted inside them, such as a `bash -c` script; an unclosed quote runs to the end of the command, so
 all of it is redacted. A command holding a substitution (`$(`, backticks, `${`, `<(` or `>(`) is
-logged as <redacted> as a whole, because the word that holds a secret cannot be told apart reliably. The log is PATH, else $XDG_STATE_HOME/house-rules/build-hook.jsonl, else
+logged as <redacted> as a whole, because the word that holds a secret cannot be told apart reliably.
+When a shell call also matches `self_protection` (an unquoted output redirection or mutating command
+targeting House Rules state/cache, hook or MCP configs, or lockfiles), the hook allows the call,
+warns on standard error, and logs a synthetic `<suppressed: protected path (...)>` placeholder instead
+of the command body so inline credentials written to settings files never enter the log. Claude Code
+also invokes the hook for `Edit`, `Write` and `MultiEdit` calls, logging only the tool name and path.
+The log is PATH, else $XDG_STATE_HOME/house-rules/build-hook.jsonl, else
 ~/.local/state/house-rules/build-hook.jsonl. A log that cannot be written changes no decision; the
 hook says so on standard error.
 
@@ -55,22 +61,25 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit"}
 LOG_FILE = "build-hook.jsonl"
 CLEAR_RULES = {"crate_wide_test", "crate_wide_clippy"}  # refused when build_command.py marks them workspace-wide
 SELF_PROTECT_RULE = "self_protection"
-PROTECTED_PATH = re.compile(
-    r"(?:^|/)\.house-rules(?:/|$)"
-    r"|(?:^|/)mcp-skills\.lock$"
-    r"|(?:^|/)beacon\.lock$"
-    r"|(?:^|/)\.claude/settings(?:\.local)?\.json$"
-    r"|(?:^|/)\.claude\.json$"
-    r"|(?:^|/)\.codex[^/]*/hooks\.json$"
-    r"|(?:^|/)\.codex[^/]*/config\.toml$"
-    r"|(?:^|/)\.kimi-code/config\.toml$"
-    r"|(?:^|/)\.gemini/(?:config|antigravity)/mcp_config\.json$"
-    r"|(?:^|/)mcp_config\.json$"
-    r"|(?:^|/)\.mcp\.json$"
-)
+PROTECTED_BASENAMES = {"mcp-skills.lock", "beacon.lock", "mcp_config.json", ".mcp.json"}
+HOME_CONFIG_FILES = {
+    "CLAUDE_CONFIG_DIR": ("settings.json", "settings.local.json"),
+    "CODEX_HOME": ("hooks.json", "config.toml"),
+    "KIMI_CODE_HOME": ("config.toml",),
+    "ANTIGRAVITY_CONFIG_DIR": ("mcp_config.json",),
+}
+HOME_KEYS = tuple(HOME_CONFIG_FILES)
+ENV_EXPAND_VARS = ("HOME", "HOUSE_RULES_HOME", "HOUSE_RULES_CACHE", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", *HOME_KEYS)
 MUTATING_COMMANDS = {"rm", "mv", "cp", "chmod", "chown", "ln", "touch", "truncate", "tee", "install", "dd", "patch"}
 GIT_MUTATING = {"checkout", "restore", "apply", "reset", "rm", "mv"}
-REDIR_TARGET = re.compile(r"(?:>>?|>\|)\s*([^\s;&|()<>]+)")
+PROTECTED_PATH_FALLBACK = re.compile(
+    r"(?:^|/)\.house-rules(?:/|$)"
+    r"|(?:^|/)\.claude/settings(?:\.local)?\.json$"
+    r"|(?:^|/)\.claude\.json$"
+    r"|(?:^|/)\.codex[^/]*/(?:hooks\.json|config\.toml)$"
+    r"|(?:^|/)\.kimi-code/config\.toml$"
+    r"|(?:^|/)\.gemini/(?:config|antigravity)/mcp_config\.json$"
+)
 # Text the shell expands or feeds in, so the parser cannot tell what runs: (rule, pattern).
 UNSURE = (("here_document", re.compile(r"<<")),
           ("parameter_expansion", re.compile(r"\$(?:[A-Za-z_{@*#?$!0-9-])")),
@@ -172,22 +181,153 @@ def indirect(text):
     return result
 
 
-def _is_protected_path(token):
+def _protected_roots_and_files():
+    """Resolve active House Rules roots/caches and agent home config files from env and sync.env."""
+    home = Path.home()
+    if os.environ.get("HOUSE_RULES_HOME"):
+        cfg_home = Path(os.environ["HOUSE_RULES_HOME"]).expanduser()
+        cache_dir = Path(os.environ["HOUSE_RULES_CACHE"]).expanduser() if os.environ.get("HOUSE_RULES_CACHE") else cfg_home / "cache"
+    else:
+        cfg_home = Path(os.environ["XDG_CONFIG_HOME"]).expanduser() / "house-rules" if os.environ.get("XDG_CONFIG_HOME") else home / ".house-rules"
+        if os.environ.get("HOUSE_RULES_CACHE"):
+            cache_dir = Path(os.environ["HOUSE_RULES_CACHE"]).expanduser()
+        elif os.environ.get("XDG_CACHE_HOME"):
+            cache_dir = Path(os.environ["XDG_CACHE_HOME"]).expanduser() / "house-rules"
+        else:
+            cache_dir = home / ".house-rules" / "cache"
+    roots = {os.path.abspath(str(cfg_home)), os.path.abspath(str(cache_dir)),
+             os.path.abspath(str(home / ".house-rules"))}
+    homes = [
+        ("CLAUDE_CONFIG_DIR", Path(os.environ.get("CLAUDE_CONFIG_DIR", str(home / ".claude"))).expanduser()),
+        ("CODEX_HOME", Path(os.environ.get("CODEX_HOME", str(home / ".codex"))).expanduser()),
+        ("KIMI_CODE_HOME", Path(os.environ.get("KIMI_CODE_HOME", str(home / ".kimi-code"))).expanduser()),
+        ("ANTIGRAVITY_CONFIG_DIR", Path(os.environ.get("ANTIGRAVITY_CONFIG_DIR", str(home / ".gemini" / "config"))).expanduser()),
+    ]
+    sync_env = cfg_home / "custom" / "sync.env"
+    if sync_env.is_file():
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            for line in sync_env.read_text(encoding="utf-8").splitlines():
+                with contextlib.suppress(ValueError):
+                    tokens = shlex.split(line, comments=True)
+                    if len(tokens) == 1 and "=" in tokens[0]:
+                        key, val = tokens[0].split("=", 1)
+                        if key in HOME_KEYS and val:
+                            homes.append((key, Path(val).expanduser()))
+    files = {os.path.abspath(str(home / ".claude.json")),
+             os.path.abspath(str(home / ".gemini" / "antigravity" / "mcp_config.json"))}
+    for kind, base in homes:
+        for rel in HOME_CONFIG_FILES.get(kind, ()):
+            files.add(os.path.abspath(str(base / rel)))
+    return roots, files
+
+
+def _expand_token(token, cwd=None):
     cleaned = token.strip("'\"")
     if cleaned.startswith("of="):
         cleaned = cleaned[3:]
-    if cleaned.startswith("~"):
+    if cleaned.startswith("~") and (len(cleaned) == 1 or cleaned[1] == "/"):
         cleaned = str(Path.home()) + cleaned[1:]
-    cleaned = cleaned.replace("$HOME", str(Path.home())).replace("${HOME}", str(Path.home()))
-    return bool(PROTECTED_PATH.search(cleaned))
+    for var in ENV_EXPAND_VARS:
+        val = str(Path.home()) if var == "HOME" else os.environ.get(var)
+        if val:
+            cleaned = cleaned.replace(f"${{{var}}}", val).replace(f"${var}", val)
+    if cwd and cleaned and not os.path.isabs(cleaned) and not cleaned.startswith("-"):
+        cleaned = os.path.join(cwd, cleaned)
+    return cleaned
 
 
-def _self_protection_hits(command):
-    """Return protected paths mutated by shell redirections or mutating commands."""
+def _is_protected_path(token, cwd=None, resolved=None):
+    cleaned = _expand_token(token, cwd=cwd)
+    if not cleaned:
+        return False
+    base = os.path.basename(cleaned.rstrip("/"))
+    if base in PROTECTED_BASENAMES:
+        return True
+    roots, files = resolved if resolved is not None else _protected_roots_and_files()
+    abs_path = os.path.abspath(cleaned)
+    if abs_path in files:
+        return True
+    for root in roots:
+        if abs_path == root or abs_path.startswith(root.rstrip(os.sep) + os.sep):
+            return True
+    return bool(PROTECTED_PATH_FALLBACK.search(cleaned))
+
+
+def _unquoted_redirection_targets(command):
+    """Extract targets of unquoted output redirections (`>`, `>>`, `>|`, `&>`, `&>>`, `1>`, `2>`)."""
+    targets, i, n, quote = [], 0, len(command), None
+    while i < n:
+        ch = command[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            continue
+        is_redir = False
+        step = 0
+        if ch == ">":
+            is_redir = True
+            step = 2 if command[i:i + 2] in (">>", ">|") else 1
+        elif ch == "&" and command[i:i + 2] == "&>":
+            is_redir = True
+            step = 3 if command[i:i + 3] == "&>>" else 2
+        elif ch.isdigit() and command[i + 1:i + 2] == ">" and (i == 0 or command[i - 1].isspace() or command[i - 1] in ";&|("):
+            is_redir = True
+            step = 3 if command[i + 1:i + 3] in (">>", ">|") else 2
+        if is_redir:
+            j = i + step
+            if command[j:j + 1] == "&":  # fd duplication such as 2>&1
+                i = j + 1
+                continue
+            while j < n and command[j].isspace():
+                j += 1
+            start = j
+            inner_q = None
+            while j < n:
+                c = command[j]
+                if inner_q:
+                    if c == "\\" and inner_q == '"' and j + 1 < n:
+                        j += 2
+                        continue
+                    if c == inner_q:
+                        inner_q = None
+                    j += 1
+                    continue
+                if c == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if c in ("'", '"'):
+                    inner_q = c
+                    j += 1
+                    continue
+                if c.isspace() or c in WORD_END:
+                    break
+                j += 1
+            if j > start:
+                targets.append(command[start:j])
+            i = j
+            continue
+        i += 1
+    return targets
+
+
+def _self_protection_hits(command, cwd=None, resolved=None):
+    """Return protected paths mutated by unquoted output redirections or mutating commands."""
+    resolved = resolved if resolved is not None else _protected_roots_and_files()
     hits = []
-    for match in REDIR_TARGET.finditer(command):
-        if _is_protected_path(match.group(1)):
-            hits.append(match.group(1).strip("'\""))
+    for target in _unquoted_redirection_targets(command):
+        if _is_protected_path(target, cwd=cwd, resolved=resolved):
+            hits.append(target.strip("'\""))
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             commands = build_command.split_commands(command)
@@ -202,7 +342,7 @@ def _self_protection_hits(command):
         if name in build_command.SHELLS:
             script = build_command.shell_script(args)
             if script:
-                hits.extend(_self_protection_hits(script))
+                hits.extend(_self_protection_hits(script, cwd=cwd, resolved=resolved))
             continue
         mutates = (
             name in MUTATING_COMMANDS
@@ -219,14 +359,14 @@ def _self_protection_hits(command):
         else:
             targets = args
         for arg in targets:
-            if _is_protected_path(arg):
+            if _is_protected_path(arg, cwd=cwd, resolved=resolved):
                 hits.append(arg.strip("'\""))
     return list(dict.fromkeys(hits))
 
 
-def decide(command):
+def decide(command, cwd=None):
     """(decision, [(rule, message)]): decision is refused, warned, unsure, or None for a command that matched no rule."""
-    protect = _self_protection_hits(command)
+    protect = _self_protection_hits(command, cwd=cwd)
     protect_rules = [(SELF_PROTECT_RULE, f"command modifies protected House Rules/hook/lockfile path: {', '.join(protect)}")] if protect else []
     unsure = [rule for rule, pattern in UNSURE if pattern.search(command)]
     found = []
@@ -247,16 +387,17 @@ def decide(command):
     clear = [item for item in found if item["rule"] in CLEAR_RULES and item.get("workspace")]
     if not clear:
         return "warned", [(item["rule"], item["message"]) for item in found] + protect_rules
-    return "refused", [(item["rule"], item["message"]) for item in clear]
+    return "refused", [(item["rule"], item["message"]) for item in clear] + protect_rules
 
 
-def log(path, harness, data, decision, rules, command):
+def log(path, harness, data, decision, rules, command, *, suppress_command=None):
     """Append one JSON line per rule; returns the error text when the log cannot be written, else None."""
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     session = data.get("session_id") if isinstance(data.get("session_id"), str) else None
     folder = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
+    logged_command = suppress_command if suppress_command is not None else redact(command)
     lines = "".join(json.dumps({"time": stamp, "harness": harness, **({"session_id": session} if session else {}),
-                                "cwd": folder, "decision": decision, "rule": rule, "command": redact(command)},
+                                "cwd": folder, "decision": decision, "rule": rule, "command": logged_command},
                                ensure_ascii=False) + "\n" for rule, _ in rules)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -270,30 +411,37 @@ def log(path, harness, data, decision, rules, command):
 def pre_tool_use(harness, path, data, stderr):
     tool_name = data.get("tool_name")
     tool_input = data.get("tool_input")
+    cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
     if tool_name in EDIT_TOOLS and isinstance(tool_input, dict):
         file_path = tool_input.get("file_path")
-        if isinstance(file_path, str) and _is_protected_path(file_path):
+        if isinstance(file_path, str) and _is_protected_path(file_path, cwd=cwd):
             msg = f"edit targets protected House Rules/hook/lockfile path: {file_path}"
-            failure = log(path, harness, data, "warned", [(SELF_PROTECT_RULE, msg)], f"{tool_name} {file_path}")
+            failure = log(path, harness, data, "warned", [(SELF_PROTECT_RULE, msg)], "", suppress_command=f"{tool_name} {file_path}")
             stderr.write(f"House Rules self-protection warning: {msg}\n" + (failure or ""))
         return 0
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if tool_name not in SHELL_TOOLS or not isinstance(command, str):
         return 0
-    decision, rules = decide(command)
+    decision, rules = decide(command, cwd=cwd)
     if decision is None:
         return 0
-    failure = log(path, harness, data, decision, rules, command)
+    protect_hits = [msg for rule, msg in rules if rule == SELF_PROTECT_RULE and msg]
+    suppress = f"<suppressed: protected path write ({len(protect_hits)} finding)>" if protect_hits else None
+    if protect_hits:
+        paths = _self_protection_hits(command, cwd=cwd)
+        suppress = f"<suppressed: protected path ({', '.join(paths)})>"
+    failure = log(path, harness, data, decision, rules, command, suppress_command=suppress)
     if decision != "refused":
-        for rule, message in rules:
-            if rule == SELF_PROTECT_RULE and message:
-                stderr.write(f"House Rules self-protection warning: {message}\n")
+        for message in protect_hits:
+            stderr.write(f"House Rules self-protection warning: {message}\n")
         if failure:
             stderr.write(failure)
         return 0
+    build_rules = [(rule, msg) for rule, msg in rules if rule != SELF_PROTECT_RULE]
     stderr.write("House Rules build-command hook refused this command before it ran: it runs across every crate, "
                  "and local runs stay targeted (rules/delivery.md §Verification); CI runs the full suite.\n" +
-                 "".join(f"- {rule}: {message}\n" for rule, message in rules) +
+                 "".join(f"- {rule}: {message}\n" for rule, message in build_rules) +
+                 "".join(f"House Rules self-protection warning: {message}\n" for message in protect_hits) +
                  "Run a targeted command instead (pass `-p <crate>` with a test-name filter for tests, or "
                  "`-p <crate>` with one target such as `--lib` for clippy, keeping the repository's "
                  "applicable profile, including `--release`, `--profile`, or the implicit default).\n" + (failure or ""))

@@ -2,7 +2,16 @@
 """Cryptographic lockfile (`mcp-skills.lock`) for third-party/custom skills, hooks, and MCP servers.
 
 Uses only the CPython 3.9+ standard library (`tomllib` when available on 3.11+).
-Never stores secret values, raw environment values, raw auth headers, or raw CLI arguments.
+
+Naming convention: all JSON keys, status values, and drift kinds use `lower_snake_case`
+(`skills`, `hook_configs`, `hooks`, `mcp_servers`, `args_sha256`, `manifest_sha256`,
+`target_sha256`, `hooks_sha256`, `env_keys`, `header_keys`, `url_sha256`).
+
+Secret handling (`rules/opsec.md`): never stores or hashes raw secret values.
+- MCP `env` and `headers` contribute sorted key names only (`env_keys`, `header_keys`).
+- MCP `url` strips userinfo, query strings, and fragments before hashing (`scheme://host[:port]/path`).
+- MCP `args` and hook `command` strings redact `NAME=value` assignments, values after secret-named
+  flags, and shell substitutions (`$(`, backticks, `${`, `<(`, `>(`) before hashing.
 """
 
 import contextlib
@@ -15,6 +24,7 @@ import secrets
 import shlex
 import stat
 import time
+import urllib.parse
 
 try:
     import tomllib
@@ -28,6 +38,11 @@ CHUNK_BYTES = 1024 * 1024
 SYSTEM_BIN_PREFIXES = ("/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/")
 PYTHON_INTERPRETER = re.compile(r"^python([0-9]+(\.[0-9]+)*t?)?$")
 SKILL_MAX_DEPTH = 3
+HOME_KEYS = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "KIMI_CODE_HOME", "ANTIGRAVITY_CONFIG_DIR")
+WORD_END = set(";&|()<>")
+SECRET_FLAG = re.compile(r"(-{1,2}[\w-]*(?:token|key|secret|password|auth|bearer)[\w-]*)(=.*)?", re.IGNORECASE | re.DOTALL)
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=", re.DOTALL)
+SUBSTITUTION = re.compile(r"\$\(|`|\$\{|[<>]\(")
 
 
 def default_lock_path(config_dir):
@@ -41,6 +56,111 @@ def _utc_now():
 def _canonical_sha256(obj):
     data = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(data).hexdigest()
+
+
+def _shell_words(text):
+    result, index = [], 0
+    while index < len(text):
+        if text[index].isspace() or text[index] in WORD_END:
+            index += 1
+            continue
+        start, value = index, []
+        while index < len(text) and not (text[index].isspace() or text[index] in WORD_END):
+            char = text[index]
+            if char == "\\":
+                value.append(text[index + 1:index + 2])
+                index += 2
+            elif char == "'":
+                close = text.find("'", index + 1)
+                close = len(text) if close < 0 else close
+                value.append(text[index + 1:close])
+                index = close + 1
+            elif char == '"':
+                index += 1
+                while index < len(text) and text[index] != '"':
+                    if text[index] == "\\":
+                        index += 1
+                    value.append(text[index:index + 1])
+                    index += 1
+                index += 1
+            else:
+                value.append(char)
+                index += 1
+        result.append((start, min(index, len(text)), "".join(value)))
+    return result
+
+
+def _redact_command(command):
+    if not isinstance(command, str):
+        return command
+    if SUBSTITUTION.search(command):
+        return "<redacted>"
+    replacements, secret_next = [], False
+    for start, end, word in _shell_words(command):
+        flag = SECRET_FLAG.fullmatch(word)
+        assignment = ASSIGNMENT.match(word)
+        if secret_next:
+            replacements.append((start, end, "<redacted>"))
+        elif flag and flag[2]:
+            replacements.append((start, end, f"{flag[1]}=<redacted>"))
+        elif assignment and not word.startswith("-"):
+            replacements.append((start, end, f"{assignment[1]}=<redacted>"))
+        elif command[start:end] != word and _redact_command(word) != word:
+            replacements.append((start, end, shlex.quote(_redact_command(word))))
+        secret_next = bool(flag) and not flag[2] and not secret_next
+    for start, end, text in reversed(replacements):
+        command = command[:start] + text + command[end:]
+    return command
+
+
+def _redact_args(args):
+    sanitized, secret_next = [], False
+    for arg in args:
+        if not isinstance(arg, str):
+            sanitized.append(arg)
+            secret_next = False
+            continue
+        flag = SECRET_FLAG.fullmatch(arg)
+        assignment = ASSIGNMENT.match(arg)
+        if secret_next:
+            sanitized.append("<redacted>")
+        elif flag and flag[2]:
+            sanitized.append(f"{flag[1]}=<redacted>")
+        elif assignment and not arg.startswith("-"):
+            sanitized.append(f"{assignment[1]}=<redacted>")
+        elif SUBSTITUTION.search(arg):
+            sanitized.append("<redacted>")
+        else:
+            sanitized.append(arg)
+        secret_next = bool(flag) and not flag[2] and not secret_next
+    return sanitized
+
+
+def _sanitize_url(url_raw):
+    """Return scheme://host[:port]/path with userinfo, query, and fragment stripped."""
+    if url_raw is None:
+        return None
+    try:
+        parts = urllib.parse.urlsplit(url_raw)
+    except ValueError:
+        return "<invalid_url>"
+    host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    netloc = f"{host}:{port}" if port is not None else host
+    return urllib.parse.urlunsplit((parts.scheme.lower(), netloc, parts.path, "", ""))
+
+
+def _sanitize_hooks_obj(obj):
+    if isinstance(obj, dict):
+        return {k: (_redact_command(v) if k == "command" else _sanitize_hooks_obj(v)) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_hooks_obj(item) for item in obj]
+    return obj
 
 
 def _file_sha256(path, max_bytes=MAX_BINARY_BYTES):
@@ -77,8 +197,34 @@ def _is_under_any(path_str, prefixes):
     return False
 
 
-def _discover_default_homes(home, discovered_homes=None):
-    """Return deduplicated list of (kind, Path) homes without failing on absent dirs."""
+def _sync_env_homes(custom_root):
+    """Read extra agent homes from `<custom_root>/sync.env` without failing on errors."""
+    if custom_root is None:
+        return []
+    sync_env = Path(custom_root) / "sync.env"
+    try:
+        text = sync_env.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    result = []
+    for line in text.splitlines():
+        try:
+            tokens = shlex.split(line, comments=True)
+        except ValueError:
+            continue
+        if len(tokens) != 1 or "=" not in tokens[0]:
+            continue
+        key, value = tokens[0].split("=", 1)
+        if key not in HOME_KEYS or not value:
+            continue
+        path = Path(value).expanduser()
+        if path.is_absolute():
+            result.append((key, path))
+    return result
+
+
+def _discover_default_homes(home, discovered_homes=None, custom_root=None):
+    """Return deduplicated list of (kind, Path) homes matching home_sync discovery."""
     if discovered_homes:
         return [(kind, Path(path)) for kind, path in discovered_homes]
     home = Path(home)
@@ -88,9 +234,10 @@ def _discover_default_homes(home, discovered_homes=None):
         ("KIMI_CODE_HOME", Path(os.environ.get("KIMI_CODE_HOME", str(home / ".kimi-code")))),
         ("ANTIGRAVITY_CONFIG_DIR", Path(os.environ.get("ANTIGRAVITY_CONFIG_DIR", str(home / ".gemini" / "config")))),
     ]
+    candidates.extend(_sync_env_homes(custom_root))
     seen, result = set(), []
     for kind, path in candidates:
-        key = (kind, str(path))
+        key = (kind, os.path.abspath(str(path)))
         if key in seen:
             continue
         seen.add(key)
@@ -106,10 +253,9 @@ def _collect_skills(home, homes, public_roots, custom_root, warnings):
     """Hash installed non-public SKILL.md files (third-party and custom overlays)."""
     skill_roots = [Path(home) / ".agents" / "skills"]
     for kind, path in homes:
-        if kind in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        if kind in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "KIMI_CODE_HOME"):
             skill_roots.append(path / "skills")
-    dedup_roots = []
-    seen_roots = set()
+    dedup_roots, seen_roots = [], set()
     for root in skill_roots:
         key = str(root)
         if key not in seen_roots:
@@ -121,17 +267,13 @@ def _collect_skills(home, homes, public_roots, custom_root, warnings):
         if r is None:
             continue
         public_prefixes.append(str(r))
-        try:
+        with contextlib.suppress(OSError):
             public_prefixes.append(os.path.realpath(str(r)))
-        except OSError:
-            pass
     custom_prefixes = []
     if custom_root is not None:
         custom_prefixes.append(str(custom_root))
-        try:
+        with contextlib.suppress(OSError):
             custom_prefixes.append(os.path.realpath(str(custom_root)))
-        except OSError:
-            pass
 
     skills = {}
     for root in dedup_roots:
@@ -182,7 +324,7 @@ def _collect_skills(home, homes, public_roots, custom_root, warnings):
                         real_skill = os.path.realpath(str(skill_md))
                     except OSError:
                         real_skill = str(skill_md)
-                    origin = "custom" if _is_under_any(real_skill, custom_prefixes) else "third-party"
+                    origin = "custom" if _is_under_any(real_skill, custom_prefixes) else "third_party"
                     skills[str(skill_md)] = {"sha256": digest, "origin": origin}
                     continue
 
@@ -198,7 +340,6 @@ def _collect_skills(home, homes, public_roots, custom_root, warnings):
 
 
 def _extract_hook_commands(hooks_obj):
-    """Yield every command string inside a JSON hooks object or TOML hooks list."""
     if isinstance(hooks_obj, dict):
         for entries in hooks_obj.values():
             if not isinstance(entries, list):
@@ -228,9 +369,7 @@ def _script_paths_from_command(command):
     for token in tokens:
         if not token.startswith("/") or "\0" in token:
             continue
-        if token.startswith(SYSTEM_BIN_PREFIXES):
-            continue
-        if PYTHON_INTERPRETER.fullmatch(os.path.basename(token)):
+        if token.startswith(SYSTEM_BIN_PREFIXES) or PYTHON_INTERPRETER.fullmatch(os.path.basename(token)):
             continue
         candidate = Path(token)
         try:
@@ -242,19 +381,15 @@ def _script_paths_from_command(command):
 
 
 def _collect_hooks(homes, warnings):
-    """Hash hook config sections and referenced non-system executable/script paths."""
-    hook_configs = {}
-    hook_scripts = {}
+    """Hash sanitized hook config sections and referenced non-system executable/script paths."""
+    hook_configs, hook_scripts = {}, {}
     for kind, path in homes:
         if kind == "CLAUDE_CONFIG_DIR":
-            cfg = path / "settings.json"
-            fmt = "json"
+            cfg, fmt = path / "settings.json", "json"
         elif kind == "CODEX_HOME":
-            cfg = path / "hooks.json"
-            fmt = "json"
+            cfg, fmt = path / "hooks.json", "json"
         elif kind == "KIMI_CODE_HOME":
-            cfg = path / "config.toml"
-            fmt = "toml"
+            cfg, fmt = path / "config.toml", "toml"
         else:
             continue
         try:
@@ -270,7 +405,6 @@ def _collect_hooks(homes, warnings):
             except (UnicodeDecodeError, ValueError):
                 warnings.append(f"cannot parse JSON hook config: {cfg}")
                 continue
-            hooks_obj = parsed.get("hooks") if isinstance(parsed, dict) else None
         else:
             if tomllib is None:
                 warnings.append(f"skipping TOML hook config (Python 3.11+ required): {cfg}")
@@ -280,11 +414,11 @@ def _collect_hooks(homes, warnings):
             except (UnicodeDecodeError, ValueError):
                 warnings.append(f"cannot parse TOML hook config: {cfg}")
                 continue
-            hooks_obj = parsed.get("hooks") if isinstance(parsed, dict) else None
+        hooks_obj = parsed.get("hooks") if isinstance(parsed, dict) else None
         if not hooks_obj:
             continue
         hook_configs[str(cfg)] = {
-            "hooks_sha256": _canonical_sha256(hooks_obj),
+            "hooks_sha256": _canonical_sha256(_sanitize_hooks_obj(hooks_obj)),
             "kind": "config",
         }
         for cmd in _extract_hook_commands(hooks_obj):
@@ -302,7 +436,8 @@ def _collect_hooks(homes, warnings):
 def _mcp_entry(source, server_spec):
     """Build a secret-free lock entry for one MCP server spec."""
     command = server_spec.get("command") if isinstance(server_spec.get("command"), str) else None
-    args = server_spec.get("args") if isinstance(server_spec.get("args"), list) else []
+    raw_args = server_spec.get("args") if isinstance(server_spec.get("args"), list) else []
+    args = _redact_args(raw_args)
     cwd = server_spec.get("cwd") if isinstance(server_spec.get("cwd"), str) else None
     server_type = server_spec.get("type") if isinstance(server_spec.get("type"), str) else None
     env_raw = server_spec.get("env")
@@ -310,7 +445,8 @@ def _mcp_entry(source, server_spec):
     headers_raw = server_spec.get("headers")
     header_keys = sorted(str(k) for k in headers_raw.keys()) if isinstance(headers_raw, dict) else []
     url_raw = server_spec.get("url") if isinstance(server_spec.get("url"), str) else None
-    url_sha256 = hashlib.sha256(url_raw.encode("utf-8")).hexdigest() if url_raw is not None else None
+    safe_url = _sanitize_url(url_raw)
+    url_sha256 = hashlib.sha256(safe_url.encode("utf-8")).hexdigest() if safe_url is not None else None
 
     manifest = {
         "command": command,
@@ -321,8 +457,7 @@ def _mcp_entry(source, server_spec):
         "header_keys": header_keys,
         "url_sha256": url_sha256,
     }
-    target = None
-    target_sha256 = None
+    target = target_sha256 = None
     if command:
         candidate = None
         if os.path.isabs(command):
@@ -335,8 +470,7 @@ def _mcp_entry(source, server_spec):
                 if candidate.is_file():
                     resolved = os.path.realpath(str(candidate))
                     digest, _ = _file_sha256(resolved)
-                    target = resolved
-                    target_sha256 = digest
+                    target, target_sha256 = resolved, digest
             except OSError:
                 pass
     return {
@@ -351,7 +485,7 @@ def _mcp_entry(source, server_spec):
 
 
 def _collect_mcp_servers(home, homes, warnings):
-    """Collect secret-free MCP server manifest and local binary digests across agent configs."""
+    """Collect secret-free MCP server entries keyed by complete config path and server name."""
     servers = {}
     home = Path(home)
     json_sources = [home / ".claude.json"]
@@ -363,10 +497,10 @@ def _collect_mcp_servers(home, homes, warnings):
             json_sources.append(path / "mcp_config.json")
     seen_json = set()
     for src in json_sources:
-        key = str(src)
-        if key in seen_json:
+        abs_src = os.path.abspath(str(src))
+        if abs_src in seen_json:
             continue
-        seen_json.add(key)
+        seen_json.add(abs_src)
         try:
             if not src.is_file():
                 continue
@@ -380,15 +514,15 @@ def _collect_mcp_servers(home, homes, warnings):
         mcp_map = parsed.get("mcpServers") if isinstance(parsed, dict) else None
         if not isinstance(mcp_map, dict):
             continue
-        prefix = "antigravity" if ".gemini" in src.parts else "claude"
         for name, spec in sorted(mcp_map.items()):
             if isinstance(spec, dict):
-                servers[f"{prefix}:{src.name}:{name}"] = _mcp_entry(src, spec)
+                servers[f"{abs_src}#{name}"] = _mcp_entry(abs_src, spec)
 
     for kind, path in homes:
         if kind != "CODEX_HOME":
             continue
         cfg = path / "config.toml"
+        abs_cfg = os.path.abspath(str(cfg))
         try:
             if not cfg.is_file():
                 continue
@@ -412,7 +546,7 @@ def _collect_mcp_servers(home, homes, warnings):
             continue
         for name, spec in sorted(mcp_map.items()):
             if isinstance(spec, dict):
-                servers[f"codex:{path.name}:{name}"] = _mcp_entry(cfg, spec)
+                servers[f"{abs_cfg}#{name}"] = _mcp_entry(abs_cfg, spec)
 
     return dict(sorted(servers.items()))
 
@@ -424,7 +558,7 @@ def build_lockfile(*, home=None, config_dir=None, cache_dir=None, custom_root=No
     cache_dir = Path(cache_dir) if cache_dir is not None else config_dir / "cache"
     custom_root = Path(custom_root) if custom_root is not None else config_dir / "custom"
     warnings = []
-    homes = _discover_default_homes(home, discovered_homes)
+    homes = _discover_default_homes(home, discovered_homes, custom_root=custom_root)
     public_roots = (cache_dir / "default", cache_dir / "revisions")
     skills = _collect_skills(home, homes, public_roots, custom_root, warnings)
     hook_configs, hooks = _collect_hooks(homes, warnings)
@@ -553,22 +687,39 @@ def format_drift_lines(result, lock_path=None):
     return lines
 
 
-def format_drift_summary(result, max_chars=450):
-    """Return a single bounded warning string for `session_context.py`, or None when clean."""
+def _clip_utf16(text, max_units):
+    if max_units <= 0:
+        return ""
+    if len(text.encode("utf-16-le")) // 2 <= max_units:
+        return text
+    kept, used = [], 0
+    limit = max_units - 1
+    for char in text:
+        width = 1 + (ord(char) > 0xFFFF)
+        if used + width > limit:
+            break
+        kept.append(char)
+        used += width
+    return "".join(kept) + "…"
+
+
+def format_drift_summary(result, max_chars=450, prefix=""):
+    """Return a single warning string capped at `max_chars` UTF-16 code units including `prefix`, or None when clean."""
     status = result.get("status")
-    if status == "ok" or status == "missing_lockfile":
+    if status in ("ok", "missing_lockfile"):
         return None
     if status == "invalid_lockfile":
-        text = f"mcp-skills.lock invalid ({result.get('error')}); run `house-rules install` to rebuild it."
-        return text[:max_chars]
-    drift = result.get("drift", ())
-    if not drift:
-        return None
-    counts = {}
-    for item in drift:
-        counts[item["status"]] = counts.get(item["status"], 0) + 1
-    summary = ", ".join(f"{counts[k]} {k}" for k in sorted(counts))
-    sample = "; ".join(f"{item['kind']}:{Path(item['entry']).name} ({item['status']})" for item in drift[:3])
-    more = f"; +{len(drift) - 3} more" if len(drift) > 3 else ""
-    text = f"mcp-skills.lock drift ({summary}): {sample}{more}. Run `house-rules refresh` to inspect or `house-rules install` to re-pin."
-    return text if len(text) <= max_chars else text[: max_chars - 1] + "…"
+        body = f"mcp-skills.lock invalid ({result.get('error')}); run `house-rules install` to rebuild it."
+    else:
+        drift = result.get("drift", ())
+        if not drift:
+            return None
+        counts = {}
+        for item in drift:
+            counts[item["status"]] = counts.get(item["status"], 0) + 1
+        summary = ", ".join(f"{counts[k]} {k}" for k in sorted(counts))
+        sample = "; ".join(f"{item['kind']}:{Path(item['entry']).name} ({item['status']})" for item in drift[:3])
+        more = f"; +{len(drift) - 3} more" if len(drift) > 3 else ""
+        body = f"mcp-skills.lock drift ({summary}): {sample}{more}. Run `house-rules refresh` to inspect or `house-rules install` to re-pin."
+    full = prefix + body
+    return _clip_utf16(full, max_chars)

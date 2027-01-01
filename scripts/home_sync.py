@@ -473,7 +473,7 @@ def reconcile_blocks(default_link, selected, *, custom_root=None, public_source=
 
 
 def _session_args(args):
-    return args in (["codex"], ["approved"], ["approved", "codex"]) or (
+    return args in (["codex"], ["approved"], ["approved", "codex"], ["supply-chain"], ["supply-chain", "codex"]) or (
         len(args) == 2 and args[0] == "claude" and args[1].isdigit())
 
 
