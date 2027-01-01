@@ -6,19 +6,13 @@ acronyms. Exit codes: 0 = pass, 2 = failed check, 1 = CLI/IO error.
 """
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 import re
 import sys
 
-try:
-    from findings import Parser as _ArgParser
-except ImportError:
-    class _ArgParser(argparse.ArgumentParser):
-        def error(self, message: str):
-            self.print_usage(sys.stderr)
-            print(f"{self.prog}: {message}", file=sys.stderr)
-            raise SystemExit(1)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import findings  # noqa: E402
+import markdown_text  # noqa: E402
 
 TEMPLATE = """\
 Expected plain-English opening excerpt (>= 15 words for PRs, >= 12 for issues):
@@ -31,14 +25,14 @@ Expected plain-English opening excerpt (>= 15 words for PRs, >= 12 for issues):
 ## Changes                  (required for PRs, after Problem)
 - <what changed, in plain words>
 """
-TITLE_TEMPLATE = "Expected plain-English title: type(scope): <plain behavior change>\n"
+TITLE_TEMPLATES = {
+    "pr": "Expected plain-English PR title: type(scope): <plain behavior change>\n",
+    "issue": "Expected plain-English issue title: <area>: <observable wrong behavior>\n",
+}
 
 _TRACKING_RE = re.compile(r"^\s*(?:(?:refs?|closes?|fixes?|part\s+of|related\s+to)\s+#\d+[\s,.;:]*|goal\s*:\s*.*|title\s*:\s*.+)\s*$", re.I)
-_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
-_PROBLEM_RE = re.compile(r"^##\s+(?:problem\s+on\s+\S+|what\s+broke)\s*$", re.I)
-_CHANGES_RE = re.compile(r"^##\s+(?:changes|what\s+changed)\s*$", re.I)
-_BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
+_PROBLEM_RE = re.compile(r"^problem\s+on\s+\S+$", re.I)
+_CHANGES_RE = re.compile(r"^changes$", re.I)
 _SLASH_CMD_RE = re.compile(r"^/[A-Za-z][A-Za-z0-9_-]*(?:\s+.*)?$")
 _GENERIC_RE = re.compile(r"\b[A-Z][A-Za-z0-9_]*<[^>\n]+>")
 _NESTED_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*\b")
@@ -49,42 +43,33 @@ _ACRONYMS = ("SCC", "UDS", "KEX", "IPC", "WAL", "BLD", "R1", "R2", "R3", "R4", "
 _ACRONYM_RES = {a: re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(a)}(?![A-Za-z0-9_-])") for a in _ACRONYMS}
 
 
-def _blank_fences(lines: list[str]) -> tuple[list[str], list[bool]]:
-    out, mask, ch, n = [], [], None, 0
-    for raw in lines:
-        m = _FENCE_RE.match(raw)
-        if ch is None:
-            if m:
-                ch, n = m.group(1)[0], len(m.group(1))
-                out.append(""); mask.append(True); continue
-            out.append(raw); mask.append(False)
-        else:
-            out.append(""); mask.append(True)
-            if m and m.group(1)[0] == ch and len(m.group(1)) >= n and raw.strip() == m.group(1):
-                ch, n = None, 0
-    return out, mask
-
-
-def _first_block(lines: list[str], mask: list[bool]) -> tuple[list[str], bool, bool]:
-    started = saw_fence = False
+def _first_block(md_lines: list[markdown_text.Line]) -> tuple[list[str], str | None]:
+    """Return (prose_lines, reject_kind) where reject_kind is 'fence', 'heading', 'list', or None."""
     block: list[str] = []
-    for raw, fenced in zip(lines, mask):
-        if fenced:
-            if not started:
-                saw_fence = True; continue
+    for ln in md_lines:
+        s = ln.text.strip()
+        if ln.code:
+            if not block:
+                if s.startswith("<!--"):
+                    continue
+                if ln.fence is not None:
+                    return [], "fence"
+                continue
             break
-        if _HEADING_RE.match(raw):
-            break
-        s = raw.strip()
         if not s:
-            if started:
+            if block:
                 break
             continue
-        if not started and _TRACKING_RE.match(s):
+        if not block and _TRACKING_RE.match(s):
             continue
-        started = True
+        if not block and markdown_text.heading(ln) is not None:
+            return [], "heading"
+        if not block and markdown_text.LIST_ITEM.match(ln.text) is not None:
+            return [], "list"
+        if markdown_text.heading(ln) is not None or markdown_text.LIST_ITEM.match(ln.text) is not None:
+            break
         block.append(s)
-    return block, bool(block) and any(_BULLET_RE.match(x) for x in block), saw_fence
+    return block, None
 
 
 def _word_count(text: str) -> int:
@@ -128,8 +113,8 @@ def check_title(title: str) -> list[tuple[str, str]]:
     if not s:
         return []
     errs = [
-        ("title_jargon", f"Title contains `{m.group(0)}`; describe the behavior in plain words.")
-        for pat in (_GENERIC_RE, _NESTED_RE) if (m := pat.search(s))
+        ("title_jargon", f"Title contains `{m.group(0).strip()}`; describe the behavior in plain words.")
+        for pat in (_GENERIC_RE, _NESTED_RE, _REPO_FILE_RE) if (m := pat.search(s))
     ]
     defined = _defined_acronyms(s)
     errs.extend(
@@ -141,35 +126,33 @@ def check_title(title: str) -> list[tuple[str, str]]:
 
 def check_github_text(body: str, mode: str = "pr", title: str | None = None) -> list[tuple[str, str]]:
     errs = check_title(title) if mode in ("pr", "issue") and title else []
-    cleaned = re.sub(r"<!--.*?-->", "", body, flags=re.S).replace("\r\n", "\n")
-    non_empty = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
-    if mode == "comment" and (not non_empty or all(_SLASH_CMD_RE.match(ln) for ln in non_empty) or _word_count(cleaned) <= 8):
+    md_lines = markdown_text.read_lines(body.replace("\r\n", "\n"))
+    visible = [ln.text.strip() for ln in md_lines if not ln.code and ln.text.strip()]
+    if mode == "comment" and (not visible or all(_SLASH_CMD_RE.match(s) for s in visible) or _word_count(" ".join(visible)) <= 8):
         return errs
-    lines, mask = _blank_fences(cleaned.splitlines())
-    block, is_bullet, saw_fence = _first_block(lines, mask)
+    block, bad_kind = _first_block(md_lines)
     label = {"pr": "Opening paragraph", "issue": "Issue opening", "comment": "Comment opening"}[mode]
-    if saw_fence and not (mode == "comment" and block):
-        errs.append(("plain_opening", f"{label} starts with a fenced code block instead of plain prose."))
-    elif is_bullet:
-        errs.append(("plain_opening", f"{label} starts with a bullet list instead of a plain-English paragraph."))
-    prose = " ".join(block) if block else (" ".join(non_empty[:6]) if mode == "comment" else "")
-    if mode in ("pr", "issue") and not is_bullet and not saw_fence:
+    prose = " ".join(block)
+    if bad_kind:
+        errs.append(("plain_opening", f"{label} starts with a {bad_kind} instead of a plain-English paragraph."))
+    elif not prose:
+        errs.append(("plain_opening", f"Missing a plain-English {label.lower()} before the first heading."))
+    elif mode in ("pr", "issue"):
         need = 15 if mode == "pr" else 12
-        if not prose:
-            errs.append(("plain_opening", f"Missing a plain-English {label.lower()} before the first '##' heading."))
-        elif (wc := _word_count(prose)) < need:
+        if (wc := _word_count(prose)) < need:
             errs.append(("plain_opening", f"{label} is too short ({wc} words; need at least {need})."))
-    if prose and (mode == "comment" or (not is_bullet and not saw_fence)):
+    if prose:
         errs.extend(_check_jargon(prose, 0.35 if mode == "comment" else 0.30, label))
     if mode == "pr":
-        pi = next((i for i, l in enumerate(lines) if _PROBLEM_RE.match(l)), None)
-        ci = next((i for i, l in enumerate(lines) if _CHANGES_RE.match(l)), None)
+        h2 = [(i, h[1].strip()) for i, ln in enumerate(md_lines) if (h := markdown_text.heading(ln)) and h[0] == 2]
+        pi = next((i for i, t in h2 if _PROBLEM_RE.match(t)), None)
+        ci = next((i for i, t in h2 if _CHANGES_RE.match(t)), None)
         if pi is None:
-            errs.append(("required_sections", "Missing exact '## Problem on <branch>' or '## What broke' heading outside code fences."))
+            errs.append(("required_sections", "Missing exact '## Problem on <base branch>' heading outside code fences."))
         if ci is None:
-            errs.append(("required_sections", "Missing exact '## Changes' or '## What changed' heading outside code fences."))
+            errs.append(("required_sections", "Missing exact '## Changes' heading outside code fences."))
         if pi is not None and ci is not None and pi > ci:
-            errs.append(("required_sections", "'## Problem on <branch>' (or '## What broke') must appear before '## Changes' (or '## What changed')."))
+            errs.append(("required_sections", "'## Problem on <base branch>' must appear before '## Changes'."))
     return errs
 
 
@@ -178,7 +161,7 @@ def check_pr_description(body: str) -> list[tuple[str, str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = _ArgParser(description=__doc__)
+    p = findings.Parser(description=__doc__)
     p.add_argument("--mode", choices=("pr", "issue", "comment"), default="pr")
     p.add_argument("--title")
     p.add_argument("--title-only", action="store_true")
@@ -188,27 +171,28 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--text")
     args = p.parse_args(argv)
     if args.title_only:
-        errs = check_title(args.title or "")
+        if args.path is not None or args.stdin or args.text is not None:
+            p.error("--title-only does not accept a body source")
+        if not (args.title or "").strip():
+            p.error("--title-only requires a non-blank --title")
+        errs = check_title(args.title)
         if not errs:
-            return 0
-        print("pr_description: refused title:\n" + "".join(f"  - [{r}] {m}\n" for r, m in errs) + "\n" + TITLE_TEMPLATE, file=sys.stderr)
-        return 2
-    try:
-        body = args.text if args.text is not None else (sys.stdin.read() if (args.stdin or args.path is None) else Path(args.path).read_text(encoding="utf-8"))
-    except OSError as exc:
-        print(f"pr_description: cannot read input: {exc}", file=sys.stderr)
-        return 1
+            return findings.PASS
+        tpl = TITLE_TEMPLATES.get(args.mode, TITLE_TEMPLATES["pr"])
+        print("pr_description: refused title:\n" + "".join(f"  - [{r}] {m}\n" for r, m in errs) + "\n" + tpl, file=sys.stderr)
+        return findings.FAIL
+    body = args.text if args.text is not None else findings.read_text("-" if (args.stdin or args.path is None) else args.path)
     errs = check_github_text(body, mode=args.mode, title=args.title)
     if not errs:
-        return 0
+        return findings.PASS
     print(f"pr_description: refused {args.mode} — plain-English opening required:", file=sys.stderr)
     for r, m in errs:
         print(f"  - [{r}] {m}", file=sys.stderr)
     if any(r.startswith("title_") for r, _ in errs):
-        print("\n" + TITLE_TEMPLATE, file=sys.stderr)
+        print("\n" + TITLE_TEMPLATES.get(args.mode, TITLE_TEMPLATES["pr"]), file=sys.stderr)
     if any(not r.startswith("title_") for r, _ in errs):
         print("\n" + TEMPLATE, file=sys.stderr)
-    return 2
+    return findings.FAIL
 
 
 if __name__ == "__main__":

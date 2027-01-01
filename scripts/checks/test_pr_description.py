@@ -8,35 +8,27 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_description  # noqa: E402
 
-BAD_PR = (
-    "Refs #101\n\n## Summary\n"
-    "- Track `unstable_items: FxHashSet<usize>` in `crates/analyzer/src/solver/mod.rs`.\n"
-    "- Pass `excluded_items` into `SummaryCache::commit_all`.\n"
-)
-GOOD_PR = (
-    "Refs #101\n\n"
-    "Stops the analyzer from throwing away finished cache entries when one large function hits "
-    "the step limit, and adds an opt-in time cap so the review command still returns the rest of the report.\n\n"
-    "## Problem on main\n- One giant function wiped cached results for unrelated functions.\n\n"
-    "## Changes\n- Save verified results for unrelated functions and add an opt-in time limit.\n\n"
-    "## Technical details\n- `SummaryCache::commit_all` in `crates/analyzer/src/solver/cache.rs`.\n"
-)
+GOOD_OPENING = "Stops the analyzer from discarding finished work on large files when one function hits the limit."
+GOOD_PR = f"Refs #101\n\n{GOOD_OPENING}\n\n## Problem on main\n- Wiped cache.\n\n## Changes\n- Saved cache.\n"
 
 
 class PrDescriptionTest(unittest.TestCase):
     def test_pr_cases(self):
         cases = [
-            ("bad_pr", BAD_PR, {"plain_opening", "required_sections"}),
             ("good_pr", GOOD_PR, set()),
-            ("leading_bullets", "- Fixed `Vec<u8>` in `crates/a/b.rs`.\n\nReadable text below should not hide bullets from the check.\n\n## Problem on main\n- Broke.\n\n## Changes\n- Fixed.\n", {"plain_opening"}),
-            ("fenced_template", "```markdown\nStops the analyzer from discarding finished work on large files when one function hits the limit.\n\n## Problem on main\n- Slow.\n\n## Changes\n- Fast.\n```\n", {"plain_opening", "required_sections"}),
-            ("reordered_headings", "Stops the analyzer from discarding finished work on large files when one function hits the limit.\n\n## Changes\n- Fast.\n\n## Problem on main\n- Slow.\n", {"required_sections"}),
-            ("extra_heading_words", "Stops the analyzer from discarding finished work on large files when one function hits the limit.\n\n## Problem\n- Slow.\n\n## Changes in dependencies\n- Fast.\n", {"required_sections"}),
-            ("hyphenated_14_words", "Stops command-line flags from disappearing after an update so users can keep their settings.\n\n## Problem on main\n- Vanished.\n\n## Changes\n- Kept.\n", {"plain_opening"}),
-            ("generic_and_path", "Updates unstable_items: FxHashSet<usize> inside crates/analyzer/src/solver/mod.rs so callers keep finished entries.\n\n## Problem on main\n- Slow.\n\n## Changes\n- Fast.\n", {"no_jargon_soup_opening"}),
-            ("unexplained_acronym", "Improves caching for each SCC during pull request analysis so later checks stay fast and clean.\n\n## Problem on main\n- Slow.\n\n## Changes\n- Faster.\n", {"no_unexplained_acronyms_opening"}),
-            ("defined_acronym", "Improves caching for each strongly connected component (SCC) during pull request analysis so checks stay fast.\n\n## Problem on main\n- Slow.\n\n## Changes\n- Faster.\n", set()),
-            ("jargon_dense", "Tracks `dirty_scopes`, `unstable_scopes`, `excluded_scopes`, `dependents_of`, `commit_to_cache`, and `run_fixed_point` for callers.\n\n## Problem on main\n- Slow.\n\n## Changes\n- Fixed.\n", {"no_jargon_soup_opening"}),
+            ("leading_bullet", f"- Fixed bug.\n\n{GOOD_OPENING}\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"plain_opening"}),
+            ("leading_numbered_paren", f"1) Fixed bug.\n\n{GOOD_OPENING}\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"plain_opening"}),
+            ("leading_h3", f"### Summary\n\n{GOOD_OPENING}\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"plain_opening"}),
+            ("fenced_template", f"```markdown\n{GOOD_OPENING}\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n```\n", {"plain_opening", "required_sections"}),
+            ("reordered_headings", f"{GOOD_OPENING}\n\n## Changes\n- F.\n\n## Problem on main\n- B.\n", {"required_sections"}),
+            ("alt_what_broke", f"{GOOD_OPENING}\n\n## What broke\n- B.\n\n## Changes\n- F.\n", {"required_sections"}),
+            ("extra_changes_words", f"{GOOD_OPENING}\n\n## Problem on main\n- B.\n\n## Changes in dependencies\n- F.\n", {"required_sections"}),
+            ("hyphenated_14_words", "Stops command-line flags from disappearing after an update so users can keep their settings.\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"plain_opening"}),
+            ("generic_only", "Updates FxHashSet<usize> so callers keep finished entries when a function hits the limit.\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"no_jargon_soup_opening"}),
+            ("path_only", "Updates crates/analyzer/src/solver/mod.rs so callers keep finished entries when a function hits the limit.\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"no_jargon_soup_opening"}),
+            ("unexplained_acronym", "Improves caching for each SCC during pull request analysis so later checks stay fast and clean.\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"no_unexplained_acronyms_opening"}),
+            ("defined_acronym", "Improves caching for each strongly connected component (SCC) during pull request analysis so checks stay fast.\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", set()),
+            ("jargon_dense", "Tracks `dirty_scopes`, `unstable_scopes`, `excluded_scopes`, `dependents_of`, `commit_to_cache`, and `run_fixed_point` for callers.\n\n## Problem on main\n- B.\n\n## Changes\n- F.\n", {"no_jargon_soup_opening"}),
         ]
         for name, body, expected in cases:
             with self.subTest(name=name):
@@ -44,23 +36,31 @@ class PrDescriptionTest(unittest.TestCase):
                 self.assertTrue(expected <= got if expected else got == set(), f"{name}: got={got} expected={expected}")
 
     def test_issue_comment_and_title_modes(self):
-        self.assertTrue({"no_jargon_soup_opening", "no_unexplained_acronyms_opening"} <= {r for r, _ in pr_description.check_github_text("Fixes `Vec<Foo>` inside `crates/core/src/flows.rs` during SCC evaluation.", mode="issue")})
+        self.assertIn("no_jargon_soup_opening", {r for r, _ in pr_description.check_github_text("Fixes Vec<Foo> inside the request handler during processing.", mode="issue")})
         self.assertEqual(pr_description.check_github_text("The reviewer service cannot block pull requests with unreadable titles because the check runs locally.", mode="issue"), [])
         self.assertEqual(pr_description.check_github_text("/warden review --force", mode="comment"), [])
         self.assertEqual(pr_description.check_github_text("Fixed, thanks — pushed the follow-up commit.", mode="comment"), [])
-        self.assertTrue(pr_description.check_github_text("Addressed R2: Moved `cache.commit_all(...)` after witness extraction, gating `SummaryCache::commit_all` in `crates/core/src/flows.rs`.", mode="comment"))
-        self.assertTrue(pr_description.check_title("perf(solver): partial commit SCC summaries"))
-        self.assertTrue(pr_description.check_title("fix(core): handle Vec<u8> overflow"))
+        self.assertIn("plain_opening", {r for r, _ in pr_description.check_github_text("```md\nFixed bug.\n```\n\nThe rest of the explanation appears below the copied template block.", mode="comment")})
+        self.assertTrue(pr_description.check_github_text("Addressed R2: Moved `cache.commit_all(...)` after witness extraction in `crates/core/src/flows.rs`.", mode="comment"))
+        for bad_t in ("perf(solver): partial commit SCC summaries", "fix(core): handle Vec<u8> overflow", "fix(checks): scripts/checks/pr_description.py handles empty drafts"):
+            self.assertTrue(pr_description.check_title(bad_t), bad_t)
         self.assertEqual(pr_description.check_title("perf(solver): save finished analysis groups and add time budget"), [])
 
     def test_cli_exit_codes(self):
         script = Path(__file__).with_name("pr_description.py")
         for args, inp, want in (
-            (["--stdin"], BAD_PR, 2),
-            (["--stdin"], GOOD_PR, 0),
+            (["-"], GOOD_PR, 0),
+            (["--stdin"], "Short.\n", 2),
             (["--stdn"], "", 1),
+            (["--title-only"], "", 1),
+            (["--title-only", "--title", "   "], "", 1),
+            (["--title-only", "--title", "ok", "--stdin"], "x", 1),
+            (["--title-only", "--mode", "issue", "--title", "fix: Vec<u8>"], "", 2),
         ):
-            self.assertEqual(subprocess.run([sys.executable, str(script), *args], stdin=None, input=inp, text=True, capture_output=True).returncode, want)
+            r = subprocess.run([sys.executable, str(script), *args], stdin=None, input=inp, text=True, capture_output=True)
+            self.assertEqual(r.returncode, want, f"{args}: rc={r.returncode} stderr={r.stderr}")
+            if args == ["--title-only", "--mode", "issue", "--title", "fix: Vec<u8>"]:
+                self.assertIn("<area>: <observable wrong behavior>", r.stderr)
 
 
 if __name__ == "__main__":

@@ -92,11 +92,11 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   `operator-writing` §GitHub text. A review-round commit states each fixed finding as
   before → now and cites no file outside the repository.
 - Open every PR description with a plain-English paragraph (`>= 15` whitespace-separated
-  words, no leading bullet list or copied Markdown fence) before any raw generic types,
-  nested `::` module paths, repository file paths, or unexplained internal acronyms,
-  followed by `## Problem on <branch>` (or `## What broke`) and then `## Changes` (or
-  `## What changed`). This excerpt shows only the opening; put exact test commands and
-  results under `## Tests`, House Rules file paths under `## Rule changes`, and optional
+  words, no leading bullet or numbered list, heading, or copied Markdown fence) before
+  any raw generic types, nested `::` module paths, repository file paths, or unexplained
+  internal acronyms, followed by exact `## Problem on <base branch>` and then
+  `## Changes`. This excerpt shows only the opening; put exact test commands and results
+  under `## Tests`, House Rules file paths under `## Rule changes`, and optional
   implementation notes under `## Technical details`:
   ```markdown
   <Plain-English paragraph: what broke or what this adds for the user or caller,
@@ -108,13 +108,16 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
   ## Changes
   - <what changed, in plain words>
   ```
-  Verify the body (and optional `--title` or `--mode issue|comment`) locally before
-  opening or updating a PR:
-  `python3 <house-rules>/scripts/checks/pr_description.py --stdin < body.md` (exits `0`
-  on pass, `2` on failed check, `1` on argument/read error). The script checks the
-  patterns above plus a 30% code/identifier density limit on openings of at least 8
-  tokens (35% for comments); reviewers still judge whether the opening explains the
-  change clearly and defines unfamiliar terms.
+  Verify the body (and optional `--title` or `--mode issue|comment`, or `-` for stdin)
+  locally before opening or updating a PR:
+  `python3 <house-rules>/scripts/checks/pr_description.py - < body.md` (exits `0` on
+  pass, `2` on failed check, `1` on argument/read error). Mechanical limits: checks
+  `crates/`/`adapters/`/`src/`/`scripts/`/`docs/`/`tests/`/`apps/`/`packages/`/`skills/`/`prompts/`
+  paths (not root files like `README.md` or `.github/`), angle-bracket generics (not
+  Python `list[str]`), listed internal acronyms (exempting `(AC)` or `AC (phrase)`),
+  and 30% code/identifier density on openings of >= 8 tokens (35% for comments; comment
+  mode exempts slash commands and bodies of <= 8 words). Reviewers still judge whether
+  the opening explains the change clearly and defines unfamiliar terms.
 - Before publishing from a public or private repository, follow rules/core.md §Security and
   rules/opsec.md §Automated secret, infrastructure, and trace scanning to scan outgoing text
   and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
