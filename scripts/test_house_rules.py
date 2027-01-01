@@ -51,7 +51,12 @@ class HouseRulesTests(unittest.TestCase):
         (cls.work / "rules" / "core.md").write_text("# Core\n", encoding="utf-8")
         (cls.work / "INDEX.md").write_text("# Index\n", encoding="utf-8")
         (cls.work / hr.RULESET).write_text(
-            json.dumps({"version": 1, "context": ["rules/core.md"]}),
+            json.dumps({
+                "version": 1,
+                "context": ["rules/core.md"],
+                "checks": {"whitespace": {"enabled": True}},
+                "profiles": {"rust": {}},
+            }),
             encoding="utf-8",
         )
         git(cls.work, "add", "INDEX.md", "ruleset.json", "rules/core.md")
@@ -131,7 +136,10 @@ class HouseRulesTests(unittest.TestCase):
         third = hr.resolve(None)
         self.assertEqual(third["layers"][0]["source"], "offline")
         self.assertEqual(third["layers"][0]["revision"], self.rev)
-        self.assertTrue(third["warnings"], "expected offline fallback warning")
+        self.assertTrue(
+            any("house-rules" in w and "main" in w and self.rev in w for w in third["warnings"]),
+            f"expected offline warning naming layer, ref, and revision; got {third['warnings']!r}",
+        )
 
     def test_override_and_link_modes(self) -> None:
         # Ensure commit is cached first.
@@ -161,7 +169,8 @@ class HouseRulesTests(unittest.TestCase):
 
         listed = self._run_cli("cache", "list")
         self.assertEqual(listed.returncode, 0, listed.stderr)
-        self.assertIn(self.rev[:7], listed.stdout)
+        self.assertIn(self.url, listed.stdout)
+        self.assertIn(f"branch main -> {self.rev}", listed.stdout)
         self.assertNotIn(str(self.work), listed.stdout)
 
         ver = self._run_cli("version")
@@ -238,13 +247,15 @@ class HouseRulesTests(unittest.TestCase):
         probe_path.parent.mkdir(parents=True, exist_ok=True)
         probe_path.write_text(script, encoding="utf-8")
         self.addCleanup(lambda: probe_path.unlink(missing_ok=True))
+        started = time.time()
         proc = self._run_cli("exec", "--hook", "scripts/probe_hook.py", env_extra={hr.LINK: str(self.work)})
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = json.loads(proc.stdout)
         record = json.loads(out["resolved"])
         self.assertEqual(record["layers"][0]["name"], "house-rules")
         self.assertEqual(record["layers"][0]["source"], "link")
-        self.assertGreater(float(out["deadline"]), 0)
+        self.assertEqual(record["layers"][0]["revision"], self.rev)
+        self.assertGreaterEqual(float(out["deadline"]), started)
 
     def test_install_dry_run_and_version_output(self) -> None:
         proc = self._run_cli("install", "--dry-run", "--no-homes")

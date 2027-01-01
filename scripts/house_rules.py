@@ -847,19 +847,17 @@ def default_sources(configured):
 
 def resolve(repository=None, rev=None, data=None, origin=None, deadline=NO_DEADLINE, machine=True):
     """Resolve the layers for `repository` (or for no repository) and return the resolution record."""
-    return resolution(repository, rev, data, origin, deadline, machine)[0]
+    return resolution(repository, rev, data, origin, deadline, machine)
 
 
 def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DEADLINE, machine=True, config=None):
-    """(the resolution record, the effective configuration that resolution built), as `resolve` describes.
+    """Return the resolution record for `repository` (or for no repository).
 
     `config` is `data` already parsed by `repository_config`, so a caller that parsed it is not validated twice.
-
-    The configuration is `data` when the caller read it (the checks runner reads it from its snapshot, with its
-    own `origin`; an origin without data means that snapshot has none), else the file at commit `rev`, else the
-    working tree's file. The record's `context` lists every layer's context files in layer order, House Rules'
-    always-load rules first. Its serialized JSON is at most MAX_RECORD_BYTES, so it fits in one environment value.
-    `machine` reads this machine's global configuration and keeps its warnings; CI passes False.
+    The configuration is `data` when supplied, else the file at commit `rev`, else the working tree's file.
+    The record's `context` lists every layer's context files in layer order, House Rules' always-load rules first.
+    Its serialized JSON is at most MAX_RECORD_BYTES, so it fits in one environment value.
+    `machine` reads this machine's global configuration and keeps its warnings.
     """
     if os.environ.get(LINK) and os.environ.get(OVERRIDE):
         raise Failure(f"house-rules: set {LINK} or {OVERRIDE}, not both", status=1)
@@ -868,7 +866,6 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
         data, origin = read_configuration(repository, rev)
     if data is not None and config is None:
         config = repository_config(data)
-    # Read once: its sources when the repository names none, its budgets on this machine.
     configured = global_config(warnings, need_sources=config is None) if config is None or machine else None
     if config is not None:
         sources = config["sources"]
@@ -895,7 +892,7 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
                       f"the most context files ({counts.get(most, 0)})")
     if config is None:
         point_default(layers[0])
-    return record, {"context": context, "warnings": []}
+    return record
 
 
 def point_default(layer):

@@ -732,6 +732,10 @@
       "kind": "specification"
     },
     {
+      "path": "docs/specs/house-rules-command.md",
+      "kind": "specification"
+    },
+    {
       "path": "prompts/lenses/rule-preservation.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
@@ -1071,6 +1075,64 @@
             "reference"
           ],
           "summary": "Read the overlay layout, precedence, policy delivery and hygiene boundary.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        }
+      ],
+      "scenarios": []
+    },
+    {
+      "id": "house-rules-command",
+      "title": "House Rules command",
+      "status": "approved",
+      "purpose": "Keep the surviving requirements, retirement decision, and acceptance checks for the House Rules command.",
+      "audience": "House Rules maintainers and operators using the local command and session hooks.",
+      "scope": "Source resolution, cache safety, offline fallback, link mode, override logging, and Warden base-configuration review.",
+      "non_goals": "Git commit hooks, push hooks, per-repository checks, budgets, and profiles.",
+      "gaps": [
+        "evidence",
+        "alternatives",
+        "questions",
+        "rollout",
+        "work-packages",
+        "reference"
+      ],
+      "navigation": {
+        "path": "docs/specs/house-rules-command.md",
+        "region": "house-rules-command"
+      },
+      "sections": [
+        {
+          "id": "requirements",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "requirements",
+          "roles": [
+            "requirements"
+          ],
+          "summary": "Surviving obligations kept by the House Rules command.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "decisions",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "decisions",
+          "roles": [
+            "decisions"
+          ],
+          "summary": "Recorded decision retiring repository checks and multi-repo check layering.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "acceptance",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "acceptance",
+          "roles": [
+            "acceptance",
+            "acceptance-evidence"
+          ],
+          "summary": "Tests and inspections covering the surviving requirements.",
           "prerequisites": [],
           "explanatory_dependencies": []
         }
