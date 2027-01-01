@@ -102,10 +102,10 @@ class PrDescriptionTest(unittest.TestCase):
 
     def test_cli_exit_codes(self):
         script = Path(__file__).with_name("pr_description.py")
-        r_bad = subprocess.run([sys.executable, str(script), "--stdin"], input=FATHOM_1155_OLD, text=True, capture_output=True)
+        r_bad = subprocess.run([sys.executable, str(script), "--stdin"], stdin=None, input=FATHOM_1155_OLD, text=True, capture_output=True)
         self.assertEqual(r_bad.returncode, 2)
         self.assertIn("pr_description: refused", r_bad.stderr)
-        r_ok = subprocess.run([sys.executable, str(script), "--stdin"], input=FATHOM_1155_GOOD, text=True, capture_output=True)
+        r_ok = subprocess.run([sys.executable, str(script), "--stdin"], stdin=None, input=FATHOM_1155_GOOD, text=True, capture_output=True)
         self.assertEqual(r_ok.returncode, 0)
 
 
