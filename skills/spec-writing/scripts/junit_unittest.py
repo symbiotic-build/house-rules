@@ -231,10 +231,11 @@ def run_class(index):
 class ParallelSuite(unittest.TestSuite):
     """Merge class workers in discovery order through the ordinary runner."""
 
-    def __init__(self, suite, jobs, verbosity):
+    def __init__(self, suite, jobs, verbosity, chunk_classes=False):
         super().__init__([suite])
         self.jobs = jobs
         self.verbosity = verbosity
+        self.chunk_classes = chunk_classes
 
     def run(self, result, debug=False):
         tests = list(test_cases(self))
@@ -251,6 +252,25 @@ class ParallelSuite(unittest.TestSuite):
             or any(inspect.getattr_static(previous_class, name, None)
                    is not inspect.getattr_static(unittest.TestCase, name)
                    for name in ('setUpClass', 'tearDownClass')))
+        unique_classes = len({type(group[0]) for group in groups}) == len(groups)
+        work_groups = groups
+        if self.chunk_classes and unique_classes and self.jobs > 1 and tests:
+            target = max(4, (len(tests) + self.jobs - 1) // self.jobs)
+            chunked = []
+            for group in groups:
+                cls = type(group[0])
+                has_class_fixture = any(
+                    inspect.getattr_static(cls, name, None)
+                    is not inspect.getattr_static(unittest.TestCase, name)
+                    for name in ('setUpClass', 'tearDownClass')
+                )
+                if len(group) > target and not has_class_fixture:
+                    count = min(self.jobs, (len(group) + target - 1) // target)
+                    size = (len(group) + count - 1) // count
+                    chunked.extend(group[i:i + size] for i in range(0, len(group), size))
+                else:
+                    chunked.append(group)
+            work_groups = chunked
         if (debug or result.shouldStop or result.failfast
                 or unittest.case._module_cleanups
                 or getattr(result, '_moduleSetUpFailed', False)
@@ -260,15 +280,15 @@ class ParallelSuite(unittest.TestSuite):
                        or type(test).__call__ is not unittest.TestCase.__call__ for test in tests)
                 or any(hasattr(module, name) for module in modules
                        for name in ('setUpModule', 'tearDownModule'))
-                or len(groups) < 2
-                or len({type(group[0]) for group in groups}) != len(groups)):
+                or len(work_groups) < 2
+                or not unique_classes):
             previous_jobs = getattr(result, 'jobs', 1)
             result.jobs = 1 if debug or result.failfast else self.jobs
             try:
                 return super().run(result, debug)
             finally:
                 result.jobs = previous_jobs
-        self.run_classes(result, groups)
+        self.run_classes(result, work_groups)
         return result
 
     def run_classes(self, result, groups):
@@ -333,13 +353,18 @@ def main(argv=None):
                         'N > 1 opts into parallel classes, which must be independent: '
                         'no result.stop() from inside tests, no module cleanups registered '
                         'while tests run, and no state shared across classes')
+    parser.add_argument('--chunk-classes', action='store_true',
+                        help='with --jobs > 1, split large independent TestCase classes that define no '
+                        'setUpClass or tearDownClass across workers (classes with class fixtures stay in '
+                        'one worker group so class setup runs once per class), preserving selector identities')
     parser.add_argument('--selectors-file', type=Path, help=argparse.SUPPRESS)
     args, unittest_args = parser.parse_known_args(argv)
     class ReportingRunner(unittest.TextTestRunner):
         resultclass = JUnitResult
 
         def run(self, test):
-            result = super().run(ParallelSuite(test, args.jobs, self.verbosity) if args.jobs > 1 else test)
+            suite = ParallelSuite(test, args.jobs, self.verbosity, chunk_classes=args.chunk_classes) if args.jobs > 1 else test
+            result = super().run(suite)
             result.write_report(args.report)
             return result
 

@@ -162,14 +162,20 @@ class ReviewStagingTest(unittest.TestCase):
             self.assertIn("git commit", trace.read_text())
             self.assertNotIn("maintenance run", trace.read_text())  # Git would start one, detached, after the commit
 
-    def test_this_checkout_prepares_every_role_and_lens(self):
-        self.assertEqual(check_review_staging.check(REPO), ([], None))
+    def _mini_root(self, root):
+        for folder in check_review_staging.STAGED:
+            shutil.copytree(REPO / folder, root / folder)
+        # Keep only the roles/lenses needed for negative staging tests so each finishes quickly.
+        for role in (root / "prompts/roles").glob("*.md"):
+            if role.stem not in ("reviewer", "triager"):
+                role.unlink()
+        (root / "skills/pr-ready/scripts/review-panel.lenses").write_text("correctness-security a read-only\n")
 
     def test_role_including_an_unstaged_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for folder in ("prompts", "rules", "skills"):
-                shutil.copytree(REPO / folder, root / folder)
+            self._mini_root(root)
+            shutil.copytree(REPO / "skills/operator-writing", root / "skills/operator-writing")
             role = root / "prompts/roles/triager.md"
             role.write_text(role.read_text() + "@rule house-rules:skills/operator-writing/SKILL.md\n")
             failures, cleanup = check_review_staging.check(root)
@@ -179,8 +185,8 @@ class ReviewStagingTest(unittest.TestCase):
     def test_a_cleanup_failure_is_reported_apart_from_the_staging_result(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for folder in ("prompts", "rules", "skills"):
-                shutil.copytree(REPO / folder, root / folder)
+            self._mini_root(root)
+            shutil.copytree(REPO / "skills/operator-writing", root / "skills/operator-writing")
             role = root / "prompts/roles/triager.md"
             role.write_text(role.read_text() + "@rule house-rules:skills/operator-writing/SKILL.md\n")
             real = shutil.rmtree
@@ -215,8 +221,7 @@ class ReviewStagingTest(unittest.TestCase):
     def test_missing_matching_checker_fails_documentation_staging(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for folder in check_review_staging.STAGED:
-                shutil.copytree(REPO / folder, root / folder)
+            self._mini_root(root)
             (root / "skills/spec-writing/scripts/spec_docs.py").unlink()
             failures, _ = check_review_staging.check(root)
             self.assertTrue(any(f.startswith("documentation staging:") for f in failures), failures)

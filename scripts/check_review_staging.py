@@ -8,6 +8,7 @@ Registered specifications require the spec-writing tool's pinned Python environm
 Usage: check_review_staging.py [--root <house-rules checkout>]
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import shutil
@@ -101,28 +102,57 @@ def remove(tmp):
     return None
 
 
+BATCH_CHECK = (
+    "import json, sys\n"
+    "from pathlib import Path\n"
+    "stage = Path(sys.argv[1])\n"
+    "sys.path.insert(0, str(stage / 'skills/pr-ready/scripts'))\n"
+    "import prompt\n"
+    "failures = []\n"
+    "for role in sorted((stage / 'prompts/roles').glob('*.md')):\n"
+    "    try:\n"
+    "        text, _ = prompt.expand(file=f'prompts/roles/{role.name}', root=stage)\n"
+    "        if not text.strip():\n"
+    "            failures.append(f'role {role.stem}: empty prompt')\n"
+    "    except Exception as exc:\n"
+    "        failures.append(f'role {role.stem}: {exc}')\n"
+    "print(json.dumps(failures))\n"
+)
+
+
+def _check_lens(stage, scripts, repo, lens):
+    result = run([sys.executable, str(scripts / "prepare.py"), "review", str(repo), "--base", "main",
+                  "--no-fetch", "--lens", lens, "--cli", "codex"], stage)
+    missing = [s for s in SECTIONS if s not in result.stdout]
+    if result.returncode or missing or "Repository rules: this repository has no rules of its own." not in result.stdout:
+        detail = (result.stderr.strip().splitlines()[-1:]
+                  or ([f"missing {', '.join(missing)}"] if missing else ["missing repository rules part"]))
+        return f"lens {lens}: {detail[0]}"
+    return None
+
+
 def check_staged(root, tmp):
     failures = []
     stage = Path(tmp) / "stage"
     for folder in STAGED:
         shutil.copytree(root / folder, stage / folder)
     scripts = stage / "skills/pr-ready/scripts"
-    for role in sorted((stage / "prompts/roles").glob("*.md")):
-        result = run([sys.executable, str(scripts / "prompt.py"), f"prompts/roles/{role.name}"], stage)
-        if result.returncode or not result.stdout.strip():
-            failures.append(f"role {role.stem}: {result.stderr.strip() or 'empty prompt'}")
+    # Expand every role inside one isolated child strictly from the staged tree.
+    batch = run([sys.executable, "-I", "-B", "-c", BATCH_CHECK, str(stage)], stage)
+    if batch.returncode:
+        failures.append(f"staged batch check: {batch.stderr.strip() or 'failed'}")
+    else:
+        failures.extend(json.loads(batch.stdout))
     repo = Path(tmp) / "fixture"
     fixture(repo)
     lenses = [line.split()[0] for line in (scripts / "review-panel.lenses").read_text().splitlines()
               if line.strip() and not line.startswith("#")]
-    for lens in lenses:
-        result = run([sys.executable, str(scripts / "prepare.py"), "review", str(repo), "--base", "main",
-                      "--no-fetch", "--lens", lens, "--cli", "codex"], stage)
-        missing = [s for s in SECTIONS if s not in result.stdout]
-        if result.returncode or missing or "Repository rules: this repository has no rules of its own." not in result.stdout:
-            detail = (result.stderr.strip().splitlines()[-1:]
-                      or ([f"missing {', '.join(missing)}"] if missing else ["missing repository rules part"]))
-            failures.append(f"lens {lens}: {detail[0]}")
+    # Run full pack preparation and section checks for every configured lens in parallel.
+    if lenses:
+        with ThreadPoolExecutor(max_workers=min(4, len(lenses))) as pool:
+            for err in pool.map(lambda lens: _check_lens(stage, scripts, repo, lens), lenses):
+                if err:
+                    failures.append(err)
     try:
         assignment = documentation_fixture(repo, stage)
         # The service's own layout has no shared checker: review proceeds and says so.
