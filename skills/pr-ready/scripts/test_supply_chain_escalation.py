@@ -75,7 +75,7 @@ class SupplyChainEscalationTests(unittest.TestCase):
         (tmp / "Cargo.toml").write_text("[package]\nname = \"root\"\n[dependencies.dep]\ngit = \"https://example.invalid/dep\"\nrev = \"bbb\"\n")
         _git(tmp, "add", "-u")
         _git(tmp, "commit", "-qm", "change")
-        change_sha = subprocess.check_output(["git", "-C", str(tmp), "rev-parse", "HEAD"], text=True).strip()
+        change_sha = subprocess.check_output(["git", "-C", str(tmp), "rev-parse", "HEAD"], text=True, stdin=subprocess.DEVNULL).strip()
 
         # Check non-checked-out --head from main checkout.
         _git(tmp, "checkout", "-q", "main")
@@ -92,6 +92,14 @@ class SupplyChainEscalationTests(unittest.TestCase):
             capture_output=True, text=True, stdin=subprocess.DEVNULL,
         )
         self.assertEqual(warn_proc.returncode, 0, warn_proc.stderr)
+
+        # Repo mode avoids `--unified=100000` and exits 1 when tomllib is unavailable or Cargo.toml is malformed.
+        from unittest import mock
+        with mock.patch.object(sce, "tomllib", None):
+            self.assertEqual(sce.main(["--repo", str(tmp), "--base", "main", "--head", change_sha]), sce.INPUT_ERROR)
+        with mock.patch.object(sce, "_git_output", wraps=sce._git_output) as spy:
+            self.assertEqual(sce._git_diff(tmp, "main", change_sha)[0], sorted(["crates/pm/Cargo.toml", "crates/pm/src/lib.rs", ".github/workflows/ci.yml", "docs/ci.yml.bak", "Cargo.toml"]) or sce._git_diff(tmp, "main", change_sha)[0])
+            self.assertFalse(any("--unified=100000" in call.args for call in spy.call_args_list))
 
 
 if __name__ == "__main__":

@@ -30,9 +30,9 @@ all of it is redacted. A command holding a substitution (`$(`, backticks, `${`, 
 logged as <redacted> as a whole, because the word that holds a secret cannot be told apart reliably.
 When a shell call also matches `self_protection` (an unquoted output redirection or mutating command
 targeting House Rules state/cache, hook or MCP configs, or lockfiles), the hook allows the call,
-warns on standard error, and logs a synthetic `<suppressed: protected path (...)>` placeholder instead
-of the command body so inline credentials written to settings files never enter the log. Claude Code
-also invokes the hook for `Edit`, `Write` and `MultiEdit` calls, logging only the tool name and path.
+warns on standard error, and logs `<suppressed: protected path write>` instead of the command body
+so inline credentials written to settings files never enter the log. Claude Code also invokes the
+hook for `Edit`, `Write` and `MultiEdit` calls, logging only the tool name and path.
 The log is PATH, else $XDG_STATE_HOME/house-rules/build-hook.jsonl, else
 ~/.local/state/house-rules/build-hook.jsonl. A log that cannot be written changes no decision; the
 hook says so on standard error.
@@ -254,7 +254,7 @@ def _is_protected_path(token, cwd=None, resolved=None):
 
 
 def _unquoted_redirection_targets(command):
-    """Extract targets of unquoted output redirections (`>`, `>>`, `>|`, `&>`, `&>>`, `1>`, `2>`)."""
+    """Extract decoded targets of unquoted output redirections (`>`, `>>`, `>|`, `&>`, `&>>`, `1>`, `2>`)."""
     targets, i, n, quote = [], 0, len(command), None
     while i < n:
         ch = command[i]
@@ -269,30 +269,29 @@ def _unquoted_redirection_targets(command):
         if ch == "\\" and i + 1 < n:
             i += 2
             continue
+        if ch == "#" and (i == 0 or command[i - 1].isspace() or command[i - 1] in WORD_END):
+            end = command.find("\n", i)
+            i = n if end < 0 else end + 1
+            continue
         if ch in ("'", '"'):
             quote = ch
             i += 1
             continue
-        is_redir = False
-        step = 0
+        is_redir, step = False, 0
         if ch == ">":
-            is_redir = True
-            step = 2 if command[i:i + 2] in (">>", ">|") else 1
+            is_redir, step = True, (2 if command[i:i + 2] in (">>", ">|") else 1)
         elif ch == "&" and command[i:i + 2] == "&>":
-            is_redir = True
-            step = 3 if command[i:i + 3] == "&>>" else 2
+            is_redir, step = True, (3 if command[i:i + 3] == "&>>" else 2)
         elif ch.isdigit() and command[i + 1:i + 2] == ">" and (i == 0 or command[i - 1].isspace() or command[i - 1] in ";&|("):
-            is_redir = True
-            step = 3 if command[i + 1:i + 3] in (">>", ">|") else 2
+            is_redir, step = True, (3 if command[i + 1:i + 3] in (">>", ">|") else 2)
         if is_redir:
             j = i + step
-            if command[j:j + 1] == "&":  # fd duplication such as 2>&1
+            if command[j:j + 1] == "&":
                 i = j + 1
                 continue
             while j < n and command[j].isspace():
                 j += 1
-            start = j
-            inner_q = None
+            start, inner_q = j, None
             while j < n:
                 c = command[j]
                 if inner_q:
@@ -314,11 +313,53 @@ def _unquoted_redirection_targets(command):
                     break
                 j += 1
             if j > start:
-                targets.append(command[start:j])
+                decoded = shell_words(command[start:j])
+                if decoded:
+                    targets.append(decoded[0][2])
             i = j
             continue
         i += 1
     return targets
+
+
+def _file_operands(name, args):
+    """Return (file_operands, inline_script_args) without treating sed/perl/python/node expressions as paths."""
+    if name == "cp":
+        non_flags = [a for a in args if not a.startswith("-")]
+        t = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-t", "--target-directory")]
+        return (t if t else non_flags[-1:]), []
+    if name in ("sed", "perl"):
+        files, scripts, skip_next, has_expr, i = [], [], False, False, 0
+        while i < len(args):
+            a = args[i]
+            if skip_next:
+                skip_next = False
+                i += 1
+                continue
+            if a in ("-e", "-f"):
+                has_expr = True
+                if i + 1 < len(args) and a == "-e":
+                    scripts.append(args[i + 1])
+                skip_next = True
+            elif a.startswith(("-e", "-f")) and len(a) > 2:
+                has_expr = True
+                if a.startswith("-e"):
+                    scripts.append(a[2:])
+            elif a == "-i" or a.startswith("-i"):
+                pass
+            elif a.startswith("-"):
+                pass
+            elif not has_expr:
+                has_expr = True
+                scripts.append(a)
+            else:
+                files.append(a)
+            i += 1
+        return files, scripts
+    if name.startswith("python") or name == "node":
+        scripts = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-c", "-e")]
+        return [], scripts
+    return args, []
 
 
 def _self_protection_hits(command, cwd=None, resolved=None):
@@ -327,7 +368,7 @@ def _self_protection_hits(command, cwd=None, resolved=None):
     hits = []
     for target in _unquoted_redirection_targets(command):
         if _is_protected_path(target, cwd=cwd, resolved=resolved):
-            hits.append(target.strip("'\""))
+            hits.append(target)
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             commands = build_command.split_commands(command)
@@ -337,8 +378,7 @@ def _self_protection_hits(command, cwd=None, resolved=None):
         cmd = build_command.unwrap(tokens)
         if not cmd:
             continue
-        name = Path(cmd[0]).name
-        args = cmd[1:]
+        name, args = Path(cmd[0]).name, cmd[1:]
         if name in build_command.SHELLS:
             script = build_command.shell_script(args)
             if script:
@@ -352,15 +392,15 @@ def _self_protection_hits(command, cwd=None, resolved=None):
         )
         if not mutates:
             continue
-        if name == "cp":
-            non_flags = [a for a in args if not a.startswith("-")]
-            targets = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-t", "--target-directory")]
-            targets.extend(non_flags[-1:] if non_flags and not targets else [])
-        else:
-            targets = args
-        for arg in targets:
+        file_args, script_args = _file_operands(name, args)
+        for arg in file_args:
             if _is_protected_path(arg, cwd=cwd, resolved=resolved):
-                hits.append(arg.strip("'\""))
+                hits.append(arg)
+        if (name.startswith("python") or name == "node") and any(
+            _is_protected_path(part, cwd=cwd, resolved=resolved) or any(b in part for b in PROTECTED_BASENAMES) or any(r in part for r in resolved[0])
+            for s in script_args for part in (s,)
+        ):
+            hits.append("<inline script>")
     return list(dict.fromkeys(hits))
 
 
@@ -426,10 +466,7 @@ def pre_tool_use(harness, path, data, stderr):
     if decision is None:
         return 0
     protect_hits = [msg for rule, msg in rules if rule == SELF_PROTECT_RULE and msg]
-    suppress = f"<suppressed: protected path write ({len(protect_hits)} finding)>" if protect_hits else None
-    if protect_hits:
-        paths = _self_protection_hits(command, cwd=cwd)
-        suppress = f"<suppressed: protected path ({', '.join(paths)})>"
+    suppress = "<suppressed: protected path write>" if protect_hits else None
     failure = log(path, harness, data, decision, rules, command, suppress_command=suppress)
     if decision != "refused":
         for message in protect_hits:

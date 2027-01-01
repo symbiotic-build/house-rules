@@ -157,7 +157,17 @@ def _sanitize_url(url_raw):
 
 def _sanitize_hooks_obj(obj):
     if isinstance(obj, dict):
-        return {k: (_redact_command(v) if k == "command" else _sanitize_hooks_obj(v)) for k, v in obj.items()}
+        out = {}
+        for k, v in obj.items():
+            if k == "command":
+                out[k] = _redact_command(v)
+            elif k == "headers" and isinstance(v, dict):
+                out[k] = {"header_keys": sorted(str(hk) for hk in v.keys())}
+            elif k == "url" and isinstance(v, str):
+                out[k] = _sanitize_url(v)
+            else:
+                out[k] = _sanitize_hooks_obj(v)
+        return out
     if isinstance(obj, list):
         return [_sanitize_hooks_obj(item) for item in obj]
     return obj
@@ -223,18 +233,52 @@ def _sync_env_homes(custom_root):
     return result
 
 
-def _discover_default_homes(home, discovered_homes=None, custom_root=None):
-    """Return deduplicated list of (kind, Path) homes matching home_sync discovery."""
+def _receipt_homes_and_checkouts(config_dir):
+    """Return ((kind, Path) homes, checkout_roots) recorded in `<config_dir>/installations/*.json`."""
+    if config_dir is None:
+        return [], []
+    inst_dir = Path(config_dir) / "installations"
+    if not inst_dir.is_dir():
+        return [], []
+    homes, checkouts = [], []
+    try:
+        entries = sorted(inst_dir.iterdir())
+    except OSError:
+        return [], []
+    for path in entries:
+        if path.suffix != ".json" or path.name.startswith("sync-"):
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        prod, h = data.get("product"), data.get("home")
+        if prod in HOME_KEYS and isinstance(h, str) and Path(h).is_absolute():
+            homes.append((prod, Path(h)))
+        co = data.get("checkout_root")
+        if isinstance(co, str) and Path(co).is_absolute():
+            checkouts.append(Path(co))
+    return homes, checkouts
+
+
+def _discover_default_homes(home, discovered_homes=None, custom_root=None, config_dir=None):
+    """Return deduplicated list of (kind, Path) homes matching home_sync discovery and receipts."""
     if discovered_homes:
         return [(kind, Path(path)) for kind, path in discovered_homes]
     home = Path(home)
+    receipt_homes, checkout_roots = _receipt_homes_and_checkouts(config_dir)
     candidates = [
         ("CLAUDE_CONFIG_DIR", Path(os.environ.get("CLAUDE_CONFIG_DIR", str(home / ".claude")))),
         ("CODEX_HOME", Path(os.environ.get("CODEX_HOME", str(home / ".codex")))),
         ("KIMI_CODE_HOME", Path(os.environ.get("KIMI_CODE_HOME", str(home / ".kimi-code")))),
         ("ANTIGRAVITY_CONFIG_DIR", Path(os.environ.get("ANTIGRAVITY_CONFIG_DIR", str(home / ".gemini" / "config")))),
     ]
+    candidates.extend(receipt_homes)
     candidates.extend(_sync_env_homes(custom_root))
+    for co in checkout_roots:
+        candidates.extend(_sync_env_homes(co / "custom"))
     seen, result = set(), []
     for kind, path in candidates:
         key = (kind, os.path.abspath(str(path)))
@@ -558,7 +602,7 @@ def build_lockfile(*, home=None, config_dir=None, cache_dir=None, custom_root=No
     cache_dir = Path(cache_dir) if cache_dir is not None else config_dir / "cache"
     custom_root = Path(custom_root) if custom_root is not None else config_dir / "custom"
     warnings = []
-    homes = _discover_default_homes(home, discovered_homes, custom_root=custom_root)
+    homes = _discover_default_homes(home, discovered_homes, custom_root=custom_root, config_dir=config_dir)
     public_roots = (cache_dir / "default", cache_dir / "revisions")
     skills = _collect_skills(home, homes, public_roots, custom_root, warnings)
     hook_configs, hooks = _collect_hooks(homes, warnings)
@@ -604,11 +648,12 @@ def _compare_hash_map(kind, expected, actual, field):
             exp_val = expected[key].get(field) if isinstance(expected[key], dict) else None
             act_val = actual[key].get(field) if isinstance(actual[key], dict) else None
             if exp_val != act_val:
+                detail = f"{field} mismatch" if kind == "hook_config" else f"{field} mismatch (expected {str(exp_val)[:12]}, got {str(act_val)[:12]})"
                 drift.append({
                     "kind": kind,
                     "entry": key,
                     "status": "modified",
-                    "detail": f"{field} mismatch (expected {str(exp_val)[:12]}, got {str(act_val)[:12]})",
+                    "detail": detail,
                 })
     return drift
 

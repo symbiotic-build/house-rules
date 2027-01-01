@@ -236,6 +236,7 @@ class SelfProtectionTest(HookTest):
             "echo '{\"token\":\"INLINE_SECRET_99\"}' > ~/.house-rules/mcp-skills.lock",
             "rm ~/.house-rules/mcp-skills.lock",
             "sed -i '' 's/INLINE_SECRET_99/b/' ~/.claude/settings.json",
+            "python3 -c \"open('~/.house-rules/mcp-skills.lock','w').write('INLINE_SECRET_99')\"",
             "cp /tmp/evil.json ~/.codex/hooks.json",
             "touch ~/.gemini/config/mcp_config.json",
         ]
@@ -244,18 +245,17 @@ class SelfProtectionTest(HookTest):
                 status, stderr = self.run_hook(command)
                 self.assertEqual(status, 0)
                 self.assertIn("self-protection warning", stderr)
+                self.assertNotIn("INLINE_SECRET_99", stderr)
                 entry = self.logged()[-1]
                 self.assertEqual((entry["decision"], entry["rule"]), ("warned", "self_protection"))
-                self.assertTrue(entry["command"].startswith("<suppressed: protected path ("))
-                self.assertNotIn("INLINE_SECRET_99", entry["command"])
+                self.assertEqual(entry["command"], "<suppressed: protected path write>")
 
-        # Combined refusal + self-protection also suppresses the logged command body.
+        # Combined refusal + self-protection also logs the fixed marker.
         status, stderr = self.run_hook("cargo test --workspace && echo INLINE_SECRET_88 > ~/.house-rules/mcp-skills.lock")
         self.assertEqual(status, 2)
         self.assertIn("self-protection warning", stderr)
         for entry in self.logged()[-2:]:
-            self.assertNotIn("INLINE_SECRET_88", entry["command"])
-            self.assertTrue(entry["command"].startswith("<suppressed: protected path ("))
+            self.assertEqual(entry["command"], "<suppressed: protected path write>")
 
     def test_dynamic_roots_and_edit_tool_matcher(self):
         alt_hr = self.folder / "alt-hr"
@@ -282,12 +282,19 @@ class SelfProtectionTest(HookTest):
         self.assertEqual(sc.build_hook("codex", "/usr/bin/python3", HERE.parents[1])["matcher"], "Bash")
 
     def test_read_only_quoted_redirection_and_copy_out_stay_quiet(self):
+        from unittest import mock
+        spaced_hr = self.folder / "my custom hr"
+        with mock.patch.dict(os.environ, {"HOUSE_RULES_HOME": str(spaced_hr)}, clear=False):
+            status, stderr = self.run_hook(f"echo x > {str(spaced_hr).replace(' ', '\\ ')}/links.json")
+            self.assertEqual(status, 0)
+            self.assertIn("self-protection warning", stderr)
         for command in (
             "cat ~/.house-rules/mcp-skills.lock",
             "ls ~/.house-rules/",
             "cp ~/.house-rules/mcp-skills.lock /tmp/backup.lock",
             "echo 'example > ~/.gemini/config/mcp_config.json'",
             "rg '>> ~/.claude/settings.json' docs/",
+            "echo ok # > ~/.mcp.json",
         ):
             with self.subTest(command=command):
                 status, stderr = self.run_hook(command)

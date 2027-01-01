@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Flag PRs touching build scripts, proc-macros, workflows, Cargo overrides, skills, or MCP/hook configs.
 
-Self-contained CPython 3.9+ stdlib script staged with `skills/pr-ready`.
+Self-contained stdlib script staged with `skills/pr-ready`. Python 3.11+ (`tomllib`) is required
+for `--repo` `Cargo.toml` inspection; older interpreters exit 1 when a changed `Cargo.toml` is checked.
 Reads either a Git diff range (`--repo <path> --base <ref> [--head <ref>]`) or a unified diff file/stdin.
 Prints one `lower_snake_case` JSON line per finding (`check`, `rule`, `line`, `message`, `path`,
 `escalation`). Exits 0 when no escalation rule matches (or with `--warn-only`), 2 when escalation
@@ -106,50 +107,20 @@ def _emit(records, seen, rule, path, message, line=None):
     })
 
 
-def _extract_cargo_overrides_fallback(text):
-    """Fallback override extractor when `tomllib` is unavailable (Python 3.9/3.10)."""
-    overrides = {}
-    section = None
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        sec_match = TOML_SECTION.match(line)
-        if sec_match:
-            section = sec_match.group(1).strip()
-            continue
-        if not _is_dependency_section(section):
-            continue
-        if PATCH_SECTION.match(section) or CARGO_OVERRIDE_KEY.search(line):
-            overrides.setdefault(section, []).append(line)
-    return {k: sorted(v) for k, v in overrides.items()}
+class CargoParseError(RuntimeError):
+    """Raised when a changed Cargo.toml cannot be parsed accurately in repository mode."""
 
 
-def _collect_dep_table_overrides(prefix, table, out):
-    if not isinstance(table, dict):
-        return
-    is_patch = bool(PATCH_SECTION.match(prefix))
-    for name, spec in table.items():
-        if isinstance(spec, dict):
-            if is_patch or "git" in spec or "path" in spec:
-                out[f"{prefix}.{name}"] = json.dumps(spec, sort_keys=True)
-            else:
-                # Recurse? Only `target.<cfg>.dependencies` or `patch.<registry>` need nested keys; handled by caller.
-                continue
-        elif is_patch:
-            out[f"{prefix}.{name}"] = json.dumps(spec, sort_keys=True)
-
-
-def _extract_cargo_overrides(text):
+def _extract_cargo_overrides(text, path="Cargo.toml"):
     """Return a normalized dict of git/path/patch/replace dependency declarations in a Cargo.toml."""
     if not text:
         return {}
     if tomllib is None:
-        return _extract_cargo_overrides_fallback(text)
+        raise CargoParseError(f"{path}: Python 3.11+ (tomllib) is required for repository-mode Cargo.toml inspection")
     try:
         data = tomllib.loads(text)
-    except ValueError:
-        return _extract_cargo_overrides_fallback(text)
+    except ValueError as error:
+        raise CargoParseError(f"{path}: cannot parse Cargo.toml: {error}") from error
     out = {}
     for key in ("dependencies", "dev-dependencies", "build-dependencies", "replace"):
         _collect_dep_table_overrides(key, data.get(key), out)
@@ -295,7 +266,7 @@ def check_diff(diff_text, changed_paths=None, repo=None, base_rev=None, head_rev
                     records, seen, "proc_macro", rel_path,
                     f"{rel_path} belongs to or modifies a proc-macro crate; escalate for human/security review",
                 )
-            if _extract_cargo_overrides(base_text) != _extract_cargo_overrides(head_text):
+            if _extract_cargo_overrides(base_text, rel_path) != _extract_cargo_overrides(head_text, rel_path):
                 _emit(
                     records, seen, "cargo_override", rel_path,
                     f"{rel_path} modifies git/path/patch/replace dependency overrides; escalate for human/security review",
@@ -349,13 +320,21 @@ def _git_output(repo, *args):
     return proc.stdout
 
 
+def _collect_dep_table_overrides(prefix, table, out):
+    if not isinstance(table, dict):
+        return
+    is_patch = bool(PATCH_SECTION.match(prefix))
+    for name, spec in table.items():
+        if (isinstance(spec, dict) and (is_patch or "git" in spec or "path" in spec)) or is_patch:
+            out[f"{prefix}.{name}"] = json.dumps(spec, sort_keys=True)
+
+
 def _git_diff(repo, base, head):
     head_rev = _git_output(repo, "rev-parse", "--verify", f"{head}^{{commit}}").strip()
     base_rev = _git_output(repo, "merge-base", base, head_rev).strip()
     names_raw = _git_output(repo, "diff", "--name-only", "-z", "--no-renames", f"{base_rev}..{head_rev}")
     changed_paths = [entry for entry in names_raw.split("\0") if entry]
-    diff_text = _git_output(repo, "diff", "--no-renames", "--unified=100000", f"{base_rev}..{head_rev}")
-    return diff_text, changed_paths, base_rev, head_rev
+    return changed_paths, base_rev, head_rev
 
 
 def main(argv=None):
@@ -373,7 +352,8 @@ def main(argv=None):
     if args.repo:
         repo = Path(os.path.abspath(args.repo))
         try:
-            diff_text, changed_paths, base_rev, head_rev = _git_diff(repo, args.base, args.head)
+            changed_paths, base_rev, head_rev = _git_diff(repo, args.base, args.head)
+            diff_text = ""
         except (OSError, RuntimeError) as error:
             print(f"{CHECK}: {error}", file=sys.stderr)
             return INPUT_ERROR
@@ -384,7 +364,11 @@ def main(argv=None):
             print(f"cannot read {args.path}: {error}", file=sys.stderr)
             return INPUT_ERROR
         changed_paths = None
-    records = check_diff(diff_text, changed_paths=changed_paths, repo=repo, base_rev=base_rev, head_rev=head_rev)
+    try:
+        records = check_diff(diff_text, changed_paths=changed_paths, repo=repo, base_rev=base_rev, head_rev=head_rev)
+    except CargoParseError as error:
+        print(f"{CHECK}: {error}", file=sys.stderr)
+        return INPUT_ERROR
     for record in records:
         print(json.dumps(record, ensure_ascii=False))
     return FAIL if (records and not args.warn_only) else PASS

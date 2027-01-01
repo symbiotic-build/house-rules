@@ -1113,6 +1113,22 @@ def cmd_exec(args):
         except (ValueError, AttributeError):
             hook_cwd = None
         folder = folder or (hook_cwd if isinstance(hook_cwd, str) and hook_cwd else None)
+    if args.hook and args.path == "scripts/session_context.py" and args.arguments in (["supply-chain"], ["supply-chain", "codex"]):
+        checkout_root = Path(__file__).resolve().parents[1]
+        lock_mod = _load_mcp_skills_lock(checkout_root if (checkout_root / "scripts/mcp_skills_lock.py").is_file() else None)
+        if lock_mod is not None:
+            result = lock_mod.verify_lockfile(
+                lock_mod.default_lock_path(config_home()),
+                home=Path.home(),
+                config_dir=config_home(),
+                cache_dir=cache_root(),
+                custom_root=config_home() / "custom",
+            )
+            summary = lock_mod.format_drift_summary(result, max_chars=450, prefix=f"{HOOK_ERROR} ")
+            if summary:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": summary}})
+                      if args.arguments == ["supply-chain", "codex"] else summary)
+        return 0
     environ = dict(os.environ)
     environ.pop(RESOLVED, None)  # a resolution inherited from an outer run never describes this one
     if args.hook:

@@ -56,7 +56,10 @@ class McpSkillsLockTests(unittest.TestCase):
         self.mcp_bin.chmod(0o755)
         (self.claude_dir / "settings.json").write_text(json.dumps({
             "effortLevel": "high",
-            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": f"API_TOKEN=SECRET_HOOK_VAL python3 {self.hook_script}"}]}]},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "command": f"API_TOKEN=SECRET_HOOK_VAL python3 {self.hook_script}"},
+                {"type": "http", "url": "https://u:p@example.invalid/h?t=Q_HOOK", "headers": {"Authorization": "Bearer HTTP_HOOK_SECRET_1"}},
+            ]}]},
         }))
         (self.home / ".claude.json").write_text(json.dumps({
             "mcpServers": {
@@ -90,7 +93,7 @@ class McpSkillsLockTests(unittest.TestCase):
         msl.write_lockfile(self.lock_path, snap)
         self.assertEqual(stat.S_IMODE(self.lock_path.stat().st_mode), 0o600)
         raw = self.lock_path.read_text()
-        for secret in ("SUPER_SECRET_SENTINEL_12345", "ARG_SECRET_1", "URL_PASS", "QUERY_SECRET_1", "SECRET_HOOK_VAL", "pub-skill"):
+        for secret in ("SUPER_SECRET_SENTINEL_12345", "ARG_SECRET_1", "URL_PASS", "QUERY_SECRET_1", "SECRET_HOOK_VAL", "HTTP_HOOK_SECRET_1", "Q_HOOK", "pub-skill"):
             self.assertNotIn(secret, raw)
         self.assertEqual(snap["skills"][str(self.skill_md)]["origin"], "third_party")
         self.assertEqual(snap["skills"][str(self.kimi_skill_md)]["origin"], "third_party")
@@ -103,6 +106,7 @@ class McpSkillsLockTests(unittest.TestCase):
         cfg = json.loads((self.claude_dir / "settings.json").read_text())
         cfg["effortLevel"] = "medium"
         cfg["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = f"API_TOKEN=ROTATED_HOOK python3 {self.hook_script}"
+        cfg["hooks"]["PreToolUse"][0]["hooks"][1]["headers"]["Authorization"] = "Bearer HTTP_HOOK_SECRET_2"
         (self.claude_dir / "settings.json").write_text(json.dumps(cfg))
         mcp_cfg = json.loads((self.home / ".claude.json").read_text())
         mcp_cfg["mcpServers"]["demo"]["args"] = ["--api-key", "ARG_SECRET_2", "--mode", "ro"]
@@ -133,6 +137,15 @@ class McpSkillsLockTests(unittest.TestCase):
             self.assertIn(key_b, snap["mcp_servers"])
             self.assertNotEqual(snap["mcp_servers"][key_a]["manifest_sha256"], snap["mcp_servers"][key_b]["manifest_sha256"])
             self.assertEqual(self._verify()["status"], "ok")
+        # Receipts retain installed home scope even when a secondary launcher changes CODEX_HOME.
+        inst = self.hr_home / "installations"
+        inst.mkdir(parents=True, exist_ok=True)
+        (inst / "claude_config_dir-b.json").write_text(json.dumps({"product": "CLAUDE_CONFIG_DIR", "home": str(claude_b)}))
+        (self.custom_dir / "sync.env").unlink()
+        other_codex = self.tmp / "codex-b"
+        other_codex.mkdir()
+        with mock.patch.dict(os.environ, {**env, "CODEX_HOME": str(other_codex)}, clear=False):
+            self.assertEqual(self._verify()["status"], "ok")
 
     def test_modified_skill_missing_file_unpinned_and_invalid_lockfile(self):
         snap, _ = self._build(discovered_homes=self.homes)
@@ -154,6 +167,13 @@ class McpSkillsLockTests(unittest.TestCase):
         lines = msl.format_drift_lines(res, self.lock_path)
         self.assertTrue(any("[modified]" in line and "SKILL.md" in line for line in lines))
         self.assertTrue(any("[missing]" in line and "guard.py" in line for line in lines))
+        # hook_config drift lines omit recorded digest prefixes.
+        cfg = json.loads((self.claude_dir / "settings.json").read_text())
+        cfg["hooks"]["PreToolUse"][0]["matcher"] = "Edit"
+        (self.claude_dir / "settings.json").write_text(json.dumps(cfg))
+        res_cfg = self._verify(discovered_homes=self.homes)
+        hc_lines = [line for line in msl.format_drift_lines(res_cfg) if "hook_config" in line]
+        self.assertTrue(hc_lines and all("expected " not in line for line in hc_lines))
 
         self.lock_path.unlink()
         self.assertEqual(self._verify(discovered_homes=self.homes)["status"], "missing_lockfile")
@@ -161,11 +181,8 @@ class McpSkillsLockTests(unittest.TestCase):
         self.assertEqual(self._verify(discovered_homes=self.homes)["status"], "invalid_lockfile")
 
     def test_session_context_supply_chain_hook_is_single_bounded_advisory(self):
-        # Long entry names ensure max_chars bound holds INCLUDING the ERROR prefix.
-        long_dirs = [self.home / ".agents" / "skills" / (f"s{i}-" + "x" * 160) for i in range(3)]
-        for d in long_dirs:
-            d.mkdir(parents=True)
-            (d / "SKILL.md").write_text("# v1\n")
+        # Supplementary Unicode entry name exceeds 450 UTF-16 code units before clipping.
+        long_res = {"status": "drift", "drift": [{"kind": "mcp_server", "entry": "/x/" + ("🔒" * 240), "status": "modified", "detail": "d"}], "warnings": [], "error": None}
         snap, _ = self._build(discovered_homes=self.homes)
         msl.write_lockfile(self.lock_path, snap)
         env = {"HOME": str(self.home), "HOUSE_RULES_HOME": str(self.hr_home), "CLAUDE_CONFIG_DIR": str(self.claude_dir), "CODEX_HOME": str(self.codex_dir), "KIMI_CODE_HOME": str(self.kimi_dir)}
@@ -174,17 +191,22 @@ class McpSkillsLockTests(unittest.TestCase):
             sc = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(sc)
             self.assertEqual(sc.supply_chain(), "")
-            for d in long_dirs:
-                (d / "SKILL.md").write_text("# v2\n")
-            warn = sc.supply_chain()
-            self.assertTrue(warn.startswith(sc.ERROR))
-            self.assertLessEqual(sc.units(warn), 450)
+            clipped = msl.format_drift_summary(long_res, max_chars=450, prefix=f"{sc.ERROR} ")
+            self.assertTrue(clipped.startswith(sc.ERROR) and clipped.endswith("…"))
+            self.assertLessEqual(sc.units(clipped), 450)
             packed, _ = sc.pack([("INDEX.md", "# Index\n", Path("INDEX.md"))], notice=False)
             self.assertFalse(any(name == "supply-chain" for name, _, _ in packed))
             for product in ("claude", "codex"):
                 cmds = [h["command"] for h in sc.hooks(product, "/usr/bin/python3", HERE.parent)["hooks"]]
                 suffix = "scripts/session_context.py supply-chain" + (" codex" if product == "codex" else "")
                 self.assertEqual(sum(c.endswith(suffix) for c in cmds), 1)
+            # house-rules exec handles supply-chain locally without resolving an older pinned repo tree.
+            self.skill_md.write_text("# Drifted\n")
+            out_buf = io.StringIO()
+            with mock.patch.object(hr, "resolve", side_effect=AssertionError("must not resolve")), \
+                    mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}"))), contextlib.redirect_stdout(out_buf):
+                self.assertEqual(hr.main(["exec", "--hook", "scripts/session_context.py", "supply-chain"]), 0)
+            self.assertIn("mcp-skills.lock drift", out_buf.getvalue())
 
     def test_house_rules_refresh_exits_zero_and_warns_without_modifying_lockfile(self):
         rev = self.cache_dir / "revisions" / ("a" * 40)

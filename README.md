@@ -149,8 +149,9 @@ The hook takes one of four decisions for each command:
   single clippy target, a debug build, `make test` or `ctest` without a selector), and any
   `self_protection` warning when a shell mutation, unquoted redirection, or Claude Code file edit
   targets House Rules state/cache, hook or MCP configs, or lockfiles. The command runs, and the
-  hook warns on standard error and logs the rule name. For `self_protection`, the log replaces the
-  shell command body with `<suppressed: protected path (...)>` so inline credentials never enter
+  hook logs the rule name. Ordinary build warnings are logged quietly; `self_protection` warnings
+  and log-write failures also write to standard error. For `self_protection`, the log replaces the
+  shell command body with `<suppressed: protected path write>` so inline credentials never enter
   the log.
 - **Unsure:** text the parser cannot read exactly, because the shell expands it or feeds it in:
   a here-document or here-string, a parameter expansion (`$NAME`, `${NAME}`, `$@`), command or
