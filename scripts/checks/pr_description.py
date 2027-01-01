@@ -128,7 +128,9 @@ def check_github_text(body: str, mode: str = "pr", title: str | None = None) -> 
     errs = check_title(title) if mode in ("pr", "issue") and title else []
     md_lines = markdown_text.read_lines(body.replace("\r\n", "\n"))
     visible = [ln.text.strip() for ln in md_lines if not ln.code and ln.text.strip()]
-    if mode == "comment" and (not visible or all(_SLASH_CMD_RE.match(s) for s in visible) or _word_count(" ".join(visible)) <= 8):
+    has_fence = any(ln.fence is not None for ln in md_lines)
+    non_comment_text = " ".join(ln.text.strip() for ln in md_lines if ln.text.strip() and not (ln.code and ln.fence is None))
+    if mode == "comment" and (not non_comment_text or (not has_fence and (all(_SLASH_CMD_RE.match(s) for s in visible) or _word_count(non_comment_text) <= 8))):
         return errs
     block, bad_kind = _first_block(md_lines)
     label = {"pr": "Opening paragraph", "issue": "Issue opening", "comment": "Comment opening"}[mode]
