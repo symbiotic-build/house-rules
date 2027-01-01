@@ -1085,7 +1085,7 @@
       "id": "house-rules-command",
       "title": "House Rules command",
       "status": "draft",
-      "purpose": "Keep the surviving requirements, retirement decision, and acceptance checks for the House Rules command.",
+      "purpose": "Resolve each repository's House Rules source layers, cache commit trees, manage local links, and start hooks at the resolved version.",
       "audience": "House Rules maintainers and operators using the local command and session hooks.",
       "scope": "Source resolution, cache safety, offline fallback, link mode, override logging, and Warden base-configuration review.",
       "non_goals": "Git commit hooks, push hooks, per-repository checks, budgets, and profiles.",
@@ -1096,8 +1096,7 @@
         "alternatives",
         "questions",
         "rollout",
-        "work-packages",
-        "reference"
+        "work-packages"
       ],
       "navigation": {
         "path": "docs/specs/house-rules-command.md",
@@ -1132,6 +1131,17 @@
             "decisions"
           ],
           "summary": "Recorded decision retiring repository checks and multi-repo check layering.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "naming-conventions",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "naming-conventions",
+          "roles": [
+            "reference"
+          ],
+          "summary": "Public naming conventions for command options, variables, fields, and files.",
           "prerequisites": [],
           "explanatory_dependencies": []
         },

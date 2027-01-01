@@ -122,23 +122,31 @@ class HouseRulesTests(unittest.TestCase):
         first = hr.resolve(None)
         self.assertEqual(first["layers"][0]["source"], "fetched")
         self.assertEqual(first["layers"][0]["revision"], self.rev)
+        self.assertEqual(first["layers"][0]["url"], local_url)
+        self.assertTrue(first["layers"][0]["fetched"])
         self.assertEqual(first["context"], [{"layer": "house-rules", "path": "rules/core.md"}])
 
         second = hr.resolve(None)
         self.assertEqual(second["layers"][0]["source"], "reused")
+        self.assertEqual(second["layers"][0]["revision"], self.rev)
+        self.assertEqual(second["layers"][0]["url"], local_url)
+        self.assertEqual(second["layers"][0]["fetched"], first["layers"][0]["fetched"])
+        self.assertEqual(second["context"], [{"layer": "house-rules", "path": "rules/core.md"}])
 
         # Expire the reuse window and remove the remote so real Git resolution falls back offline.
+        expired_fetched = hr.utc(time.time() - hr.REUSE_SECONDS - 10)
         for answer in (self.cache / "sources").glob("*/*/*.json"):
             data = json.loads(answer.read_text(encoding="utf-8"))
-            data["fetched"] = hr.utc(time.time() - hr.REUSE_SECONDS - 10)
+            data["fetched"] = expired_fetched
             answer.write_text(json.dumps(data), encoding="utf-8")
         local_remote.rename(moved_remote)
         third = hr.resolve(None)
         self.assertEqual(third["layers"][0]["source"], "offline")
         self.assertEqual(third["layers"][0]["revision"], self.rev)
+        expected_clause = f"using house-rules main as last answered {expired_fetched}, {self.rev}"
         self.assertTrue(
-            any("house-rules" in w and "main" in w and self.rev in w for w in third["warnings"]),
-            f"expected offline warning naming layer, ref, and revision; got {third['warnings']!r}",
+            any(expected_clause in w for w in third["warnings"]),
+            f"expected offline warning containing {expected_clause!r}; got {third['warnings']!r}",
         )
 
     def test_override_and_link_modes(self) -> None:
@@ -148,11 +156,29 @@ class HouseRulesTests(unittest.TestCase):
             over = hr.resolve(None)
         self.assertEqual(over["layers"][0]["source"], "override")
         self.assertEqual(over["layers"][0]["revision"], self.rev)
+        self.assertTrue(
+            any(hr.OVERRIDE in w and self.rev in w for w in over["warnings"]),
+            f"expected override warning naming {hr.OVERRIDE} and {self.rev}; got {over['warnings']!r}",
+        )
 
         with mock.patch.dict(os.environ, {hr.LINK: str(self.work)}):
             linked = hr.resolve(None)
         self.assertEqual(linked["layers"][0]["source"], "link")
         self.assertEqual(Path(linked["layers"][0]["tree"]).resolve(), self.work.resolve())
+        self.assertTrue(
+            any("LINKED" in w and str(self.work) in w for w in linked["warnings"]),
+            f"expected link warning naming LINKED and {self.work}; got {linked['warnings']!r}",
+        )
+
+        with mock.patch.dict(os.environ, {hr.LINK: str(self.work), hr.OVERRIDE: self.rev}):
+            with self.assertRaises(hr.Failure):
+                hr.resolve(None)
+
+        not_a_repo = self.root / "not-a-repo"
+        not_a_repo.mkdir()
+        with mock.patch.dict(os.environ, {hr.LINK: str(not_a_repo)}):
+            with self.assertRaises(hr.Failure):
+                hr.resolve(None)
 
     def test_link_unlink_cache_list_and_version(self) -> None:
         self.assertEqual(self._run_cli("link", str(self.work), "--url", self.url).returncode, 0)
@@ -171,7 +197,16 @@ class HouseRulesTests(unittest.TestCase):
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertIn(self.url, listed.stdout)
         self.assertIn(f"branch main -> {self.rev}", listed.stdout)
+        self.assertIn(f"tree {self.rev}", listed.stdout)
+        self.assertIn("MiB in total", listed.stdout)
         self.assertNotIn(str(self.work), listed.stdout)
+
+        hr.remove_tree(self.cache)
+        refetched = self._run_cli("resolve", "--json")
+        self.assertEqual(refetched.returncode, 0, refetched.stderr)
+        refetched_layer = json.loads(refetched.stdout)["layers"][0]
+        self.assertEqual(refetched_layer["source"], "fetched")
+        self.assertEqual(refetched_layer["revision"], self.rev)
 
         ver = self._run_cli("version")
         self.assertEqual(ver.returncode, 0, ver.stderr)
@@ -249,13 +284,16 @@ class HouseRulesTests(unittest.TestCase):
         self.addCleanup(lambda: probe_path.unlink(missing_ok=True))
         started = time.time()
         proc = self._run_cli("exec", "--hook", "scripts/probe_hook.py", env_extra={hr.LINK: str(self.work)})
+        finished = time.time()
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = json.loads(proc.stdout)
         record = json.loads(out["resolved"])
         self.assertEqual(record["layers"][0]["name"], "house-rules")
         self.assertEqual(record["layers"][0]["source"], "link")
         self.assertEqual(record["layers"][0]["revision"], self.rev)
-        self.assertGreaterEqual(float(out["deadline"]), started)
+        deadline = float(out["deadline"])
+        self.assertGreaterEqual(deadline, started + hr.HOOK_SECONDS - 0.01)
+        self.assertLessEqual(deadline, finished + hr.HOOK_SECONDS + 0.01)
 
     def test_install_dry_run_and_version_output(self) -> None:
         proc = self._run_cli("install", "--dry-run", "--no-homes")

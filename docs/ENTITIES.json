@@ -326,7 +326,42 @@
       ],
       "symbols": [],
       "rejected_forms": []
+    },
+    "house-rules-command.environment-variables": {
+      "kind": "setting",
+      "home": {
+        "section": "house-rules-command#naming-conventions",
+        "anchor": "environment-variables"
+      },
+      "scope": [
+        "house-rules-command"
+      ],
+      "forms": [
+        "command environment variables"
+      ],
+      "symbols": [
+        "HOUSE_RULES_LINK",
+        "HOUSE_RULES_REVISION",
+        "HOUSE_RULES_RESOLVED",
+        "HOUSE_RULES_DEADLINE"
+      ],
+      "rejected_forms": []
     }
   },
-  "naming_rules": []
+  "naming_rules": [
+    {
+      "id": "house-rules-command-setting-symbol",
+      "kind": "setting",
+      "field": "symbols",
+      "pattern": "HOUSE_RULES(?:_[A-Z]+)+",
+      "message": "House Rules command environment variables are upper snake case and start with HOUSE_RULES_."
+    },
+    {
+      "id": "house-rules-command-interface-symbol",
+      "kind": "interface",
+      "field": "symbols",
+      "pattern": "--[a-z]+(?:-[a-z]+)*",
+      "message": "House Rules command options are lower kebab case after two hyphens."
+    }
+  ]
 }
