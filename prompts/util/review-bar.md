@@ -17,7 +17,9 @@ concrete scenario.
 - Evidence: check absence claims (such as "none found", "no matches", or "nothing failed")
   name the search or check command and its exit status, and check PR text, reports and
   test evidence against claim-label standards (`FACT` with cited primary source/run
-  evidence vs `ASSESSMENT` for interpretation).
+  evidence vs `ASSESSMENT` for interpretation). Flag a PR description that opens with raw
+  file paths, type signatures, or jargon bullets instead of a plain-English explanation of
+  what broke or changed and why it matters.
 - Waste, as a blocking class: tests that guard no real behavior or defect, duplicate or
   tautological checks, monolithic >120-line test functions or >500-line test file growth
   without shared helpers, speculative abstractions, dead code, drive-by refactors, docs longer

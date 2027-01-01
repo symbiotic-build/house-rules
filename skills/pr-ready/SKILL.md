@@ -91,6 +91,25 @@ Verification invariant: rules/delivery.md §Verification. Local build and test s
 - Write the PR body, review comments, replies and commit messages in the forms of skill
   `operator-writing` §GitHub text. A review-round commit states each fixed finding as
   before → now and cites no file outside the repository.
+- Open every PR description with a plain-English paragraph (`>= 15` words) before any
+  file paths, raw generic types, or unexplained acronyms, followed by `## Problem on <base>`
+  and `## Changes` (put exact file paths, types, and test commands under
+  `## Technical details` / `## Verification`):
+  ```markdown
+  <Plain-English paragraph: what broke or what this adds for the user or caller,
+  why it matters, and what changes.>
+
+  ## Problem on main
+  - <what went wrong, in plain words>
+
+  ## Changes
+  - <what changed, in plain words>
+
+  ## Technical details
+  <optional file paths, types, functions, and verification output>
+  ```
+  Verify the body locally before opening or updating a PR:
+  `python3 <house-rules>/scripts/checks/pr_description.py --stdin < body.md` (exits `2` on failure).
 - Before publishing from a public or private repository, follow rules/core.md §Security and
   rules/opsec.md §Automated secret, infrastructure, and trace scanning to scan outgoing text
   and commit messages with `<house-rules>/scripts/check_public_infra_leaks.py`.
