@@ -136,6 +136,47 @@ class SyncHomeTests(SyncFixture, unittest.TestCase):
                 else:
                     self.write(path, sync.template(self.root))
 
+    def test_an_installation_through_a_stable_link_to_the_checkout_is_current(self):
+        alias = self.base / "current"
+        alias.symlink_to(self.root, target_is_directory=True)
+        self.install_fixture()
+        for path in (self.claude / "CLAUDE.md", self.codex / "AGENTS.md", self.kimi / "AGENTS.md"):
+            self.write(path, path.read_text().replace(str(self.root), str(alias)))
+        for folder in (self.claude / "skills", self.home / ".agents/skills"):
+            for link in list(folder.iterdir()):
+                link.unlink()
+                link.symlink_to(alias / "skills" / link.name)
+        findings = []
+        sync.verify(self.root, self.home, findings, [], alias)
+        self.assertEqual([f for f in findings if "hook" not in f], [])
+        unrelated = self.claude / "skills/sample"
+        unrelated.unlink()
+        unrelated.symlink_to(self.base / "elsewhere/skills/sample")
+        findings = []
+        sync.verify(self.root, self.home, findings, [], alias)
+        self.assertEqual([f for f in findings if "hook" not in f], [f"same-name skill conflict: {unrelated}"])
+
+    def test_antigravity_home_needs_the_block_once_and_no_shadowing_skill(self):
+        self.install_fixture()
+        config = self.home / ".gemini/config"
+        config.mkdir(parents=True)
+
+        def reported():
+            findings = []
+            sync.verify(self.root, self.home, findings, [])
+            return findings
+
+        self.assertEqual(reported(), [f"missing block: {config / 'AGENTS.md'}"])
+        self.write(config / "AGENTS.md", sync.template(self.root))
+        self.assertEqual(reported(), [])
+        self.write(config / "GEMINI.md", sync.template(self.root))
+        (config / "plugins/house-rules").mkdir(parents=True)
+        self.link(config / "skills/sample", self.root / "skills/sample")
+        self.assertEqual(reported(), [
+            f"duplicate managed block: {config / 'GEMINI.md'}",
+            f"House Rules plugin loads beside the managed block: {config / 'plugins/house-rules'}",
+            f"shadowing skill: {config / 'skills/sample'}"])
+
     def test_documented_windows_homes_preserve_backslashes(self):
         text = (REPO / "INSTALL-AGENTS.md").read_text(encoding="utf-8")
         values = [r"C:\Users\example\.codex-extra", r"\\server\share\.codex-extra"]

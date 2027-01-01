@@ -40,6 +40,17 @@ Delete example rows for capabilities that are not installed.
 | `<self-installing tool>` | Skill + client + MCP | `<its vendor>` | `~/.agents/skills/<name>` plus native client registrations | the vendor's supported install/update/uninstall workflow | `<actual agents>` | `<date and result>` |
 | `<name>` | `<Skill, plugin, MCP, browser, or other>` | `<owning product/project or local>` | `<resolved path or native registry>` | `<supported command or responsible owner>` | `<actual agents>` | `<date and result>` |
 
+## Tool profiles
+
+House Rules workers ask for a tool profile by name. Map each name to a server on this computer.
+A profile only selects tools; start read-only workers with the server's own read-only option too.
+
+| Profile | Server and options |
+|---|---|
+| `coding` | `<server command and options>` |
+| `review` | `<server command, options and its read-only option>` |
+| `security` | `<server command, options and its read-only option>` |
+
 ## Local Skills
 
 Only Skills with no external lifecycle owner belong under

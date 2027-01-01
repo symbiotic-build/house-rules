@@ -9,6 +9,7 @@ license: MIT
 Mechanics for the parallel-work invariants in rules/delivery.md §Parallel work. The main thread
 stays interactive for the operator; heavy work goes to attached background agents/workflows with
 explicit goals.
+Who does what, and what each role receives: [orchestrator and worker roles](references/roles.md).
 
 ## Lane rules
 

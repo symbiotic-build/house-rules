@@ -23,7 +23,7 @@ At session start and after every reset or compaction, read these files in full:
 
 - Artifact paths, naming, or placement: load [STRUCTURE.md](STRUCTURE.md).
 - Project or stack defaults: load [PREFERENCES.md](PREFERENCES.md).
-- Parallel agents, lanes, workflows, background jobs, or builds and tests on a shared machine: load [agent-lanes](skills/agent-lanes/SKILL.md).
+- Handing work to another agent or accepting its result, parallel agents, lanes, workflows, background jobs, or builds and tests on a shared machine: load [agent-lanes](skills/agent-lanes/SKILL.md).
 - Evidence-based audit or due-diligence reports: load [audit-report-authoring](skills/audit-report-authoring/SKILL.md).
 - Comparative benchmarks, evaluations, A/B tests, or tuning sweeps: load [bench-discipline](skills/bench-discipline/SKILL.md).
 - Multi-model review loop across three distinct frontier model families on frozen evidence: load [big3-loop](skills/big3-loop/SKILL.md).

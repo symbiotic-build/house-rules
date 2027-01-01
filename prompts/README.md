@@ -153,3 +153,27 @@ When `--target` points to a repository with both `docs/ENTITIES.json` and
 `--profile pr_review` runs, where the review plan defaults to `generalist-a` unless `--reviewers`
 overrides it), and `rules/specifications.md` is included automatically (and cannot be excluded
 via `--exclude`) before the selected documentation context.
+
+## Workers
+
+The `workers` map in [packs.json](packs.json) tells a dispatcher or an agent harness how to start each
+worker. Each entry names one role or one profile, an access level and a tool profile.
+
+```sh
+/usr/bin/python3 skills/pr-ready/scripts/prompt.py --rev <commit> --repo <clone> --worker coder \
+  --target <checkout> --task <task-file> [--budget-bytes <limit>] --out <new-run-directory>
+```
+
+- `--worker` requires `--rev` and replaces `--role` and `--profile`. A reviewer also takes `--lens`.
+- An unknown worker fails. The compiler never substitutes `plain`.
+- The manifest's `worker` object holds the name, access and tool profile. The launcher enforces the access:
+  `read-only`, `write`, or `task`, which means that the task's submitter must choose one.
+- `tool_profile` is `coding`, `review`, `security` or null. The machine maps it to a server.
+- `omit` lists files that the worker's pack leaves out. `coder`, `fixer` and `reviewer` omit the writing
+  rules and priority labels, as the headless profiles already do. `--role` packs keep them.
+- A launcher supplies the tool profile by default when a server supports the repository.
+  `--no-tools` is for the case where none does. The pack then leaves out the
+  instructions for one, and `tool_profile` is null.
+- `--budget-bytes` refuses a pack that the launcher cannot deliver, before any model call.
+- `plain` serves a task that no other worker fits. `independent-auditor` checks finished work without
+  the conclusions of the agents that produced it.

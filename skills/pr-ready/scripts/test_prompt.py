@@ -727,6 +727,56 @@ class ProfilePackTest(unittest.TestCase):
             self.assertNotIn("rules/session-context.md", edit_mods)
             self.assertIn("Repository rules: this repository has no rules of its own.\n", empty_pack.decode("utf-8"))
 
+    def run_prompt(self, *args):
+        return subprocess.run([sys.executable, "-B", str(SCRIPT), *args], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
+
+    def test_every_worker_compiles_and_its_manifest_states_how_to_launch_it(self):
+        workers = json.loads((ROOT / "prompts/packs.json").read_text())["workers"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "house-rules"
+            for name in ("prompts", "rules", "skills/pr-ready/scripts/prompt.py"):
+                source, target = ROOT / name, repo / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                (shutil.copytree if source.is_dir() else shutil.copyfile)(source, target)
+            for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+                                                        "commit", "-qm", "init"]):
+                subprocess.run(["git", "-C", str(repo), *args], stdin=subprocess.DEVNULL, check=True)
+            base = ("--rev", "HEAD", "--repo", str(repo), "--no-target")
+            for name, entry in workers.items():
+                with self.subTest(worker=name):
+                    out = root / name
+                    result = self.run_prompt(*base, "--worker", name, "--out", str(out))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    manifest = json.loads((out / "manifest.json").read_text())
+                    self.assertEqual(manifest["worker"], {"name": name, "access": entry["access"],
+                                                          "tool_profile": entry["tool_profile"],
+                                                          "omitted": entry.get("omit", [])})
+                    pack = (out / "pack.txt").read_text()
+                    for path in entry.get("omit", []):
+                        self.assertNotIn((ROOT / path).read_text(), pack)
+                    if name in ("coder", "fixer", "plain"):
+                        self.assertEqual(pack.count((ROOT / "prompts/util/source-check.md").read_text()), 1)
+                    self.assertEqual(manifest["pack"]["sha256"],
+                                     hashlib.sha256((out / "pack.txt").read_bytes()).hexdigest())
+            tools = (ROOT / "prompts/util/code-intel-review.md").read_text()
+            role = self.run_prompt(*base, "--role", "reviewer").stdout
+            self.assertIn((ROOT / "rules/writing.md").read_text(), role)  # The review service's packs stay whole.
+            self.assertIn(tools, self.run_prompt(*base, "--worker", "reviewer").stdout)
+            bare = self.run_prompt(*base, "--worker", "reviewer", "--no-tools", "--out", str(root / "bare"))
+            self.assertEqual(bare.returncode, 0, bare.stderr)
+            self.assertNotIn(tools, (root / "bare/pack.txt").read_text())
+            self.assertIsNone(json.loads((root / "bare/manifest.json").read_text())["worker"]["tool_profile"])
+            for extra, message in ((("--role", "reviewer", "--no-tools"), "--no-tools requires --worker"),
+                                   (("--worker", "nobody"), "unknown worker 'nobody'"),
+                                   (("--worker", "plain", "--role", "reviewer"), "cannot be combined"),
+                                   (("--worker", "triager", "--budget-bytes", "100"), "available budget is 100")):
+                with self.subTest(refused=extra):
+                    result = self.run_prompt(*base, *extra)
+                    self.assertEqual((result.returncode, result.stdout), (2, ""))
+                    self.assertIn(message, result.stderr)
+
     def test_profile_pack_provenance_and_cli_guards(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -18,6 +18,8 @@ How to work:
   before the fix and passes after. Search the code for the same pattern and fix every
   instance, not only the cited line. Repeat-defect repair order follows
   [No fortification](../skills/no-fortification.md).
+- When code-intelligence tools are listed, check a symbol's impact before you change it and
+  audit the diff before you commit. Without them, search for callers instead.
 - Use the machine's configured compiler cache; never disable it (for example
   `RUSTC_WRAPPER=`). A lane may use its own build target directory while keeping the
   shared compiler cache. If the cache is unreachable, report that instead of working
@@ -41,6 +43,7 @@ How to work:
 @rule house-rules:rules/git.md
 @rule house-rules:rules/priority-labels.md
 
+@rule house-rules:prompts/util/source-check.md
 @rule house-rules:prompts/util/external-writes.md
 @rule house-rules:prompts/skills/code-canon.md
 @rule house-rules:prompts/skills/rust-canon.md

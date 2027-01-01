@@ -68,6 +68,7 @@
       ],
       "modules": [
         "rules/git.md",
+        "prompts/util/source-check.md",
         "prompts/util/external-writes.md",
         "prompts/skills/code-canon.md",
         "prompts/skills/rust-canon.md",
@@ -136,6 +137,37 @@
           "skills/failure-forensics/SKILL.md"
         ]
       }
+    },
+    "plain": {
+      "description": "Any task without a matching role: task, evidence and write limits only",
+      "universal": [],
+      "modules": [
+        "prompts/util/plain-worker.md",
+        "prompts/util/source-check.md",
+        "prompts/util/external-writes.md"
+      ]
+    },
+    "independent_audit": {
+      "description": "Unprimed read-only audit of finished work and its run evidence",
+      "universal": [],
+      "modules": [
+        "prompts/util/independent-audit.md",
+        "prompts/util/static-review.md",
+        "prompts/util/finding-rules.md",
+        "prompts/util/external-writes.md"
+      ]
     }
+  },
+  "workers": {
+    "coder": {"role": "implementer", "access": "write", "tool_profile": "coding",
+      "omit": ["rules/writing.md", "rules/priority-labels.md"]},
+    "reviewer": {"role": "reviewer", "access": "read-only", "tool_profile": "review",
+      "omit": ["rules/writing.md", "rules/priority-labels.md"]},
+    "triager": {"role": "triager", "access": "read-only", "tool_profile": "review"},
+    "fixer": {"role": "fixer", "access": "write", "tool_profile": "coding",
+      "omit": ["rules/writing.md", "rules/priority-labels.md"]},
+    "checker": {"role": "checker", "access": "read-only", "tool_profile": "review"},
+    "independent-auditor": {"profile": "independent_audit", "access": "read-only", "tool_profile": "review"},
+    "plain": {"profile": "plain", "access": "task", "tool_profile": "coding"}
   }
 }

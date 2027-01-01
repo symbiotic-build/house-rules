@@ -118,8 +118,11 @@ def update(root):
     return []
 
 
-def template(root):
-    """Derive the adapter from its single authoritative Markdown template."""
+def template(root, installed=None):
+    """Derive the adapter from its single authoritative Markdown template.
+
+    installed is the root path that homes name, when it is a link to root.
+    """
     text = (root / "INSTALL-AGENTS.md").read_text(encoding="utf-8")
     match = re.search(r"```markdown\n(.*?)\n\s*```", text, re.S)
     if not match:
@@ -128,7 +131,7 @@ def template(root):
     if not block.startswith("<!-- house-rules:begin -->") or not block.endswith(
             "<!-- house-rules:end -->"):
         raise ValueError("invalid managed block template")
-    return block.replace("<HOUSE_RULES_ROOT>", str(root))
+    return block.replace("<HOUSE_RULES_ROOT>", str(installed or root))
 
 
 def homes(root, home):
@@ -137,6 +140,8 @@ def homes(root, home):
         "CLAUDE_CONFIG_DIR": Path(os.environ.get("CLAUDE_CONFIG_DIR", home / ".claude")),
         "CODEX_HOME": Path(os.environ.get("CODEX_HOME", home / ".codex")),
         "KIMI_CODE_HOME": Path(os.environ.get("KIMI_CODE_HOME", home / ".kimi-code")),
+        # Antigravity has no variable for this folder; the name exists only here and in custom/sync.env.
+        "ANTIGRAVITY_CONFIG": Path(os.environ.get("ANTIGRAVITY_CONFIG", home / ".gemini/config")),
     }
     selected = []
     for key, path in defaults.items():
@@ -394,9 +399,11 @@ def check_drift(root, home, folders):
 def verify(root, home, findings, selected, hook_root=None, generator=None):
     """Collect results in caller-owned lists so a later error cannot discard them."""
     generator = generator or session_context
-    block = template(root)
+    # Homes name the root as given, which may be a stable link to the checkout.
+    installed = Path(hook_root or root)
+    block = template(root, installed)
     selected.extend(homes(root, home))
-    roots = ownership_roots(root) | {str(hook_root or root)}
+    roots = ownership_roots(root) | {str(installed)}
     skills = {path.name: path for path in children(root / "skills")
               if is_dir(path) and is_file(path / "SKILL.md")}
     if ".system" in skills:
@@ -420,6 +427,14 @@ def verify(root, home, findings, selected, hook_root=None, generator=None):
             findings.append(f"malformed or multiple managed blocks: {path}")
         elif text[markers[0].start():markers[1].end()] != block:
             findings.append(f"stale block: {path}")
+    for key, product_home in selected:
+        if key == "ANTIGRAVITY_CONFIG":
+            # Antigravity adds up every global rule file, so a second copy would load twice.
+            for path in (product_home / "GEMINI.md", product_home.parent / "AGENTS.md", product_home.parent / "GEMINI.md"):
+                if present(path) and MARKERS.search(path.read_bytes().decode("utf-8")):
+                    findings.append(f"duplicate managed block: {path}")
+            if present(product_home / "plugins/house-rules"):
+                findings.append(f"House Rules plugin loads beside the managed block: {product_home / 'plugins/house-rules'}")
     for folder, install in skill_folders(selected, home):
         check_protected(folder, selected)
         entries = {path.name: path for path in children(folder)} if present(folder) else {}
@@ -432,7 +447,7 @@ def verify(root, home, findings, selected, hook_root=None, generator=None):
             if install and name in skills:
                 if exists and not ours:
                     findings.append(f"same-name skill conflict: {path}")
-                elif not is_link(path) or os.readlink(path) != str(skills[name]):
+                elif not is_link(path) or os.readlink(path) != str(installed / "skills" / name):
                     findings.append(f"missing or stale skill link: {path}")
             elif ours:
                 reason = "shadowing skill" if name in skills else "removed skill"
