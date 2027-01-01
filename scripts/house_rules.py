@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
-"""House Rules command: resolve a repository's source layers and run House Rules scripts at that version.
+"""House Rules command: resolve House Rules sources and run House Rules scripts at that version.
 
-The contract is docs/design/218-layered-configuration.md. A repository's house-rules.json lists ordered source
-layers (House Rules first, then custom rule and setting repositories), each at a branch, which always resolves to
-its latest commit, at a commit, a deliberate pin, or at an exact release tag such as v1.4.0, which resolves like a
-branch. This file resolves them into a per-user version cache, builds
-the effective configuration with the layer of every value, and logs what it resolved. It keeps no "current
-version": the repository's file, else the per-user file's default sources, else House Rules main decides.
+A repository's house-rules.json may list ordered source layers (House Rules first, then optional rule
+repositories), each at a branch, a commit, or an exact release tag such as v1.4.0. This file resolves them into
+a per-user version cache, loads each layer's ruleset.json context files, and starts House Rules scripts at the
+resolved version. It keeps no "current version": the repository's file, else the per-user file's default
+sources, else House Rules main decides.
 
-The checks runner imports this file as its resolver. It uses only the standard library and runs on CPython 3.9
-or later.
+Uses only the standard library and runs on CPython 3.9 or later.
 
   house-rules resolve [--repo PATH] [--rev COMMIT] [--json]
   house-rules path [--repo PATH]
   house-rules exec [--repo PATH] [--hook] [--origin index | --rev COMMIT] PATH [ARGUMENT]...
   house-rules link CHECKOUT [--url URL] | unlink CHECKOUT|URL
   house-rules cache list
-  house-rules init [--dry-run] [--profile NAME]...
   house-rules install [--dry-run] [--custom-root PATH] [--no-custom] [--no-homes]
   house-rules refresh [--dry-run] [--no-custom] [--check-only]
   house-rules version
@@ -31,7 +28,6 @@ except ImportError:  # native Windows
 import hashlib
 import importlib.util
 import json
-import math
 import os
 import re
 import shutil
@@ -86,15 +82,9 @@ LOCAL_GIT_ENV = ("GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONF
                  "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_GRAFT_FILE", "GIT_IMPLICIT_WORK_TREE",
                  "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX",
                  "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE", "GIT_WORK_TREE")
-# Profiles `init` writes, from marker files at the repository root; no tool detects profiles at run time.
-PROFILE_MARKERS = (("rust", ("Cargo.toml",)), ("typescript", ("package.json", "tsconfig.json")),
-                   ("python", ("pyproject.toml",)), ("svelte", ("svelte.config.js",)),
-                   ("specs", ("docs/ENTITIES.json",)))
-REPOSITORY_FIELDS = ("version", "sources", "profiles", "budgets", "checks")
+REPOSITORY_FIELDS = ("version", "sources")
 RULESET_FIELDS = ("version", "context", "checks", "budgets", "profiles")
-PROFILE_FIELDS = ("context", "checks", "budgets")
-GLOBAL_FIELDS = ("version", "sources", "budgets")
-BUDGET_FIELDS = ("seconds", "reason")
+GLOBAL_FIELDS = ("version", "sources")
 
 
 class Failure(Exception):
@@ -341,31 +331,8 @@ def check_sources(sources, where):
     return result
 
 
-def check_map(value, field, where):
-    if not isinstance(value, dict) or not all(isinstance(entry, dict) for entry in value.values()):
-        raise Failure(f"house-rules: {where}: {field} must map each key to an object")
-    return value
-
-
-def check_budgets(budgets, where):
-    """A budget entry replaces its stage's entry whole, so every entry is complete: a stage, positive seconds."""
-    check_map(budgets, "budgets", where)
-    for stage, entry in budgets.items():
-        if stage not in HOOK_STAGES:  # CI has no budget
-            raise Failure(f"house-rules: {where}: budgets.{stage}: the stages with a budget are "
-                          f"{', '.join(HOOK_STAGES)}")
-        known_fields(entry, BUDGET_FIELDS, f"{where}: budgets.{stage}")
-        seconds = entry.get("seconds")
-        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds <= 0 \
-                or (isinstance(seconds, float) and not math.isfinite(seconds)):
-            raise Failure(f"house-rules: {where}: budgets.{stage}.seconds must be a positive number")
-        if "reason" in entry and not (isinstance(entry["reason"], str) and entry["reason"].strip()):
-            raise Failure(f"house-rules: {where}: budgets.{stage}.reason must be text")
-    return budgets
-
-
 def repository_config(data, where=CONFIG):
-    """Parse a repository configuration; return it with sources defaulted to None and the other fields filled in."""
+    """Parse a repository configuration; return {"sources": sources, "profiles": []}."""
     value = load_json(data, where)
     check_printable(value, where)  # first: later messages repeat keys and values
     check_version(value, where, VERSION)
@@ -373,21 +340,8 @@ def repository_config(data, where=CONFIG):
     if "sources" not in value:
         raise Failure(f"house-rules: {where}: sources is required; list at least "
                       '{"name": "house-rules", "ref": "main"}')
-    profiles = value.get("profiles", [])
-    if not isinstance(profiles, list) or not all(isinstance(p, str) and NAME.fullmatch(p) for p in profiles) \
-            or len(set(profiles)) != len(profiles):
-        raise Failure(f"house-rules: {where}: profiles must be a list of distinct lower kebab case names")
-    checks = check_map(value.get("checks", {}), "checks", where)
-    for identity, entry in checks.items():
-        if "enforced" in entry:
-            raise Failure(f"house-rules: {where}: checks.{identity}.enforced: only a layer file decides whether a "
-                          "check refuses or warns")
-    budgets = check_budgets(value.get("budgets", {}), where)
-    for stage, entry in budgets.items():  # a repository budget changes a House Rules default, so it says why
-        if "reason" not in entry:
-            raise Failure(f"house-rules: {where}: budgets.{stage} needs a reason")
     sources = check_sources(value["sources"], where)
-    return {"sources": sources, "profiles": profiles, "budgets": budgets, "checks": checks}
+    return {"sources": sources, "profiles": []}
 
 
 def check_printable(value, where):
@@ -398,32 +352,19 @@ def check_printable(value, where):
         raise Failure(f"house-rules: {where}: the file holds text that cannot be printed or passed to a program") from None
 
 
-def ruleset_entry(value, where):
-    """The context, checks and budgets of a ruleset's top level or one profile entry."""
-    context = value.get("context", [])
-    if not isinstance(context, list) or not all(isinstance(p, str) and p.endswith(".md") and not p.startswith("/")
-                                                and ".." not in Path(p).parts for p in context):
-        raise Failure(f"house-rules: {where}: context must list Markdown files inside the layer")
-    return {"checks": check_map(value.get("checks", {}), "checks", where),
-            "budgets": check_budgets(value.get("budgets", {}), where), "context": context}
-
-
 def ruleset(data, where):
-    """Parse a ruleset.json: its top level and {profile: entry}, each with context, checks and budgets."""
+    """Parse a ruleset.json: validate version and context; ignore legacy v1 checks/budgets/profiles fields."""
     value = load_json(data, where)
     if "sources" in value:
         raise Failure(f"house-rules: {where}: only house-rules.json lists sources")
     check_printable(value, where)  # first: later messages repeat keys and values
     check_version(value, where)
     known_fields(value, RULESET_FIELDS, where)
-    profiles = check_map(value.get("profiles", {}), "profiles", where)
-    entries = {}
-    for name, entry in profiles.items():
-        if not NAME.fullmatch(name):
-            raise Failure(f"house-rules: {where}: profiles.{name}: a profile name is lower kebab case")
-        known_fields(entry, PROFILE_FIELDS, f"{where}: profiles.{name}")
-        entries[name] = ruleset_entry(entry, f"{where}: profiles.{name}")
-    return {"top": ruleset_entry(value, where), "profiles": entries}
+    context = value.get("context", [])
+    if not isinstance(context, list) or not all(isinstance(p, str) and p.endswith(".md") and not p.startswith("/")
+                                                and ".." not in Path(p).parts for p in context):
+        raise Failure(f"house-rules: {where}: context must list Markdown files inside the layer")
+    return {"context": context}
 
 
 def global_path():
@@ -445,8 +386,7 @@ def global_config(warnings, need_sources=False, path=None):
         value = load_json(data, str(path))
         check_version(value, str(path))
         known_fields(value, GLOBAL_FIELDS, str(path))
-        return {"sources": check_sources(value["sources"], str(path)) if "sources" in value else None,
-                "budgets": check_budgets(value.get("budgets", {}), str(path))}
+        return {"sources": check_sources(value["sources"], str(path)) if "sources" in value else None}
     except Failure as failure:
         if need_sources:
             raise
@@ -802,22 +742,6 @@ def fetch_pinned(entry, commit, deadline, missing):
         raise Unavailable(f"the server has no commit {commit} ({error})", missing)
 
 
-# Within one resolution a branch or tag of one source is asked for once, so two layers that name it use one commit.
-# The checks runner sets this to a dict that lasts its whole run, so every snapshot shares the answers too. Keyed by
-# (url, kind, ref); each value is (commit, source, fetched, the offline cause or None).
-ANSWERS = None
-
-
-def remember(record):
-    """Seed ANSWERS with the branch and tag answers of a record that `exec` resolved for this run; a key the run
-    already answered keeps its answer."""
-    for layer in record["layers"]:
-        if layer["ref_kind"] in ANSWER_FOLDERS and layer["source"] in ("fetched", "reused", "offline"):
-            cause = "the server could not be asked when this run started" if layer["source"] == "offline" else None
-            ANSWERS.setdefault((layer["url"], layer["ref_kind"], layer["ref"]),
-                               (layer["revision"], layer["source"], layer["fetched"], cause))
-
-
 def resolve_named(entry, kind, warnings, deadline, answers):
     """(commit, source, fetched) for a branch or release tag: reused, fetched, or offline from the last answer.
 
@@ -923,19 +847,17 @@ def default_sources(configured):
 
 def resolve(repository=None, rev=None, data=None, origin=None, deadline=NO_DEADLINE, machine=True):
     """Resolve the layers for `repository` (or for no repository) and return the resolution record."""
-    return resolution(repository, rev, data, origin, deadline, machine)[0]
+    return resolution(repository, rev, data, origin, deadline, machine)
 
 
 def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DEADLINE, machine=True, config=None):
-    """(the resolution record, the effective configuration that resolution built), as `resolve` describes.
+    """Return the resolution record for `repository` (or for no repository).
 
     `config` is `data` already parsed by `repository_config`, so a caller that parsed it is not validated twice.
-
-    The configuration is `data` when the caller read it (the checks runner reads it from its snapshot, with its
-    own `origin`; an origin without data means that snapshot has none), else the file at commit `rev`, else the
-    working tree's file. The record's `context` lists every layer's context files in layer order, House Rules'
-    always-load rules first. Its serialized JSON is at most MAX_RECORD_BYTES, so it fits in one environment value.
-    `machine` reads this machine's global configuration and keeps its warnings; CI passes False.
+    The configuration is `data` when supplied, else the file at commit `rev`, else the working tree's file.
+    The record's `context` lists every layer's context files in layer order, House Rules' always-load rules first.
+    Its serialized JSON is at most MAX_RECORD_BYTES, so it fits in one environment value.
+    `machine` reads this machine's global configuration and keeps its warnings.
     """
     if os.environ.get(LINK) and os.environ.get(OVERRIDE):
         raise Failure(f"house-rules: set {LINK} or {OVERRIDE}, not both", status=1)
@@ -944,7 +866,6 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
         data, origin = read_configuration(repository, rev)
     if data is not None and config is None:
         config = repository_config(data)
-    # Read once: its sources when the repository names none, its budgets on this machine.
     configured = global_config(warnings, need_sources=config is None) if config is None or machine else None
     if config is not None:
         sources = config["sources"]
@@ -953,16 +874,14 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
         origin = {"origin": kind, "commit": None}
     links = read_links()
     required_by = "this repository" if config is not None else "the default sources"
-    answers = ANSWERS if ANSWERS is not None else {}  # this resolution's, unless the runner shares its run's
+    answers = {}
     layers = [resolve_layer(entry, links, warnings, deadline, required_by, answers) for entry in sources]
     record = {"version": 1, "repository": repository, "configuration": origin,
               "profiles": config["profiles"] if config else [], "layers": layers, "context": [],
               "warnings": warnings}
-    # Every resolution builds the effective configuration, so a broken ruleset or unknown profile fails here.
-    built = effective(record, config, repository, hooks=machine, configured=configured)
+    context = effective(record)
     record["context"] = [{"layer": label, "path": str(Path(path).relative_to(layer_tree(record, label.split("/")[0])))}
-                         for label, path in built["context"]]
-    warnings.extend(built["warnings"])
+                         for label, path in context]
     size = len(json.dumps(record).encode())
     if size > MAX_RECORD_BYTES:
         counts = {}
@@ -973,7 +892,7 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
                       f"the most context files ({counts.get(most, 0)})")
     if config is None:
         point_default(layers[0])
-    return record, built
+    return record
 
 
 def point_default(layer):
@@ -1064,122 +983,7 @@ def describe(record, warnings=True):
     return lines
 
 
-# The effective configuration
-
-STAGES = ("pre-commit", "pre-push", "ci")
-SCOPES = ("tree", "files", "diff")
-# A check field's type, as the checks runner's configuration fields define it.
-CHECK_FIELDS = {"enabled": bool, "run": "strings", "stages": "stages", "scope": "scope", "paths": "strings",
-                "requires": "strings", "fix": str, "reason": str, "enforced": bool}
-COMPLETE_FIELDS = ("run", "stages", "paths", "fix")
-PLACEHOLDERS = ("files", "base", "snapshot", "house_rules", "python", "layer")  # the runner's, and {layer}
-PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
-HOOK_STAGES = ("pre-commit", "pre-push")
-
-
-def check_entry(entry, where, enforced_allowed):
-    """Refuse an unknown field or a value of the wrong type in one check entry, partial or complete."""
-    for field, value in entry.items():
-        kind = CHECK_FIELDS.get(field)
-        if kind is None or (field == "enforced" and not enforced_allowed):
-            raise Failure(f"house-rules: {where}: unknown check field {field}" if kind is None else
-                          f"house-rules: {where}: enforced: only a layer file decides whether a check refuses or warns")
-        if isinstance(kind, type):
-            valid = isinstance(value, kind)
-        elif kind == "scope":
-            valid = value in SCOPES
-        else:
-            valid = isinstance(value, list) and all(isinstance(v, str) for v in value)
-            if kind == "stages":
-                valid = valid and bool(value) and all(v in STAGES for v in value)
-            if field == "run":
-                valid = valid and bool(value)
-            if field in ("paths", "requires"):  # repository-relative paths; a check needs at least one paths entry
-                valid = valid and all(relative_path(v) for v in value) and (field == "requires" or bool(value))
-        if field in ("reason", "fix"):
-            valid = valid and bool(value.strip())
-        if field == "run" and valid and any("\0" in v for v in value):
-            raise Failure(f"house-rules: {where}: run has an argument with a NUL character")
-        if field == "stages" and valid and len(set(value)) != len(value):
-            raise Failure(f"house-rules: {where}: stages lists a stage twice")
-        if not valid:
-            raise Failure(f"house-rules: {where}: {field} has the wrong type or value")
-
-
-def relative_path(value):
-    return (bool(value.strip()) and not value.startswith("/") and "\\" not in value and "\0" not in value
-            and not any(part in ("", ".", "..") for part in value.split("/")))
-
-
-def check_identity(identity, where):
-    if not NAME.fullmatch(identity):
-        raise Failure(f"house-rules: {where}: check identity {identity} must be lower kebab case, such as cargo-deny")
-
-
-def check_complete(identity, fields, where):
-    """A complete definition, as the checks runner requires it: every needed field, known placeholders, {files}
-    only as a whole argument of a files-scope check, and {snapshot} in every check that lists a hook stage."""
-    values = {field: value[0] if isinstance(value, tuple) else value for field, value in fields.items()}
-    missing = [field for field in COMPLETE_FIELDS if field not in values]
-    if missing:
-        raise Failure(f"house-rules: {where}: check {identity} has no {missing[0]}; a check needs run, stages, paths "
-                      "and fix")
-    run, scope = values["run"], values.get("scope", "tree")
-    names = [name for arg in run for name in PLACEHOLDER.findall(arg)]
-    unknown = [name for name in names if name not in PLACEHOLDERS]
-    if unknown:
-        raise Failure(f"house-rules: {where}: check {identity} uses unknown placeholder {{{unknown[0]}}}")
-    if "files" in names and (scope != "files" or any("{files}" in arg and arg != "{files}" for arg in run)):
-        raise Failure(f"house-rules: {where}: check {identity} may use {{files}} only as a whole argument of a "
-                      "files-scope check")
-    if scope == "files" and "{files}" not in run:
-        raise Failure(f"house-rules: {where}: check {identity} has scope files but its run has no {{files}} argument")
-    hooks = [stage for stage in values["stages"] if stage in HOOK_STAGES]
-    if hooks and "snapshot" not in names:
-        raise Failure(f"house-rules: {where}: check {identity} lists {hooks[0]} but its run has no {{snapshot}}; a "
-                      "hook stage needs a check that reads the snapshot, otherwise list only ci")
-
-
-def merge_entry(state, settings, section, key, entry, label, need_reason, earlier_defined, repository=False):
-    """Apply one entry field by field; record each value it sets with its layer, and require a reason for it.
-
-    One rule: an entry that sets any field of a check an earlier step defined carries a reason, whether or not
-    the value is equal, so every value after House Rules' top level says why it is there.
-    """
-    current = state[section].get(key)
-    if current is None:
-        check_complete(key, entry, label)  # an identity is introduced whole; a later file only changes it
-        if repository and not isinstance(entry.get("reason"), str):  # the repository's file, not a layer of that name
-            raise Failure(f"house-rules: {CONFIG} checks.{key}: a repository check needs a reason")
-        state[section][key] = {field: (value, label) for field, value in entry.items()}
-        if earlier_defined:
-            settings.append({"key": f"{section}.{key}", "value": entry, "layer": label, "replaces": None,
-                             "reason": entry.get("reason")})
-        return
-    changed = [field for field in entry if field != "reason"]
-    if changed and need_reason and not isinstance(entry.get("reason"), str):
-        earlier = current[changed[0]][1] if changed[0] in current else current[next(iter(current))][1]
-        raise Failure(f"house-rules: {label} {section}.{key}.{changed[0]}: sets a field that {earlier} set; add a reason")
-    for field in changed:
-        replaces = current[field][1] if field in current else None
-        settings.append({"key": f"{section}.{key}.{field}", "value": entry[field], "layer": label,
-                         "replaces": replaces, "reason": entry.get("reason")})
-    for field, value in entry.items():
-        if field == "reason" and not changed:
-            continue
-        current[field] = (value, label)
-
-
-def merge_budget(state, settings, stage, entry, label, need_reason):
-    """A budget entry replaces the earlier entry for its stage whole, and needs a reason, as a check entry does."""
-    current = state["budgets"].get(stage)
-    if current is not None and need_reason and not isinstance(entry.get("reason"), str):
-        raise Failure(f"house-rules: {label} budgets.{stage}: sets a field that {current['seconds'][1]} set; add a reason")
-    if current is not None or need_reason:
-        settings.append({"key": f"budgets.{stage}", "value": entry, "layer": label,
-                         "replaces": current["seconds"][1] if current else None, "reason": entry.get("reason")})
-    state["budgets"][stage] = {field: (value, label) for field, value in entry.items()}
-
+# Context loading
 
 def read_ruleset(layer):
     """A layer's ruleset.json, parsed, or None when the layer has none."""
@@ -1196,91 +1000,21 @@ def read_ruleset(layer):
     return ruleset(data, f"{layer['name']} {RULESET}")
 
 
-UNREAD = object()  # effective() reads the global configuration itself unless its caller already did
-
-
-def effective(record, config=None, repository=None, hooks=False, configured=UNREAD):
-    """Build the effective configuration: each layer's ruleset top level then its selected profiles, the
-    repository's settings, and in hooks the global configuration. Every value keeps the label of the step that set
-    it. Checks merge field by field, budgets replace per stage and context appends.
-
-    Returns {"checks": {id: {field: value}}, "budgets": {...}, "budget_layers": {stage: label},
-    "context": [(label, path)], "layers_of": {...}, "run_trees": {id: tree or None for the repository},
-    "settings": [...], "warnings": [...]}.
-    """
-    state = {"checks": {}, "budgets": {}}
-    settings, context, warnings = [], [], []
-    run_trees = {}  # identity -> the tree of the layer whose file set its run, or None for the repository
-    profiles = record["profiles"]
-    defined = {profile: False for profile in profiles}
-    first = True  # only House Rules' top level sets defaults without reasons; every later step's change is listed
+def effective(record):
+    """Load each layer's ruleset.json context files, verifying every path stays inside its layer tree."""
+    context = []
     for layer in record["layers"]:
         content = read_ruleset(layer)
-        steps = []
-        if content is not None:
-            steps = [(layer["name"], content["top"])]
-            for profile in profiles:
-                if profile in content["profiles"]:
-                    defined[profile] = True
-                    steps.append((f"{layer['name']}/{profile}", content["profiles"][profile]))
+        if content is None:
+            continue
         root = os.path.realpath(layer["tree"])
-        for label, content in steps:
-            if content is not None:
-                for key, entry in content["checks"].items():
-                    check_identity(key, f"{label} checks")
-                    check_entry(entry, f"{label} checks.{key}", True)
-                    merge_entry(state, settings, "checks", key, entry, label, not first, not first)
-                    if "run" in entry:
-                        run_trees[key] = layer["tree"]
-                for stage, entry in content["budgets"].items():
-                    merge_budget(state, settings, stage, entry, label, not first)
-                for name in content["context"]:
-                    path = Path(layer["tree"]) / name
-                    real = os.path.realpath(str(path))
-                    if not real.startswith(root + os.sep) or not os.path.isfile(real):
-                        raise Failure(f"house-rules: {label}: context file {name} is not a file inside the layer")
-                    context.append((label, str(path)))
-            first = False
-    missing = [profile for profile, found in defined.items() if not found]
-    if missing:
-        raise Failure(f"house-rules: profile {missing[0]} is defined by no layer "
-                      f"({', '.join(layer['name'] for layer in record['layers'])})")
-    if config is not None:
-        for key, entry in config["checks"].items():
-            check_identity(key, f"{CONFIG} checks")
-            check_entry(entry, f"{CONFIG} checks.{key}", False)
-        for key, entry in config["checks"].items():
-            merge_entry(state, settings, "checks", key, entry, "repository", True, True, repository=True)
-            if "run" in entry:
-                run_trees[key] = None
-        for stage, entry in config["budgets"].items():
-            merge_budget(state, settings, stage, entry, "repository", True)
-    for identity, fields in state["checks"].items():
-        check_complete(identity, fields, next(iter(fields.values()), (None, "repository"))[1])
-    if hooks:
-        configured = global_config(warnings) if configured is UNREAD else configured
-        for stage, entry in (configured or {}).get("budgets", {}).items():
-            try:  # the one merge rule holds here too, but a machine file only warns
-                merge_budget(state, settings, stage, entry, "global", True)
-            except Failure as failure:
-                warnings.append(f"warning: {str(failure)[len('house-rules: '):]}; the global budget is ignored")
-    flat = {section: {key: {field: value for field, (value, _) in entry.items()} for key, entry in state[section].items()}
-            for section in state}
-    layers_of = {key: {field: label for field, (_, label) in entry.items()} for key, entry in state["checks"].items()}
-    budget_layers = {stage: entry["seconds"][1] for stage, entry in state["budgets"].items()}
-    return {"checks": flat["checks"], "budgets": flat["budgets"], "budget_layers": budget_layers,
-            "context": context, "layers_of": layers_of, "run_trees": run_trees,
-            "settings": settings, "warnings": warnings}
-
-
-def describe_settings(settings):
-    lines = []
-    for item in settings:
-        value = json.dumps(item["value"], separators=(", ", ": "))
-        reason = f" (reason: {item['reason']})" if item["reason"] else ""
-        replaces = f"; replaces {item['replaces']}" if item["replaces"] else ""
-        lines.append(f"  {item['key']} = {value}  from {item['layer']}{replaces}{reason}")
-    return lines
+        for name in content["context"]:
+            path = Path(layer["tree"]) / name
+            real = os.path.realpath(str(path))
+            if not real.startswith(root + os.sep) or not os.path.isfile(real):
+                raise Failure(f"house-rules: {layer['name']}: context file {name} is not a file inside the layer")
+            context.append((layer["name"], str(path)))
+    return context
 
 
 # Commands
@@ -1550,30 +1284,6 @@ def remove_tree(path):
         with contextlib.suppress(OSError):
             os.chmod(folder, 0o755)
     shutil.rmtree(str(path))
-
-
-def detect_profiles(repository):
-    return [name for name, markers in PROFILE_MARKERS if all((Path(repository) / m).is_file() for m in markers)]
-
-
-def cmd_init(args):
-    repository = command_repository(args) or None
-    if repository is None:
-        raise Failure("house-rules: not inside a Git working tree; run init in a repository", status=1)
-    path = Path(repository) / CONFIG
-    if path.exists():
-        raise Failure(f"house-rules: {path} exists; edit it instead", status=1)
-    profiles = args.profile if args.profile else detect_profiles(repository)
-    text = json.dumps({"version": VERSION, "sources": [{"name": "house-rules", "ref": "main"}], "profiles": profiles,
-                       "checks": {}}, indent=2) + "\n"
-    repository_config(text, f"--profile {' '.join(profiles)}")  # write only what resolution accepts
-    if args.dry_run:
-        print(f"would create {path}:")
-        print(text, end="")
-        return 0
-    create_once(path, text)
-    print(f"house-rules: created {path} with profiles {', '.join(profiles) or 'none'}; review it and commit it")
-    return 0
 
 
 def create_once(path, text):
@@ -1906,11 +1616,6 @@ def parser():
     p.set_defaults(run=cmd_unlink)
     cache = commands.add_parser("cache").add_subparsers(dest="cache_command", required=True)
     cache.add_parser("list").set_defaults(run=cmd_cache_list)
-    p = commands.add_parser("init")
-    p.add_argument("--repo")
-    p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--profile", action="append")
-    p.set_defaults(run=cmd_init)
     p = commands.add_parser("install")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--custom-root", help="Link ~/.house-rules/custom to an external custom overlay repository")

@@ -76,14 +76,6 @@
       "reason": "Preserved design input; conversion to the specification system is outside this change."
     },
     {
-      "path": "docs/design/194-repository-checks.md",
-      "kind": "design"
-    },
-    {
-      "path": "docs/design/218-layered-configuration.md",
-      "kind": "design"
-    },
-    {
       "path": "prompts/README.md",
       "kind": "other",
       "reason": "Agent instruction or prompt reference, not a specification or design document."
@@ -624,11 +616,6 @@
       "reason": "Skill procedure or supporting reference, not a specification or design document."
     },
     {
-      "path": "skills/repository-checks/SKILL.md",
-      "kind": "other",
-      "reason": "Skill procedure or supporting reference, not a specification or design document."
-    },
-    {
       "path": "skills/rust-canon/SKILL.md",
       "kind": "other",
       "reason": "Skill procedure or supporting reference, not a specification or design document."
@@ -742,6 +729,10 @@
     },
     {
       "path": "docs/specs/rule-changes/rule-changes.md",
+      "kind": "specification"
+    },
+    {
+      "path": "docs/specs/house-rules-command.md",
       "kind": "specification"
     },
     {
@@ -1048,372 +1039,6 @@
       "scenarios": []
     },
     {
-      "id": "repository-checks",
-      "title": "Repository checks",
-      "status": "approved",
-      "purpose": "Repository checks run a repository's deterministic rule checks before each commit, before each push and in CI, from one declared configuration.",
-      "audience": "House Rules maintainers and repository owners familiar with Git hooks and CI workflows.",
-      "scope": "The check configuration, the check runner, built-in checks, the install procedure, agent session status and the rule line.",
-      "non_goals": "Judgment rules that need a reviewer, prose warnings, Warden changes and implementation in this change.",
-      "navigation": {
-        "path": "docs/design/194-repository-checks.md",
-        "region": "repository-checks"
-      },
-      "sections": [
-        {
-          "id": "repository-checks",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "repository-checks",
-          "roles": [],
-          "summary": "Read what repository checks do and who runs them.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "evidence",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "evidence",
-          "roles": [
-            "evidence",
-            "constraints"
-          ],
-          "summary": "See what exists today, what was measured and the constraints.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "tour",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "tour",
-          "roles": [
-            "tour"
-          ],
-          "summary": "Follow one install, a refused commit and its fix.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "configuration",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "configuration",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Name the House Rules layer and declare checks in one file, and write a check to the command contract.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "running",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "running",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "See when each check runs, what it reads and how pre-commit stays fast.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "installation",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "installation",
-          "roles": [
-            "mechanism",
-            "ownership",
-            "integration"
-          ],
-          "summary": "Install hooks and CI without breaking other tools, and connect agent sessions.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "revision",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "revision",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Know which House Rules commit a run resolves its layer to, what it logs and what works without a network.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "review",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "review",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Review overrides, and know which rules stay with reviewers.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "examples",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "examples",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Apply the configuration to another naming style and to a repository without specifications.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "requirements",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "requirements",
-          "roles": [
-            "requirements"
-          ],
-          "summary": "Find the obligations each mechanism must meet.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "decisions",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "decisions",
-          "roles": [
-            "decisions",
-            "alternatives"
-          ],
-          "summary": "Read each choice, its authority and the alternatives it rejects.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "questions",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "questions",
-          "roles": [
-            "questions"
-          ],
-          "summary": "Confirm that no design choice remains open.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "rollout",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "rollout",
-          "roles": [
-            "rollout",
-            "work-packages"
-          ],
-          "summary": "Plan the implementation pull requests and adoption.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "reference",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "reference",
-          "roles": [
-            "reference"
-          ],
-          "summary": "Look up configuration fields, built-ins, commands and the report format.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "acceptance",
-          "path": "docs/design/194-repository-checks.md",
-          "anchor": "acceptance",
-          "roles": [
-            "acceptance",
-            "acceptance-evidence"
-          ],
-          "summary": "See the tests, demonstrations and analysis for each requirement.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        }
-      ],
-      "scenarios": [],
-      "approval": {
-        "authority": "operator",
-        "decision": "repository-checks#decision-approval"
-      }
-    },
-    {
-      "id": "layered-configuration",
-      "title": "Layered House Rules configuration",
-      "status": "approved",
-      "approval": {
-        "authority": "operator",
-        "decision": "layered-configuration#decision-approval"
-      },
-      "purpose": "Layered House Rules configuration lets every repository say which House Rules version and which further rule and setting repositories it uses, and makes every tool resolve them from the repository it runs in.",
-      "audience": "House Rules maintainers, repository owners and teams adopting House Rules, familiar with Git branches and commits, JSON and the repository checks design.",
-      "scope": "The repository, layer and global configuration files, version resolution and its cache, the house-rules command, link mode, Git isolation for checks, and how every consumer resolves.",
-      "non_goals": "New language checks, a runner other than House Rules', a package registry, and implementation in this change.",
-      "navigation": {
-        "path": "docs/design/218-layered-configuration.md",
-        "region": "layered-configuration"
-      },
-      "sections": [
-        {
-          "id": "layered-configuration",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "layered-configuration",
-          "roles": [],
-          "summary": "Read what layered configuration does and which tools resolve it.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "evidence",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "evidence",
-          "roles": [
-            "evidence",
-            "constraints"
-          ],
-          "summary": "See how House Rules reaches tools today and the constraints the design meets.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "tour",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "tour",
-          "roles": [
-            "tour"
-          ],
-          "summary": "Follow a Rust repository with two custom layers from its file to a refused commit and a session.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "configuration",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "configuration",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Declare layers, profiles and settings, and predict the effective value of every key.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "resolving",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "resolving",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Know how a ref becomes a commit, where its files live, and what works offline or linked.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "consumers",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "consumers",
-          "roles": [
-            "mechanism",
-            "ownership",
-            "integration"
-          ],
-          "summary": "Find where each tool reads the configuration and how checks avoid personal Git settings.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "examples",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "examples",
-          "roles": [
-            "mechanism"
-          ],
-          "summary": "Apply the design to a default repository, no configuration, link mode, a Warden review and an offline run.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "requirements",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "requirements",
-          "roles": [
-            "requirements"
-          ],
-          "summary": "Find the obligations each mechanism must meet.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "decisions",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "decisions",
-          "roles": [
-            "decisions",
-            "alternatives"
-          ],
-          "summary": "Read the operator's decisions with their words, the lead's recommendations and the design choices.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "questions",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "questions",
-          "roles": [
-            "questions"
-          ],
-          "summary": "See which questions stay open after the approval.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "rollout",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "rollout",
-          "roles": [
-            "rollout"
-          ],
-          "summary": "Move a machine from one checkout to the command, and adopt the file in a repository.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "work",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "work",
-          "roles": [
-            "work-packages"
-          ],
-          "summary": "Plan the implementation pull requests and their order.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "reference",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "reference",
-          "roles": [
-            "reference"
-          ],
-          "summary": "Look up schemas, commands, variables, record formats, messages and naming conventions.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        },
-        {
-          "id": "acceptance",
-          "path": "docs/design/218-layered-configuration.md",
-          "anchor": "acceptance",
-          "roles": [
-            "acceptance",
-            "acceptance-evidence"
-          ],
-          "summary": "See the planned demonstrations for each requirement.",
-          "prerequisites": [],
-          "explanatory_dependencies": []
-        }
-      ],
-      "scenarios": []
-    },
-    {
       "id": "custom-overlay",
       "title": "Custom overlay contract",
       "status": "draft",
@@ -1450,6 +1075,85 @@
             "reference"
           ],
           "summary": "Read the overlay layout, precedence, policy delivery and hygiene boundary.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        }
+      ],
+      "scenarios": []
+    },
+    {
+      "id": "house-rules-command",
+      "title": "House Rules command",
+      "status": "draft",
+      "purpose": "Resolve each repository's House Rules source layers, cache commit trees, manage local links, and start hooks at the resolved version.",
+      "audience": "House Rules maintainers and operators using the local command and session hooks.",
+      "scope": "Source resolution, cache safety, offline fallback, link mode, override logging, and Warden base-configuration review.",
+      "non_goals": "Git commit hooks, push hooks, per-repository checks, budgets, and profiles.",
+      "gaps": [
+        "tour",
+        "mechanism",
+        "evidence",
+        "alternatives",
+        "questions",
+        "rollout",
+        "work-packages"
+      ],
+      "navigation": {
+        "path": "docs/specs/house-rules-command.md",
+        "region": "house-rules-command"
+      },
+      "sections": [
+        {
+          "id": "overview",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "house-rules-command",
+          "roles": [],
+          "summary": "Read what the House Rules command keeps and what was retired.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "requirements",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "requirements",
+          "roles": [
+            "requirements"
+          ],
+          "summary": "Surviving obligations kept by the House Rules command.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "decisions",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "decisions",
+          "roles": [
+            "decisions"
+          ],
+          "summary": "Recorded decision retiring repository checks and multi-repo check layering.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "naming-conventions",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "naming-conventions",
+          "roles": [
+            "reference"
+          ],
+          "summary": "Public naming conventions for command options, variables, fields, and files.",
+          "prerequisites": [],
+          "explanatory_dependencies": []
+        },
+        {
+          "id": "acceptance",
+          "path": "docs/specs/house-rules-command.md",
+          "anchor": "acceptance",
+          "roles": [
+            "acceptance",
+            "acceptance-evidence"
+          ],
+          "summary": "Tests and inspections covering the surviving requirements.",
           "prerequisites": [],
           "explanatory_dependencies": []
         }

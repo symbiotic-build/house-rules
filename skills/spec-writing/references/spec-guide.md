@@ -180,4 +180,4 @@ change. At closeout, the shipped sections move into the maintained specification
 
 - **A hosted review service.** The maintainers' pull-request review service is not public. It uses the same lens files, so stage 6 run by your own agents applies the same checks.
 - **A panel runner for every model tool.** [review-panel.sh](../../pr-ready/scripts/review-panel.sh) starts lens reviewers in parallel, but only through the command-line tools its header names. With another tool, give each reviewer agent one lens file by hand.
-- **Continuous integration for your repository.** The [repository-checks](../../repository-checks/SKILL.md) skill installs the checks in a clone and in CI.
+- **Continuous integration for your repository.** Run `.tmp/spec-docs-env/bin/python -B <house-rules>/skills/spec-writing/scripts/spec_docs.py check --root .` and `.tmp/spec-docs-env/bin/python -B <house-rules>/skills/spec-writing/scripts/audit_selectors.py --root .` in CI from your repository against each pull request (see [House Rules workflow](../../../.github/workflows/spec-docs.yml) and [selector audit interface](../../../docs/specs/spec-system/interfaces-and-encodings.md)).
