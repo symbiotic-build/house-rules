@@ -17,12 +17,13 @@ Keep the surviving requirements, retirement decision, and acceptance checks for 
 
 **Non-goals:** Git commit hooks, push hooks, per-repository checks, budgets, and profiles.
 
-**Declared gaps:** evidence, alternatives, questions, rollout, work-packages, reference
+**Declared gaps:** tour, mechanism, evidence, alternatives, questions, rollout, work-packages, reference
 
 ## Document map
 
 Use this map to choose the next explanation to read.
 
+- [House Rules command](house-rules-command.md#house-rules-command) — Read what the House Rules command keeps and what was retired.
 - [Requirements](house-rules-command.md#requirements) — Surviving obligations kept by the House Rules command.
 - [Decisions](house-rules-command.md#decisions) — Recorded decision retiring repository checks and multi-repo check layering.
 - [Acceptance](house-rules-command.md#acceptance) — Tests and inspections covering the surviving requirements.
