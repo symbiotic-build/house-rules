@@ -124,7 +124,7 @@ class HomeSyncTests(unittest.TestCase):
             self.assertFalse((self.claude_dir / "skills" / "alpha").is_symlink())
         report = hs.sync_homes(self.default_link, self.custom_link, self.cmd_path, config_dir=self.hr_home, lib_dir=REPO_ROOT / "scripts", home=self.home)
         first_trust_keys = report["hooks"]["trust_keys"]
-        self.assertEqual(first_trust_keys, [f"{self.codex_dir / 'hooks.json'}:session_start:0:0", f"{self.codex_dir / 'hooks.json'}:session_start:0:1", f"{self.codex_dir / 'hooks.json'}:pre_tool_use:0:0"])
+        self.assertEqual(first_trust_keys, [f"{self.codex_dir / 'hooks.json'}:session_start:0:0", f"{self.codex_dir / 'hooks.json'}:session_start:0:1", f"{self.codex_dir / 'hooks.json'}:session_start:0:2", f"{self.codex_dir / 'hooks.json'}:pre_tool_use:0:0"])
         receipts = hs.write_install_receipts(self.hr_home, self.default_link, self.custom_link, report, user_home=self.home)
         self.assertEqual(len(receipts), 4)
         codex_rec = json.loads(next(p for p in receipts if p.name.startswith("codex_home-")).read_text(encoding="utf-8"))

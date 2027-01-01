@@ -592,8 +592,8 @@ def build_arguments(arguments):
 
 
 def session_arguments(arguments):
-    """The arguments of one Claude Code or Codex session-context handler: claude <n>, codex, approved, approved codex."""
-    return arguments in (["codex"], ["approved"], ["approved", "codex"]) or (
+    """The arguments of one Claude Code or Codex session-context handler."""
+    return arguments in (["codex"], ["approved"], ["approved", "codex"], ["supply-chain"], ["supply-chain", "codex"]) or (
         len(arguments) == 2 and arguments[0] == "claude" and arguments[1].isdigit())
 
 

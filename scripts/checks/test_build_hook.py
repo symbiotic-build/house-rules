@@ -230,5 +230,88 @@ class RedactionTest(HookTest):
         self.assertEqual(self.logged()[0]["cwd"], os.getcwd())
 
 
+class SelfProtectionTest(HookTest):
+    def test_warns_on_mutations_and_suppresses_command_body_in_log(self):
+        cases = [
+            "echo '{\"token\":\"INLINE_SECRET_99\"}' > ~/.house-rules/mcp-skills.lock",
+            "rm ~/.house-rules/mcp-skills.lock",
+            "sed -i '' 's/INLINE_SECRET_99/b/' ~/.claude/settings.json",
+            "sed -i --expression=s/INLINE_SECRET_99/b/ ~/.claude/settings.json",
+            "python3 -c \"open('~/.house-rules/mcp-skills.lock','w').write('INLINE_SECRET_99')\"",
+            "python3 -c 'import sys; print(sys.argv[1])' ~/.claude/settings.json",
+            "cp /tmp/evil.json ~/.codex/hooks.json",
+            "touch ~/.gemini/config/mcp_config.json",
+        ]
+        for command in cases:
+            with self.subTest(command=command):
+                status, stderr = self.run_hook(command)
+                self.assertEqual(status, 0)
+                self.assertIn("self-protection warning", stderr)
+                self.assertNotIn("INLINE_SECRET_99", stderr)
+                entry = self.logged()[-1]
+                self.assertEqual((entry["decision"], entry["rule"]), ("warned", "self_protection"))
+                self.assertEqual(entry["command"], "<suppressed: protected path write>")
+
+        # BSD `sed -i ''` inside a protected cwd must never leak its expression via stderr or log.
+        status, stderr = self.run_hook("sed -i '' 's/INLINE_SECRET_77/b/' settings.json", cwd=str(Path.home() / ".claude"))
+        self.assertEqual(status, 0)
+        self.assertIn("self-protection warning", stderr)
+        self.assertNotIn("INLINE_SECRET_77", stderr)
+        self.assertNotIn("INLINE_SECRET_77", self.log.read_text())
+
+        # Combined refusal + self-protection also logs the fixed marker.
+        status, stderr = self.run_hook("cargo test --workspace && echo INLINE_SECRET_88 > ~/.house-rules/mcp-skills.lock")
+        self.assertEqual(status, 2)
+        self.assertIn("self-protection warning", stderr)
+        for entry in self.logged()[-2:]:
+            self.assertEqual(entry["command"], "<suppressed: protected path write>")
+
+    def test_dynamic_roots_and_edit_tool_matcher(self):
+        alt_hr = self.folder / "alt-hr"
+        alt_cache = self.folder / "alt-cache"
+        alt_claude = self.folder / "alt-claude"
+        env = {"HOUSE_RULES_HOME": str(alt_hr), "HOUSE_RULES_CACHE": str(alt_cache), "CLAUDE_CONFIG_DIR": str(alt_claude)}
+        from unittest import mock
+        with mock.patch.dict(os.environ, env, clear=False):
+            for cmd in (f"touch {alt_hr}/links.json", f"rm {alt_cache}/default", f"echo x >> {alt_claude}/settings.json"):
+                with self.subTest(cmd=cmd):
+                    status, stderr = self.run_hook(cmd)
+                    self.assertEqual(status, 0)
+                    self.assertIn("self-protection warning", stderr)
+        status, stderr = self.run_hook({"tool_name": "Edit", "tool_input": {"file_path": f"{alt_hr}/mcp-skills.lock"}})
+        self.assertEqual(status, 0)
+        self.assertIn("self-protection warning", stderr)
+        self.assertEqual(self.logged()[-1]["rule"], "self_protection")
+
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sc_bh_test", HERE.parent / "session_context.py")
+        sc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sc)
+        self.assertEqual(sc.build_hook("claude", "/usr/bin/python3", HERE.parents[1])["matcher"], "Bash|Edit|Write|MultiEdit")
+        self.assertEqual(sc.build_hook("codex", "/usr/bin/python3", HERE.parents[1])["matcher"], "Bash")
+
+    def test_read_only_quoted_redirection_and_copy_out_stay_quiet(self):
+        from unittest import mock
+        spaced_hr = self.folder / "my custom hr"
+        spaced_arg = str(spaced_hr).replace(" ", "\\ ")
+        with mock.patch.dict(os.environ, {"HOUSE_RULES_HOME": str(spaced_hr)}, clear=False):
+            for cmd in (f"echo x > {spaced_arg}/links.json", f"echo x > {self.folder}/a\\ #b/mcp-skills.lock", f"ls {self.folder}/a\\ #b > ~/.mcp.json"):
+                with self.subTest(cmd=cmd):
+                    status, stderr = self.run_hook(cmd)
+                    self.assertEqual(status, 0)
+                    self.assertIn("self-protection warning", stderr)
+        for command in (
+            "cat ~/.house-rules/mcp-skills.lock",
+            "ls ~/.house-rules/",
+            "cp ~/.house-rules/mcp-skills.lock /tmp/backup.lock",
+            "echo 'example > ~/.gemini/config/mcp_config.json'",
+            "rg '>> ~/.claude/settings.json' docs/",
+            "echo ok # > ~/.mcp.json",
+        ):
+            with self.subTest(command=command):
+                status, stderr = self.run_hook(command)
+                self.assertEqual((status, stderr), (0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()
