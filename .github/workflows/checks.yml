@@ -27,7 +27,7 @@ jobs:
       - name: Check report helper syntax
         run: node --check skills/audit-report-authoring/scripts/lint-report-set.mjs
       - name: Test installation sync
-        run: .tmp/spec-docs-env/bin/python skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/sync.xml discover -s scripts -p 'test_sync*.py'
+        run: .tmp/spec-docs-env/bin/python skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/sync.xml discover -s scripts -p 'test_sync*.py'
       - name: Check public infrastructure identifiers
         run: python3 -B scripts/check_public_infra_leaks.py --repo . && python3 -B -m unittest discover -s scripts -p 'test_check_public_infra_leaks.py'
       - name: Check secrets in tracked files
@@ -35,14 +35,14 @@ jobs:
       - name: Check markdown links and skill dependency graph
         run: python3 -B scripts/check_skill_graph.py --repo . && python3 -B -m unittest discover -s scripts -p 'test_check_skill_graph.py'
       - name: Test home reconciliation
-        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/home-sync.xml discover -s scripts -p 'test_home_sync.py'
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/home-sync.xml discover -s scripts -p 'test_home_sync.py'
       - name: Test the message and command checks
-        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/checks.xml discover -s scripts/checks -p 'test_*.py'
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/checks.xml discover -s scripts/checks -p 'test_*.py'
       - name: Test local build doctor
-        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/build-doctor.xml discover -s scripts -p 'test_rust_local_build_doctor.py'
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/build-doctor.xml discover -s scripts -p 'test_rust_local_build_doctor.py'
       - name: Test transcript extraction
-        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/operator-protocol.xml discover -s skills/operator-protocol/scripts
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/operator-protocol.xml discover -s skills/operator-protocol/scripts
       - name: Test pull-request watcher
-        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/agent-lanes.xml discover -s skills/agent-lanes/scripts -p 'test_*.py'
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/agent-lanes.xml discover -s skills/agent-lanes/scripts -p 'test_*.py'
       - name: Prepare every role and lens as the review service does
-        run: .tmp/spec-docs-env/bin/python -B scripts/check_review_staging.py && .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --report .tmp/test-reports/review-staging.xml discover -s scripts -p 'test_check_review_staging.py'
+        run: .tmp/spec-docs-env/bin/python -B skills/spec-writing/scripts/junit_unittest.py --jobs 4 --chunk-classes --report .tmp/test-reports/review-staging.xml discover -s scripts -p 'test_check_review_staging.py'

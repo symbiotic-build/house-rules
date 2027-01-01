@@ -212,12 +212,12 @@ else:
     def test_heartbeat_reports_current_state_without_waiting_for_poll_interval(self):
         self.scenario.write_text(json.dumps({REPO: [{"pr": pr()}]}))
         result = self.command("run", "--session", "heartbeat", "--pr", PR,
-                              "--heartbeat", "1.5", "--interval", "90")
+                              "--heartbeat", "0.25", "--interval", "90")
         expected = {"state": "OPEN", "head": "a" * 40,
                     "mergeable": "MERGEABLE", "checks": ["rust=IN_PROGRESS"], "reviews": []}
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(result.stdout, f"baseline recorded: {PR}: {json.dumps(expected)}\n"
-                         "heartbeat: no result change in 1.5 s. Current state:\n"
+                         "heartbeat: no result change in 0.25 s. Current state:\n"
                          f"  {PR}: {json.dumps(expected)}\n")
         self.assertEqual(list((self.home / "watchers").glob("*.json")), [])
 
@@ -273,27 +273,31 @@ else:
                            {"checks": [["lint=FAILURE", "unit=QUEUED"], ["unit=IN_PROGRESS"]]})
 
     def test_newest_matching_bot_comment_stops_history_reads(self):
+        from unittest import mock
         pages = [[comment("old", "someone-else")] * 100 for _ in range(3)]
         pages.append([comment("**State: approved**")])
-        result = self.watch([{"pr": pr(), "pages": pages}],
-                            "--bot-login", "review-bot[bot]", "--interval", "90")
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        self.assertIn('"review": "**State: approved**"', result.stdout)
+        self.scenario.write_text(json.dumps({REPO: [{"pr": pr(), "pages": pages}]}))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            snap = watch_prs.snapshot(REPO, 7, "review-bot[bot]", time.monotonic() + 5)
+        self.assertEqual(snap["review"], "**State: approved**")
         self.assertEqual((self.root / "pages-read.jsonl").read_text().splitlines(), ["3"])
 
     def test_bot_lookup_searches_older_pages_and_handles_absent_authors(self):
+        from unittest import mock
         # Newest matching body wins; deleted authors do not abort the search.
         pages = [[comment("**State: approved**"), comment("**State: changes requested**")],
                  [{"user": None, "body": "deleted author"}]]
-        result = self.watch([{"pr": pr(), "pages": pages}],
-                            "--bot-login", "review-bot[bot]", "--interval", "90")
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        self.assertIn('"review": "**State: changes requested**"', result.stdout)
+        self.scenario.write_text(json.dumps({REPO: [{"pr": pr(), "pages": pages}]}))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            snap = watch_prs.snapshot(REPO, 7, "review-bot[bot]", time.monotonic() + 5)
+        self.assertEqual(snap["review"], "**State: changes requested**")
         self.assertEqual((self.root / "pages-read.jsonl").read_text().splitlines(), ["1", "0"])
 
     def test_heartbeat_bounds_slow_reads_and_stops_before_the_next_request(self):
-        for delay, comment_delay, bot in ((2.0, 0, []),
-                                          (0.1, 2.0, ["--bot-login", "review-bot[bot]"])):
+        for delay, comment_delay, bot, expected_calls in (
+            (0.8, 0, [], [["pr", "view"]]),
+            (0.02, 0.8, ["--bot-login", "review-bot[bot]"], [["pr", "view"], ["api", "graphql"]]),
+        ):
             with self.subTest(delay=delay, comment_delay=comment_delay):
                 self.counts.unlink(missing_ok=True)
                 self.trace.unlink(missing_ok=True)
@@ -304,12 +308,13 @@ else:
                 }))
                 result = subprocess.run([sys.executable, "-B", str(SCRIPT),
                                          "run", "--session", "slow", "--pr", PR,
-                                         "--pr", "other/project#8", *bot, "--heartbeat", "0.8"],
+                                         "--pr", "other/project#8", *bot, "--heartbeat", "0.35"],
                                         stdin=subprocess.DEVNULL, capture_output=True, text=True, env=self.env, timeout=5)
                 elapsed = time.monotonic() - start
                 self.assertEqual((result.returncode, result.stderr), (0, ""), result.stdout)
-                self.assertIn("heartbeat: no result change in 0.8 s.", result.stdout)
-                self.assertLess(elapsed, 1.8, "read timeouts must share the heartbeat budget")
+                self.assertEqual(result.stdout, "heartbeat: no result change in 0.35 s. Current state:\n")
+                self.assertEqual([json.loads(line)[:2] for line in self.trace.read_text().splitlines()], expected_calls)
+                self.assertLess(elapsed, 1.2, "read timeouts must share the heartbeat budget")
                 self.assertEqual(json.loads(self.counts.read_text()), {REPO: 1})
                 self.assertEqual(list((self.home / "watchers").glob("*.json")), [])
 

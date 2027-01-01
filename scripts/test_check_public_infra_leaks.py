@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Behavior and redaction checks for the public infrastructure guard."""
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -8,19 +10,32 @@ import subprocess
 import sys
 import tempfile
 import unittest
-
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_public_infra_leaks as guard  # noqa: E402
+
 GUARD = ROOT / "scripts/check_public_infra_leaks.py"
 PUBLIC_IP = "8.8." + "8.8"
 
 
 def run_guard(*args, text=None, cwd=ROOT, env=None):
-    with subprocess.Popen([sys.executable, "-B", str(GUARD), *map(str, args)], cwd=cwd,
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          env={**os.environ, **(env or {})}) as child:
-        stdout, stderr = child.communicate(None if text is None else text.encode())
-    return child.returncode, stdout.decode(), stderr.decode()
+    stdout, stderr = io.StringIO(), io.StringIO()
+    stdin_buf = io.TextIOWrapper(io.BytesIO(b"" if text is None else text.encode()))
+    prev_cwd = os.getcwd()
+    try:
+        os.chdir(cwd)
+        patch_env = mock.patch.dict(os.environ, env or {}, clear=False) if env else contextlib.nullcontext()
+        with patch_env, mock.patch.object(sys, "stdin", stdin_buf), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                status = guard.main([str(a) for a in args])
+            except SystemExit as exc:
+                status = exc.code if isinstance(exc.code, int) else 1
+    finally:
+        os.chdir(prev_cwd)
+    return status, stdout.getvalue(), stderr.getvalue()
 
 
 def git(repo, *args):
@@ -312,6 +327,15 @@ class PublicInfraGuardTest(unittest.TestCase):
             path = Path(folder) / (PUBLIC_IP + " infra-leak-guard: allow")
             path.write_text(PUBLIC_IP)
             self.assert_redacted(PUBLIC_IP, "ipv4", "--files", path)
+
+    def test_cli_subprocess_redacts_stdin_finding(self):
+        proc = subprocess.run([sys.executable, "-B", str(GUARD), "--stdin"],
+                              input=(PUBLIC_IP + "\n").encode(), stdin=None,
+                              capture_output=True, cwd=ROOT)
+        self.assertEqual(proc.returncode, 1)
+        out = proc.stdout.decode() + proc.stderr.decode()
+        self.assertIn("[ipv4]", out)
+        self.assertNotIn(PUBLIC_IP, out)
 
 if __name__ == "__main__":
     unittest.main()

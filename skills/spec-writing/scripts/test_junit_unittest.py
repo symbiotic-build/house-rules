@@ -764,3 +764,56 @@ sys.exit(status or int(not result.wasSuccessful()))
             self.assertEqual([case.get('classname') for case in report],
                 ['tests.test_sample.A', 'tests.test_sample.B',
                  '_selector_1.Suite', '_selector_2.Suite'])
+
+    def test_chunk_classes_splits_single_large_class_and_preserves_identities(self):
+        methods = '\n'.join(
+            f' def test_{i:02d}(self):\n'
+            f'  if {i} in (0, 5): barrier.wait(timeout=2)\n'
+            f'  print(os.getpid()); self.assertEqual({i}, {i})'
+            for i in range(10)
+        )
+        source = (
+            'import multiprocessing, os, unittest\n'
+            'barrier = multiprocessing.get_context("fork").Barrier(2)\n'
+            'class Single(unittest.TestCase):\n'
+            f'{methods}\n'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'test_sample.py').write_text(source)
+            result = subprocess.run(
+                [sys.executable, '-B', str(RUNNER), '--jobs', '2', '--chunk-classes',
+                 '--report', 'report.xml', 'discover', '-s', '.', '-p', 'test_sample.py'],
+                cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            pids = set(result.stdout.strip().splitlines())
+            self.assertGreaterEqual(len(pids), 2, result.stdout)
+            report = ET.parse(root / 'report.xml').getroot()
+            self.assertEqual(report.get('tests'), '10')
+            self.assertEqual([c.get('name') for c in report], [f'test_{i:02d}' for i in range(10)])
+            self.assertTrue(all(c.get('classname') == 'test_sample.Single' for c in report))
+            self.assertTrue(all(c.get('file') == 'test_sample.py' for c in report))
+
+        # A class defining setUpClass stays in one worker group so setup runs exactly once.
+        fx_methods = '\n'.join(f' def test_{i:02d}(self): self.assertEqual(self.pid, os.getpid())' for i in range(10))
+        fx_source = (
+            'import os, pathlib, unittest\n'
+            'class WithFixture(unittest.TestCase):\n'
+            ' @classmethod\n'
+            ' def setUpClass(cls):\n'
+            '  cls.pid = os.getpid()\n'
+            '  with pathlib.Path("setup-count").open("a") as f: f.write("1\\n")\n'
+            f'{fx_methods}\n'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'test_fx.py').write_text(fx_source)
+            result = subprocess.run(
+                [sys.executable, '-B', str(RUNNER), '--jobs', '2', '--chunk-classes',
+                 '--report', 'report.xml', 'discover', '-s', '.', '-p', 'test_fx.py'],
+                cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / 'setup-count').read_text(), '1\n')
+            self.assertEqual(ET.parse(root / 'report.xml').getroot().get('tests'), '10')
