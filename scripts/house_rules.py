@@ -83,7 +83,7 @@ LOCAL_GIT_ENV = ("GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONF
                  "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX",
                  "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE", "GIT_WORK_TREE")
 REPOSITORY_FIELDS = ("version", "sources")
-RULESET_FIELDS = ("version", "context")
+RULESET_FIELDS = ("version", "context", "checks", "budgets", "profiles")
 GLOBAL_FIELDS = ("version", "sources")
 
 
@@ -353,7 +353,7 @@ def check_printable(value, where):
 
 
 def ruleset(data, where):
-    """Parse a ruleset.json: only version and context (Markdown files inside the layer)."""
+    """Parse a ruleset.json: validate version and context; ignore legacy v1 checks/budgets/profiles fields."""
     value = load_json(data, where)
     if "sources" in value:
         raise Failure(f"house-rules: {where}: only house-rules.json lists sources")
@@ -742,22 +742,6 @@ def fetch_pinned(entry, commit, deadline, missing):
         raise Unavailable(f"the server has no commit {commit} ({error})", missing)
 
 
-# Within one resolution a branch or tag of one source is asked for once, so two layers that name it use one commit.
-# The checks runner sets this to a dict that lasts its whole run, so every snapshot shares the answers too. Keyed by
-# (url, kind, ref); each value is (commit, source, fetched, the offline cause or None).
-ANSWERS = None
-
-
-def remember(record):
-    """Seed ANSWERS with the branch and tag answers of a record that `exec` resolved for this run; a key the run
-    already answered keeps its answer."""
-    for layer in record["layers"]:
-        if layer["ref_kind"] in ANSWER_FOLDERS and layer["source"] in ("fetched", "reused", "offline"):
-            cause = "the server could not be asked when this run started" if layer["source"] == "offline" else None
-            ANSWERS.setdefault((layer["url"], layer["ref_kind"], layer["ref"]),
-                               (layer["revision"], layer["source"], layer["fetched"], cause))
-
-
 def resolve_named(entry, kind, warnings, deadline, answers):
     """(commit, source, fetched) for a branch or release tag: reused, fetched, or offline from the last answer.
 
@@ -893,16 +877,14 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
         origin = {"origin": kind, "commit": None}
     links = read_links()
     required_by = "this repository" if config is not None else "the default sources"
-    answers = ANSWERS if ANSWERS is not None else {}  # this resolution's, unless the runner shares its run's
+    answers = {}
     layers = [resolve_layer(entry, links, warnings, deadline, required_by, answers) for entry in sources]
     record = {"version": 1, "repository": repository, "configuration": origin,
               "profiles": config["profiles"] if config else [], "layers": layers, "context": [],
               "warnings": warnings}
-    # Every resolution builds the effective configuration, so a broken ruleset or unknown profile fails here.
-    built = effective(record, config, repository, hooks=machine, configured=configured)
+    context = effective(record)
     record["context"] = [{"layer": label, "path": str(Path(path).relative_to(layer_tree(record, label.split("/")[0])))}
-                         for label, path in built["context"]]
-    warnings.extend(built["warnings"])
+                         for label, path in context]
     size = len(json.dumps(record).encode())
     if size > MAX_RECORD_BYTES:
         counts = {}
@@ -913,7 +895,7 @@ def resolution(repository=None, rev=None, data=None, origin=None, deadline=NO_DE
                       f"the most context files ({counts.get(most, 0)})")
     if config is None:
         point_default(layers[0])
-    return record, built
+    return record, {"context": context, "warnings": []}
 
 
 def point_default(layer):
@@ -1021,10 +1003,7 @@ def read_ruleset(layer):
     return ruleset(data, f"{layer['name']} {RULESET}")
 
 
-UNREAD = object()
-
-
-def effective(record, config=None, repository=None, hooks=False, configured=UNREAD):
+def effective(record):
     """Load each layer's ruleset.json context files, verifying every path stays inside its layer tree."""
     context = []
     for layer in record["layers"]:
@@ -1038,7 +1017,7 @@ def effective(record, config=None, repository=None, hooks=False, configured=UNRE
             if not real.startswith(root + os.sep) or not os.path.isfile(real):
                 raise Failure(f"house-rules: {layer['name']}: context file {name} is not a file inside the layer")
             context.append((layer["name"], str(path)))
-    return {"context": context, "warnings": []}
+    return context
 
 
 # Commands

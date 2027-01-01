@@ -104,6 +104,16 @@ class HouseRulesTests(unittest.TestCase):
         )
 
     def test_resolve_fetched_reused_and_offline(self) -> None:
+        # Use a test-local copy of the bare remote so moving it breaks real `git ls-remote`.
+        local_remote = self.root / "remote.git"
+        moved_remote = self.root / "remote-offline.git"
+        shutil.copytree(self.bare, local_remote)
+        local_url = f"file://{local_remote}"
+        (self.home / hr.CONFIG).write_text(
+            json.dumps({"version": 1, "sources": [{"name": "house-rules", "url": local_url, "ref": "main"}]}),
+            encoding="utf-8",
+        )
+
         first = hr.resolve(None)
         self.assertEqual(first["layers"][0]["source"], "fetched")
         self.assertEqual(first["layers"][0]["revision"], self.rev)
@@ -112,16 +122,16 @@ class HouseRulesTests(unittest.TestCase):
         second = hr.resolve(None)
         self.assertEqual(second["layers"][0]["source"], "reused")
 
-        # Expire the reuse window and simulate unreachable remote -> offline fallback.
+        # Expire the reuse window and remove the remote so real Git resolution falls back offline.
         for answer in (self.cache / "sources").glob("*/*/*.json"):
             data = json.loads(answer.read_text(encoding="utf-8"))
             data["fetched"] = hr.utc(time.time() - hr.REUSE_SECONDS - 10)
             answer.write_text(json.dumps(data), encoding="utf-8")
-        with mock.patch.object(hr, "ask_ref", return_value=(None, "network down")):
-            third = hr.resolve(None)
+        local_remote.rename(moved_remote)
+        third = hr.resolve(None)
         self.assertEqual(third["layers"][0]["source"], "offline")
         self.assertEqual(third["layers"][0]["revision"], self.rev)
-        self.assertTrue(any("network down" in w for w in third["warnings"]))
+        self.assertTrue(third["warnings"], "expected offline fallback warning")
 
     def test_override_and_link_modes(self) -> None:
         # Ensure commit is cached first.
@@ -143,8 +153,16 @@ class HouseRulesTests(unittest.TestCase):
         self.assertEqual(json.loads(resolved.stdout)["layers"][0]["source"], "link")
 
         self.assertEqual(self._run_cli("unlink", self.url).returncode, 0)
+        after_unlink = self._run_cli("resolve", "--json")
+        self.assertEqual(after_unlink.returncode, 0, after_unlink.stderr)
+        layer = json.loads(after_unlink.stdout)["layers"][0]
+        self.assertEqual(layer["source"], "fetched")
+        self.assertEqual(layer["revision"], self.rev)
+
         listed = self._run_cli("cache", "list")
         self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn(self.rev[:7], listed.stdout)
+        self.assertNotIn(str(self.work), listed.stdout)
 
         ver = self._run_cli("version")
         self.assertEqual(ver.returncode, 0, ver.stderr)
@@ -170,15 +188,24 @@ class HouseRulesTests(unittest.TestCase):
         )
         self.assertEqual(parsed["sources"][0]["name"], "house-rules")
 
-    def test_ruleset_validates_context_paths(self) -> None:
-        ok = hr.ruleset(json.dumps({"version": 1, "context": ["rules/core.md"]}), "ruleset.json")
-        self.assertEqual(ok["context"], ["rules/core.md"])
+    def test_ruleset_validates_context_paths_and_accepts_legacy_fields(self) -> None:
+        ok = hr.ruleset(
+            json.dumps({
+                "version": 1,
+                "context": ["rules/core.md"],
+                "checks": {"whitespace": {"enabled": True}},
+                "budgets": {"pre-commit": {"seconds": 10}},
+                "profiles": {"rust": {}},
+            }),
+            "ruleset.json",
+        )
+        self.assertEqual(ok, {"context": ["rules/core.md"]})
         for bad in (
             {"version": 1, "context": ["../escape.md"]},
             {"version": 1, "context": ["/abs/path.md"]},
             {"version": 1, "context": ["notes.txt"]},
             {"version": 1, "sources": []},
-            {"version": 1, "checks": {}},
+            {"version": 1, "unknown_field": 1},
         ):
             with self.subTest(bad=bad):
                 with self.assertRaises(hr.Failure):
@@ -191,12 +218,21 @@ class HouseRulesTests(unittest.TestCase):
         with self.assertRaises(hr.Failure):
             hr.effective({"layers": [{"name": "house-rules", "tree": str(bad_tree)}]})
 
+        outside = self.root / "outside.md"
+        outside.write_text("# secret\n", encoding="utf-8")
+        escape_tree = self.root / "escape-layer"
+        (escape_tree / "rules").mkdir(parents=True)
+        os.symlink(outside, escape_tree / "rules" / "escape.md")
+        (escape_tree / hr.RULESET).write_text(json.dumps({"version": 1, "context": ["rules/escape.md"]}), encoding="utf-8")
+        with self.assertRaises(hr.Failure):
+            hr.effective({"layers": [{"name": "house-rules", "tree": str(escape_tree)}]})
+
     def test_exec_hook_hands_resolution_and_deadline(self) -> None:
         hr.resolve(None)
         script = (
             "import json, os; "
-            "print(json.dumps({'resolved': bool(os.environ.get('HOUSE_RULES_RESOLVED')), "
-            "'deadline': bool(os.environ.get('HOUSE_RULES_DEADLINE'))}))"
+            "print(json.dumps({'resolved': os.environ.get('HOUSE_RULES_RESOLVED'), "
+            "'deadline': os.environ.get('HOUSE_RULES_DEADLINE')}))"
         )
         probe_path = self.work / "scripts" / "probe_hook.py"
         probe_path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,7 +241,10 @@ class HouseRulesTests(unittest.TestCase):
         proc = self._run_cli("exec", "--hook", "scripts/probe_hook.py", env_extra={hr.LINK: str(self.work)})
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = json.loads(proc.stdout)
-        self.assertEqual(out, {"resolved": True, "deadline": True})
+        record = json.loads(out["resolved"])
+        self.assertEqual(record["layers"][0]["name"], "house-rules")
+        self.assertEqual(record["layers"][0]["source"], "link")
+        self.assertGreater(float(out["deadline"]), 0)
 
     def test_install_dry_run_and_version_output(self) -> None:
         proc = self._run_cli("install", "--dry-run", "--no-homes")
